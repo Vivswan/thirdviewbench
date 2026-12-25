@@ -100,9 +100,9 @@ test("the parser and the fixture pair drift apart silently: session.jsonl must s
   expect(turns.map((turn) => `${JSON.stringify(turn)}\n`).join("")).toBe(TURNS_TEXT);
 });
 
-test("the Python side reads the bytes: the file run and the stdin run print turns.jsonl exactly and exit 0", () => {
-  expect(run(SCRIPT, [SESSION])).toEqual({ exitCode: 0, stdout: TURNS_TEXT, stderr: "" });
-  expect(run(SCRIPT, [], SESSION_TEXT)).toEqual({
+test("the Python side reads the bytes: the file run and the stdin run print turns.jsonl exactly and exit 0", async () => {
+  expect(await run(SCRIPT, [SESSION])).toEqual({ exitCode: 0, stdout: TURNS_TEXT, stderr: "" });
+  expect(await run(SCRIPT, [], { stdin: SESSION_TEXT })).toEqual({
     exitCode: 0,
     stdout: withPath(TURNS_TEXT, "-"),
     stderr: "",
@@ -110,7 +110,7 @@ test("the Python side reads the bytes: the file run and the stdin run print turn
 });
 
 for (const { name, args, stdin, ...expected } of RUNS) {
-  test(`the line rules and the stderr contract the Python side reads: ${name}`, () => {
-    expect(run(SCRIPT, args, stdin)).toEqual(expected);
+  test(`the line rules and the stderr contract the Python side reads: ${name}`, async () => {
+    expect(await run(SCRIPT, args, { stdin })).toEqual(expected);
   });
 }

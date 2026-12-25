@@ -1,0 +1,238 @@
+// The shared stream module against plain sources and a scratch file, with no browser or route behind
+// them: how until ends a run when the reader leaves and what it does to the source on the way out,
+// and what the line reader refuses, yields and throws. The scripts' own CLI cases pin the reader
+// through each command.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+
+import { linesOf, readLines, until } from "../scripts/shared/stream.mts";
+import { counting } from "./helpers/source.ts";
+
+const ITEMS = 300;
+const LINES = "lines.jsonl";
+const MISSING = "missing.jsonl";
+
+/** One item of a source, an object of its own so a WeakRef can watch it. */
+interface Item {
+  readonly index: number;
+}
+
+// Allocated in beforeAll so a filter matching no test here creates no directory.
+let scratch = "";
+
+/** A fresh timeout for one race, so an earlier test's clock never calls a later generator hung. */
+function hung(): Promise<"hung"> {
+  return Bun.sleep(1_000).then(() => "hung");
+}
+
+/** A sync source with no return method, as an array's iterator has none: an item per pull, counted. */
+function endless(): { readonly source: Iterable<Item>; pulls: number } {
+  const state = {
+    pulls: 0,
+    source: {
+      [Symbol.iterator]: () => ({
+        next: (): IteratorResult<Item> => {
+          state.pulls += 1;
+          return { value: { index: state.pulls }, done: false };
+        },
+      }),
+    },
+  };
+  return state;
+}
+
+/**
+ * How many of the first 299 of 300 distinct items are still reachable when the 300th arrives and the
+ * run is still open: a stream that keeps its finished items shows here, not after the run has let go
+ * of everything.
+ */
+async function survivors(
+  signal: AbortSignal | undefined,
+): Promise<{ count: number; alive: number }> {
+  const refs: WeakRef<Item>[] = [];
+  async function* items(): AsyncGenerator<Item> {
+    for (let index = 0; index < ITEMS; index += 1) {
+      const item: Item = { index };
+      if (index < ITEMS - 1) refs.push(new WeakRef(item));
+      yield item;
+    }
+  }
+
+  let count = 0;
+  let alive = -1;
+  for await (const { index } of until(items(), signal)) {
+    count += 1;
+    if (index === ITEMS - 1) {
+      Bun.gc(true);
+      alive = refs.filter((ref) => ref.deref() !== undefined).length;
+    }
+  }
+
+  return { count, alive };
+}
+
+beforeAll(() => {
+  scratch = mkdtempSync(join(tmpdir(), "thirdviewbench-stream-test-"));
+  writeFileSync(join(scratch, LINES), "one\r\ntwo\n\nfour\n");
+});
+
+afterAll(() => {
+  if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
+});
+
+test("an abort between pulls pulls the source again silently: after one item and an abort, the next ask is done and a sync source with no return method was pulled once", async () => {
+  const source = endless();
+  const departure = new AbortController();
+  const items = until(source.source, departure.signal);
+
+  expect((await items.next()).done).toBe(false);
+  departure.abort();
+  const second = await Promise.race([items.next(), hung()]);
+
+  expect([second, source.pulls]).toEqual([{ value: undefined, done: true }, 1]);
+});
+
+test("an abort with no pull pending skips the source's own return silently: after one item and an abort, the next ask is done only once the source's return has run", async () => {
+  const source = counting<Item>({ index: 0 }, "stall");
+  const departure = new AbortController();
+  const items = until(source.source, departure.signal);
+
+  expect((await items.next()).done).toBe(false);
+  departure.abort();
+  const second = await Promise.race([items.next(), hung()]);
+
+  expect([second, source.pulls, source.returnState]).toEqual([
+    { value: undefined, done: true },
+    1,
+    "completed",
+  ]);
+});
+
+test("an abort during a pull leaves the run pending silently: with the second pull in flight, an abort ends the generator at once, the source's return called but not waited for", async () => {
+  const source = counting<Item>({ index: 0 }, "stall");
+  const departure = new AbortController();
+  const items = until(source.source, departure.signal);
+
+  expect((await items.next()).done).toBe(false);
+  const pending = items.next();
+  await Bun.sleep(10);
+  expect(source.pulls).toBe(2);
+  departure.abort();
+  const second = await Promise.race([pending, hung()]);
+
+  expect([second, source.pulls, source.returnState]).toEqual([
+    { value: undefined, done: true },
+    2,
+    "pending",
+  ]);
+});
+
+test("a consumer's early return skips the source's own return silently: the generator's return resolves only once the source's has run, the source pulled once", async () => {
+  const source = counting<Item>({ index: 0 }, "stall");
+  const items = until(source.source, new AbortController().signal);
+
+  expect((await items.next()).done).toBe(false);
+  await items.return(undefined);
+
+  expect([source.returnState, source.pulls]).toEqual(["completed", 1]);
+});
+
+test("a run keeps every finished item reachable silently: with the 300th of 300 items just delivered under a signal, under a tenth of the earlier ones survive a full collection, as without a signal", async () => {
+  const withSignal = await survivors(new AbortController().signal);
+  const control = await survivors(undefined);
+
+  expect([withSignal.count, control.count]).toEqual([ITEMS, ITEMS]);
+  expect(withSignal.alive, "with a signal").toBeLessThan(ITEMS / 10);
+  expect(control.alive, "without a signal").toBeLessThan(ITEMS / 10);
+});
+
+test("a source that aborts inside its own pull hangs the run silently: the consumer's second ask is done without waiting for the source's shutdown", async () => {
+  const departure = new AbortController();
+  let shuttingDown = false;
+  async function* aborting(): AsyncGenerator<Item> {
+    yield { index: 0 };
+    departure.abort();
+    shuttingDown = true;
+    await new Promise<void>(() => {});
+    yield { index: 1 };
+  }
+  const items = until(aborting(), departure.signal);
+
+  expect((await items.next()).done).toBe(false);
+  const second = await Promise.race([items.next(), hung()]);
+
+  expect([second, shuttingDown]).toEqual([{ value: undefined, done: true }, true]);
+});
+
+test("a source that ends on its own is returned anyway silently: after its last item the source's own return was never called, as for await has it", async () => {
+  const source = counting<Item>({ index: 0 }, "end");
+
+  const items = await Array.fromAsync(until(source.source, new AbortController().signal));
+
+  expect([items.length, source.pulls, source.returnState]).toEqual([1, 2, "uncalled"]);
+});
+
+test("the reader's lines drift from the scripts' line numbers silently: CRLF and LF both end a line, a blank line counts, and a final newline opens no empty line", async () => {
+  const lines = await Array.fromAsync(
+    readLines(join(scratch, LINES), new AbortController().signal),
+  );
+
+  expect(lines).toEqual([
+    { number: 1, text: "one" },
+    { number: 2, text: "two" },
+    { number: 3, text: "" },
+    { number: 4, text: "four" },
+  ]);
+});
+
+test("a path the OS refuses is read anyway silently: a trailing slash on a file, a missing file and a directory are each refused with the OS's code before a line is read", async () => {
+  const refusals = [
+    { path: `${join(scratch, LINES)}/`, code: "ENOTDIR" },
+    { path: join(scratch, MISSING), code: "ENOENT" },
+    { path: scratch, code: "EISDIR" },
+  ];
+
+  for (const { path, code } of refusals) {
+    const lines = readLines(path, new AbortController().signal);
+    await expect(lines.next(), path).rejects.toMatchObject({ code });
+  }
+});
+
+test("an input that fails after a line hangs the reader silently: a stream that errors after its first line yields that line, then throws the error with its code", async () => {
+  const input = new Readable({ read: () => undefined });
+  const lines = linesOf(input, new AbortController().signal);
+  input.push("first\n");
+
+  const first = await lines.next();
+  const second = lines.next();
+  input.destroy(Object.assign(new Error("the input broke"), { code: "EBROKE" }));
+
+  expect(first).toEqual({ value: { number: 1, text: "first" }, done: false });
+  await expect(second).rejects.toMatchObject({ code: "EBROKE" });
+});
+
+test("a consumer that leaves early leaves the input open silently: after the first line of a stream that stays open, the consumer's return destroys the input", async () => {
+  const input = new Readable({ read: () => undefined });
+  const lines = linesOf(input, new AbortController().signal);
+  input.push("first\n");
+
+  expect((await lines.next()).done).toBe(false);
+  await lines.return(undefined);
+
+  expect(input.destroyed).toBe(true);
+});
+
+test("a reader given a signal already aborted opens the file anyway silently: over a missing path it ends with done and no throw", async () => {
+  const departure = new AbortController();
+  departure.abort();
+
+  const missing = join(scratch, MISSING);
+
+  const result = await Promise.race([readLines(missing, departure.signal).next(), hung()]);
+
+  expect(result).toEqual({ value: undefined, done: true });
+});

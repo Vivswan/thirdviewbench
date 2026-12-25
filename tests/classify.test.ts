@@ -18,6 +18,8 @@ import {
   type Fetch,
   gatewayClient,
 } from "../scripts/classify.mts";
+import { type Case, type Env, type Run, run, spawn, textOf } from "./helpers/cli.ts";
+import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/classify.mts";
@@ -127,7 +129,7 @@ const ANSWERS: readonly AnswerCase[] = [
   },
 ];
 
-const RUNS: readonly RunCase[] = [
+const RUNS: readonly Case[] = [
   {
     name: "systemone given an image: refused before any request, naming the backend",
     args: ["--model", SYSTEMONE],
@@ -364,33 +366,10 @@ interface AnswerCase {
   readonly expected: number;
 }
 
-type Env = Record<string, string | undefined>;
-
-interface Run {
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/** How one run is made; with `pipe`, a shell command the output is piped into, the command writes into a real pipe. */
-interface RunOptions {
-  readonly stdin?: string;
-  readonly env?: Env;
-  readonly pipe?: string;
-}
-
 /** A loopback route answering its calls in order, counting them, stopped when disposed. */
 interface Loopback extends Disposable {
   readonly port: number;
   readonly calls: () => number;
-}
-
-/** One run of the script and the whole of what the Python side will read back from it. */
-interface RunCase extends Run {
-  readonly name: string;
-  readonly args: readonly string[];
-  readonly stdin?: string;
-  readonly env?: Env;
 }
 
 /** One run of the command against a loopback route answering its calls in order, and the whole of what comes back. */
@@ -437,6 +416,11 @@ function withQuestions(questions: readonly Question[]): string {
 
 function loopbackEnv(server: Loopback): Env {
   return { AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${server.port}/chat/completions#` };
+}
+
+/** The script's whole environment: PATH and HOME, the gateway's three variables, then `env`; nothing else of the test's own reaches it. */
+function envOf(env?: Env): Env {
+  return { PATH: process.env.PATH, HOME: process.env.HOME, ...GATEWAY_ENV, ...env };
 }
 
 /** The HTTP answer a canned fixture stands for. */
@@ -494,49 +478,6 @@ function decisionsClient(): OpenAI {
   );
 }
 
-/** A source yielding the text request once and leaving its second pull pending, its pulls counted. */
-function pendingSource(): { requests: AsyncIterable<ClassifyRequest>; pulls: () => number } {
-  let pulls = 0;
-  return {
-    pulls: () => pulls,
-    requests: {
-      [Symbol.asyncIterator]: () => ({
-        next: () => {
-          pulls += 1;
-          if (pulls === 1) return Promise.resolve({ done: false, value: TEXT_REQUEST });
-          return new Promise(() => {});
-        },
-      }),
-    },
-  };
-}
-
-/** A source answering each pull with the text request, `limit` times at most, whose own `return` takes a moment and records that it ran. */
-function returningSource(limit = Number.POSITIVE_INFINITY): {
-  requests: AsyncIterable<ClassifyRequest>;
-  returned: () => boolean;
-} {
-  let returned = false;
-  let pulls = 0;
-  return {
-    returned: () => returned,
-    requests: {
-      [Symbol.asyncIterator]: () => ({
-        next: () => {
-          pulls += 1;
-          if (pulls > limit) return Promise.resolve({ done: true, value: undefined });
-          return Promise.resolve({ done: false, value: TEXT_REQUEST });
-        },
-        return: async () => {
-          await Bun.sleep(20);
-          returned = true;
-          return { done: true, value: undefined };
-        },
-      }),
-    },
-  };
-}
-
 function gatewayHeadersOf(headers: Record<string, string>): Record<string, string | undefined> {
   return Object.fromEntries(Object.keys(GATEWAY_HEADERS).map((name) => [name, headers[name]]));
 }
@@ -552,48 +493,12 @@ async function rejection(promise: Promise<unknown>): Promise<{ message: string; 
   throw new Error("resolved");
 }
 
-/** The command line: the script itself, or the script piped through a shell into `pipe`, with the script's own exit status. */
-function commandOf(args: readonly string[], pipe: string | undefined): string[] {
-  if (pipe === undefined) return ["bun", SCRIPT, ...args];
-
-  return ["bash", "-o", "pipefail", "-c", `bun ${SCRIPT} "$@" | ${pipe}`, "bun", ...args];
-}
-
-function spawnCli<Stdin extends "pipe" | "ignore" | Buffer>(
-  args: readonly string[],
-  env: Env | undefined,
-  stdin: Stdin,
-  pipe?: string,
-) {
-  return Bun.spawn(commandOf(args, pipe), {
-    cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, ...GATEWAY_ENV, ...env },
-    stdin,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-}
-
-/** One run of the command, awaited rather than blocked on, so a loopback server in this process can answer it. */
-async function run(args: readonly string[], options: RunOptions = {}): Promise<Run> {
-  const stdin = options.stdin === undefined ? "ignore" : Buffer.from(options.stdin);
-  const child = spawnCli(args, options.env, stdin, options.pipe);
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-
-  return { exitCode, stdout, stderr };
-}
-
 /** The stream's text up to the point `enough` first holds of it, or to its end. */
 async function readUntil(
   reader: { read(): Promise<{ done: true } | { done: false; value: Uint8Array }> },
   enough: (text: string) => boolean,
 ): Promise<string> {
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   let text = "";
   while (!enough(text)) {
     const chunk = await reader.read();
@@ -662,7 +567,7 @@ test("a decisions 400 with the code invalid_request_body reads as a schema failu
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
   test(`the exit code and stderr line the Python side reads: ${name}`, async () => {
-    expect(await run(args, { stdin, env })).toEqual(expected);
+    expect(await run(SCRIPT, args, { stdin, env: envOf(env) })).toEqual(expected);
   });
 }
 
@@ -671,7 +576,10 @@ for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
     using server = serve(answers);
 
     expect(
-      await run(["--model", model], { stdin, env: { ...loopbackEnv(server), ...env } }),
+      await run(SCRIPT, ["--model", model], {
+        stdin,
+        env: envOf({ ...loopbackEnv(server), ...env }),
+      }),
     ).toEqual(expected);
   });
 }
@@ -679,9 +587,9 @@ for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
 test("a 200 outside the route's shape after a good request 1 leaves that record on stdout and names line 2", async () => {
   using server = serve([{ file: "decisions.json" }, { file: "empty.json" }]);
 
-  const { stderr, ...rest } = await run(["--model", DECISIONS], {
+  const { stderr, ...rest } = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
-    env: loopbackEnv(server),
+    env: envOf(loopbackEnv(server)),
   });
 
   expect(rest).toEqual({ exitCode: 1, stdout: DECISIONS_RECORD });
@@ -771,7 +679,7 @@ test("a reader that cancels the pipe after the first record, stdin still open: e
     Array.from({ length: 3 }, () => ({ file: "decisions.json" })),
     150,
   );
-  const child = spawnCli(["--model", DECISIONS], loopbackEnv(server), "pipe");
+  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
   child.stdin.write(`${TEXT_LINE}\n`.repeat(3));
   child.stdin.flush();
   const stdout = child.stdout.getReader();
@@ -779,7 +687,7 @@ test("a reader that cancels the pipe after the first record, stdin still open: e
   const first = await readUntil(stdout, (text) => text.includes("\n"));
   await stdout.cancel();
   const exit = await Promise.race([child.exited, Bun.sleep(4000).then(() => "still running")]);
-  const stderr = exit === "still running" ? "" : await new Response(child.stderr).text();
+  const stderr = exit === "still running" ? "" : await textOf(child.stderr);
   child.kill();
 
   expect([first, exit, stderr, server.calls()]).toEqual([DECISIONS_RECORD, 0, "", 2]);
@@ -792,9 +700,9 @@ for (const { name, stdin, answers } of HEAD) {
       150,
     );
 
-    const result = await run(["--model", DECISIONS], {
+    const result = await run(SCRIPT, ["--model", DECISIONS], {
       stdin,
-      env: loopbackEnv(server),
+      env: envOf(loopbackEnv(server)),
       pipe: "head -n 1",
     });
 
@@ -808,9 +716,9 @@ for (const { name, stdin, answers } of HEAD) {
 }
 
 test("an aborted classification ends without pulling the caller's iterable again", async () => {
-  const source = pendingSource();
+  const source = counting(TEXT_REQUEST, "stall");
   const reader = new AbortController();
-  const records = classify(source.requests, {
+  const records = classify(source.source, {
     model: DECISIONS,
     client: decisionsClient(),
     signal: reader.signal,
@@ -820,59 +728,8 @@ test("an aborted classification ends without pulling the caller's iterable again
   reader.abort();
   const second = await Promise.race([records.next(), Bun.sleep(2000).then(() => "still pending")]);
 
-  expect([first.done, second, source.pulls()]).toEqual([
-    false,
-    { done: true, value: undefined },
-    1,
-  ]);
+  expect([first.done, second, source.pulls]).toEqual([false, { done: true, value: undefined }, 1]);
 });
-
-test("an abort while the pull of the next request is in flight ends the generator at once, the input left pending", async () => {
-  const source = pendingSource();
-  const reader = new AbortController();
-  const records = classify(source.requests, {
-    model: DECISIONS,
-    client: decisionsClient(),
-    signal: reader.signal,
-  });
-
-  await records.next();
-  const second = records.next();
-  await Bun.sleep(10);
-  reader.abort();
-  const result = await Promise.race([second, Bun.sleep(2000).then(() => "still pending")]);
-
-  expect([result, source.pulls()]).toEqual([{ done: true, value: undefined }, 2]);
-});
-
-test("a finished request is not kept reachable by the run: with a signal as without, most are collected", async () => {
-  const count = 300;
-  const retained = async (signal: AbortSignal | undefined): Promise<number> => {
-    const refs: WeakRef<ClassifyRequest>[] = [];
-    async function* requests(): AsyncGenerator<ClassifyRequest> {
-      for (let i = 0; i < count; i += 1) {
-        const request = { ...TEXT_REQUEST, state: { ...TEXT_REQUEST.state, text: `request ${i}` } };
-        refs.push(new WeakRef(request));
-        yield request;
-      }
-    }
-    for await (const record of classify(requests(), {
-      model: DECISIONS,
-      client: decisionsClient(),
-      signal,
-    }))
-      void record;
-
-    await Bun.sleep(0);
-    Bun.gc(true);
-    return refs.filter((ref) => ref.deref() !== undefined).length;
-  };
-
-  const withSignal = await retained(new AbortController().signal);
-  const control = await retained(undefined);
-
-  expect([withSignal < count / 10, control < count / 10]).toEqual([true, true]);
-}, 20000);
 
 test("through the exported function, a request the contract refuses is refused before any route call, naming the line", async () => {
   const fake = fakeRoutes({ "/v1/decisions": { file: "decisions.json" } });
@@ -912,49 +769,6 @@ test("through the exported function, a request the contract refuses is refused b
   ]);
 });
 
-test("a consumer's early return runs the source's own return before the consumer's await resolves", async () => {
-  const source = returningSource();
-  const records = classify(source.requests, {
-    model: DECISIONS,
-    client: decisionsClient(),
-    signal: new AbortController().signal,
-  });
-
-  await records.next();
-  await records.return(undefined);
-
-  expect(source.returned()).toBe(true);
-});
-
-test("an abort between a record and the next ask, with no pull pending, still awaits the source's own return", async () => {
-  const source = returningSource();
-  const reader = new AbortController();
-  const records = classify(source.requests, {
-    model: DECISIONS,
-    client: decisionsClient(),
-    signal: reader.signal,
-  });
-
-  await records.next();
-  reader.abort();
-  const result = await records.next();
-
-  expect([result, source.returned()]).toEqual([{ done: true, value: undefined }, true]);
-});
-
-test("a source that ends on its own is not returned, as for await has it", async () => {
-  const source = returningSource(1);
-  const records = await Array.fromAsync(
-    classify(source.requests, {
-      model: DECISIONS,
-      client: decisionsClient(),
-      signal: new AbortController().signal,
-    }),
-  );
-
-  expect([records.length, source.returned()]).toEqual([1, false]);
-});
-
 test("an abort during a route call ends the generator quietly, as its contract says, with no throw", async () => {
   const reader = new AbortController();
   let sent = 0;
@@ -976,34 +790,13 @@ test("an abort during a route call ends the generator quietly, as its contract s
   expect([await pending, sent]).toEqual([{ done: true, value: undefined }, 1]);
 });
 
-test("a source that aborts inside its own pull does not hold the consumer: the abort is listened for before the pull starts", async () => {
-  const reader = new AbortController();
-  const { promise: shutdown, resolve: release } = Promise.withResolvers<void>();
-  async function* requests(): AsyncGenerator<ClassifyRequest> {
-    yield TEXT_REQUEST;
-    reader.abort();
-    await shutdown;
-  }
-  const records = classify(requests(), {
-    model: DECISIONS,
-    client: decisionsClient(),
-    signal: reader.signal,
-  });
-
-  await records.next();
-  const second = await Promise.race([records.next(), Bun.sleep(2000).then(() => "still pending")]);
-  release();
-
-  expect(second).toEqual({ done: true, value: undefined });
-});
-
 test("every record written before a failure reaches a slow reader whole, with the stderr line and exit 1", async () => {
   const count = 300;
   using server = serve(Array.from({ length: count }, () => ({ file: "decisions.json" })));
 
-  const result = await run(["--model", DECISIONS], {
+  const result = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${`${TEXT_LINE}\n`.repeat(count)}{}\n`,
-    env: loopbackEnv(server),
+    env: envOf(loopbackEnv(server)),
     pipe: "{ sleep 1.5; cat; }",
   });
 
@@ -1016,7 +809,7 @@ test("every record written before a failure reaches a slow reader whole, with th
 
 test("stdin is read as it arrives: a record comes back while stdin stays open for the next request", async () => {
   using server = serve([{ file: "decisions.json" }, { file: "decisions.json" }]);
-  const child = spawnCli(["--model", DECISIONS], loopbackEnv(server), "pipe");
+  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
   const stdout = child.stdout.getReader();
 
   child.stdin.write(`${TEXT_LINE}\n`);
@@ -1026,7 +819,7 @@ test("stdin is read as it arrives: a record comes back while stdin stays open fo
   child.stdin.end();
   const rest = await readUntil(stdout, () => false);
 
-  expect([first, rest, await new Response(child.stderr).text(), await child.exited]).toEqual([
+  expect([first, rest, await textOf(child.stderr), await child.exited]).toEqual([
     DECISIONS_RECORD,
     DECISIONS_RECORD,
     "",
@@ -1037,7 +830,7 @@ test("stdin is read as it arrives: a record comes back while stdin stays open fo
 for (const { name, line, answers, stderr } of OPEN_STDIN) {
   test(`a failure while the caller holds stdin open still ends the process, exit 1 with the stderr line: ${name}`, async () => {
     using server = serve(answers);
-    const child = spawnCli(["--model", DECISIONS], loopbackEnv(server), "pipe");
+    const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
     child.stdin.write(`${line}\n`);
     child.stdin.flush();
 
@@ -1045,7 +838,7 @@ for (const { name, line, answers, stderr } of OPEN_STDIN) {
     const output =
       exit === "still running"
         ? ["", ""]
-        : [await new Response(child.stdout).text(), await new Response(child.stderr).text()];
+        : [await textOf(child.stdout), await textOf(child.stderr)];
     child.kill();
 
     expect([exit, ...output]).toEqual([1, "", stderr]);

@@ -21,3 +21,4 @@ Bun scripts, each one JSON Lines stream in and one out. The Python side will spa
   - **In:** one `{"text": <markdown>}` per line, the `RenderRequest` of `src/thirdviewbench/contracts/render.py`.
   - **Out:** one JSON line per reply, the `Render` of the same file: the full-page PNG, the first screen at 720 by 900, and the settings they were rendered under.
   - **`--help`** lists the flags and exit codes.
+- **`scripts/shared/stream.mts`:** imported by classify and render, never run: the input's lines as they arrive, and any stream of items until the reader leaves.

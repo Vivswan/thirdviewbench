@@ -5,17 +5,9 @@
 // src/thirdviewbench/contracts/render.py, read here through generated/render.schema.ts.
 
 import { createHash } from "node:crypto";
-import {
-  createReadStream,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -26,6 +18,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 
 import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts";
 import packageJson from "../package.json" with { type: "json" };
+import { readLines, until } from "./shared/stream.mts";
 
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
@@ -91,8 +84,6 @@ const CONTEXT = {
 } as const;
 const SCREENSHOT = { animations: "disabled", scale: "css" } as const;
 const FIRST_SCREEN = { x: 0, y: 0, width: WIDTH, height: FIRST_SCREEN_HEIGHT };
-
-const ABORTED = Symbol("aborted");
 
 const AJV = new Ajv2020();
 const validateRequest = AJV.compile<RenderRequest>(renderRequestSchema);
@@ -421,53 +412,6 @@ async function recordFor(
 }
 
 /**
- * The items of `source` until it ends or `signal` aborts: after an abort nothing is pulled again, and
- * a pull in flight, which cannot be cancelled, is left to the source and no longer waited on. Each
- * pull listens for the abort on its own, from before it starts until it settles, so a source aborting
- * inside its own pull is heard and a finished item is not kept reachable by the run.
- */
-async function* until<T>(
-  source: Iterable<T> | AsyncIterable<T>,
-  signal: AbortSignal | undefined,
-): AsyncGenerator<T> {
-  if (signal === undefined) return yield* source;
-
-  const iterator =
-    Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
-  let pending = false;
-  let exhausted = false;
-
-  try {
-    while (!signal.aborted) {
-      const next = await new Promise<IteratorResult<T> | typeof ABORTED>((resolve, reject) => {
-        const onAbort = (): void => resolve(ABORTED);
-        signal.addEventListener("abort", onAbort, { once: true });
-        pending = true;
-        new Promise<IteratorResult<T>>((pulled) => pulled(iterator.next()))
-          .finally(() => {
-            pending = false;
-            signal.removeEventListener("abort", onAbort);
-          })
-          .then(resolve, reject);
-      });
-      if (next === ABORTED) return;
-
-      if (next.done === true) {
-        exhausted = true;
-        return;
-      }
-
-      yield next.value;
-    }
-  } finally {
-    // The source's own return runs on an early exit only, as for await has it: awaited, unless a pull
-    // is still pending, behind which it would queue, so then it is only started.
-    if (pending) void Promise.resolve(iterator.return?.()).catch(() => undefined);
-    else if (!exhausted) await iterator.return?.();
-  }
-}
-
-/**
  * Render each reply to its full-page and first-screen PNG files under `options.out`, yielding its record
  * as soon as it is rendered or found there, in input order, until the requests end or the signal
  * aborts.
@@ -523,33 +467,13 @@ function requestOf(line: string, index: number): RenderRequest {
   return parsed;
 }
 
-/**
- * The requests, one per line as the lines arrive, from stdin for "-", until the input ends or `signal`
- * aborts. A final newline closes the last line rather than opening an empty one. A read error is
- * reported by its code alone; the stderr line names the path.
- */
+/** The requests, one per line as the lines arrive, until the input ends or `signal` aborts. A read error is reported by its code alone; the stderr line names the path. */
 async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<RenderRequest> {
-  const input = path === "-" ? process.stdin : createReadStream(path);
-  const lines = createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY });
-  const stop = (): void => {
-    lines.close();
-    input.destroy();
-  };
-  signal.addEventListener("abort", stop, { once: true });
-
-  let index = 0;
   try {
-    for await (const line of lines) {
-      index += 1;
-      yield requestOf(line, index);
-    }
+    for await (const { number, text } of readLines(path, signal)) yield requestOf(text, number);
   } catch (error) {
     if (error instanceof RenderError) throw error;
     throw new RenderError(`${errorCode(error)}: cannot read the requests`);
-  } finally {
-    // A caller still holding stdin open after the error line must not hold the process with it.
-    signal.removeEventListener("abort", stop);
-    stop();
   }
 }
 

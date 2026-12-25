@@ -26,8 +26,9 @@ import {
   renderOne,
   renderReplies,
 } from "../scripts/render.mts";
-import { type Case, run } from "./helpers/cli.ts";
+import { type Case, type Run, run, spawn, textOf } from "./helpers/cli.ts";
 import { blueOverRed, inkPixels } from "./helpers/png.ts";
+import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/render.mts";
@@ -81,6 +82,7 @@ const BATCH_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
 const SECOND_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
 const THIRD_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
 const UNUSED_OUT = join(CLI_OUT, "unused");
+const DECODER = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const RUNS: readonly Case[] = [
   {
@@ -151,7 +153,7 @@ interface Identity {
   readonly mtimeMs: number;
 }
 
-let cliRun: ReturnType<typeof run>;
+let cliRun: Run;
 let batch: Render[];
 let second: Render[];
 let third: Render[];
@@ -193,70 +195,6 @@ function filesOf(record: Render): Files {
   };
 }
 
-/** An input of requests that reports how it was driven. */
-interface Counting {
-  readonly input: AsyncIterable<RenderRequest>;
-  pulls: number;
-  returned: boolean;
-}
-
-/**
- * One cached request, then a second pull that either never resolves or ends the input; its return
- * settles after a pause, so one not awaited shows.
- */
-function countingInput(then: "stall" | "end"): Counting {
-  const state: Counting = {
-    pulls: 0,
-    returned: false,
-    input: {
-      [Symbol.asyncIterator]: () => ({
-        next: (): Promise<IteratorResult<RenderRequest>> => {
-          state.pulls += 1;
-          if (state.pulls === 1) return Promise.resolve({ value: FIXTURE, done: false });
-          if (then === "end") return Promise.resolve({ value: undefined, done: true });
-          return new Promise(() => {});
-        },
-        return: async (): Promise<IteratorResult<RenderRequest>> => {
-          await Bun.sleep(100);
-          state.returned = true;
-          return { value: undefined, done: true };
-        },
-      }),
-    },
-  };
-  return state;
-}
-
-/**
- * How many of the first 299 of 300 distinct request objects, each the cached fixture's text, are
- * still reachable when the 300th record arrives and the run is still open: a stream that keeps its
- * finished items shows here, not after the run has let go of everything.
- */
-async function survivors(signal: AbortSignal | undefined): Promise<number> {
-  const refs: WeakRef<RenderRequest>[] = [];
-  async function* requests(): AsyncGenerator<RenderRequest> {
-    for (let index = 0; index < 300; index += 1) {
-      const request: RenderRequest = { text: REPLY_TEXT };
-      if (index < 299) refs.push(new WeakRef(request));
-      yield request;
-    }
-  }
-
-  let records = 0;
-  let alive = -1;
-  for await (const record of renderReplies(requests(), { out: CLI_OUT, signal })) {
-    expect(record.text_hash).toBe(sha256(REPLY_TEXT));
-    records += 1;
-    if (records === 300) {
-      Bun.gc(true);
-      alive = refs.filter((ref) => ref.deref() !== undefined).length;
-    }
-  }
-  expect(records).toBe(300);
-
-  return alive;
-}
-
 function identitiesOf(record: Render): Identity[] {
   return Object.values(filesOf(record)).map((path) => {
     const { ino, size, mtimeMs } = statSync(path);
@@ -276,7 +214,7 @@ function samePngs(left: Render, right: Render): boolean {
 
 beforeAll(
   async () => {
-    cliRun = run(SCRIPT, ["--out", CLI_OUT, REQUESTS]);
+    cliRun = await run(SCRIPT, ["--out", CLI_OUT, REQUESTS]);
     batch = await Array.fromAsync(renderReplies(BATCH, { out: BATCH_OUT }));
     second = await Array.fromAsync(
       renderReplies([CODE_ONLY, OTHER_DIAGRAM, OPEN_DETAILS, FIXTURE], { out: SECOND_OUT }),
@@ -394,10 +332,10 @@ test("the cache stops being one silently: a second run leaves a current reply's 
   expect(samePngs(gone, recordOf(second, FIXTURE))).toBe(true);
 }, 120_000);
 
-test("a bad line takes the records before it with it silently: the first request's record is on stdout when the second line is refused", () => {
+test("a bad line takes the records before it with it silently: the first request's record is on stdout when the second line is refused", async () => {
   const record = EXPECTED_TEXT.replaceAll("<out>", CLI_OUT);
 
-  expect(run(SCRIPT, ["--out", CLI_OUT], `${REQUESTS_TEXT}{"text"\n`)).toEqual({
+  expect(await run(SCRIPT, ["--out", CLI_OUT], { stdin: `${REQUESTS_TEXT}{"text"\n` })).toEqual({
     exitCode: 1,
     stdout: record,
     stderr: '{"error":"line 2 is not JSON","path":"-"}\n',
@@ -405,19 +343,14 @@ test("a bad line takes the records before it with it silently: the first request
 });
 
 test("a run that stops on a bad line still owes the reader every record before it: two hundred cached records written ahead of the bad line all reach a reader that starts late", async () => {
-  const child = Bun.spawn(["bun", SCRIPT, "--out", CLI_OUT], {
-    cwd: ROOT,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
   child.stdin.write(`${REQUESTS_TEXT.repeat(200)}{"text"\n`);
   child.stdin.end();
   await Bun.sleep(3_000);
 
   const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
+    textOf(child.stdout),
+    textOf(child.stderr),
     child.exited,
   ]);
   expect(exitCode).toBe(1);
@@ -426,57 +359,40 @@ test("a run that stops on a bad line still owes the reader every record before i
 }, 60_000);
 
 test("a caller that keeps stdin open after the error line holds the process silently: one bad line on a stdin that stays open ends the run within 4 s", async () => {
-  const child = Bun.spawn(["bun", SCRIPT, "--out", CLI_OUT], {
-    cwd: ROOT,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
   child.stdin.write('{"text"\n');
   child.stdin.flush();
 
   const outcome = await Promise.race([child.exited, Bun.sleep(4_000).then(() => "still running")]);
   if (outcome === "still running") child.kill();
   expect(outcome).toBe(1);
-  expect(await new Response(child.stderr).text()).toBe(
-    '{"error":"line 1 is not JSON","path":"-"}\n',
-  );
-  expect(await new Response(child.stdout).text()).toBe("");
+  expect(await textOf(child.stderr)).toBe('{"error":"line 1 is not JSON","path":"-"}\n');
+  expect(await textOf(child.stdout)).toBe("");
 }, 10_000);
 
 test("a reader that leaves early crashes the run silently: stdout closed after the first of two records ends the run with exit 0 and nothing on stderr", async () => {
-  const child = Bun.spawn(["bun", SCRIPT, "--out", CLI_OUT], {
-    cwd: ROOT,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
   child.stdin.write(`${REQUESTS_TEXT}${JSON.stringify(OTHER_DIAGRAM)}\n`);
   child.stdin.end();
   const reader = child.stdout.getReader();
-  const first = new TextDecoder().decode((await reader.read()).value);
+  const first = DECODER.decode((await reader.read()).value);
   await reader.cancel();
 
   const outcome = await Promise.race([child.exited, Bun.sleep(15_000).then(() => "still running")]);
   if (outcome === "still running") child.kill();
   expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", CLI_OUT));
   expect(outcome).toBe(0);
-  expect(await new Response(child.stderr).text()).toBe("");
+  expect(await textOf(child.stderr)).toBe("");
 }, 20_000);
 
 test("a reader that leaves mid-stream keeps the run rendering silently: stdout cancelled after the first of three records, stdin held open, ends the run with exit 0, nothing on stderr, and the third reply never rendered", async () => {
-  const child = Bun.spawn(["bun", SCRIPT, "--out", CLI_OUT], {
-    cwd: ROOT,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
   child.stdin.write(
     `${REQUESTS_TEXT}${JSON.stringify(GOOD_DIAGRAM)}\n${JSON.stringify(WIDE_WORD)}\n`,
   );
   child.stdin.flush();
   const reader = child.stdout.getReader();
-  const first = new TextDecoder().decode((await reader.read()).value);
+  const first = DECODER.decode((await reader.read()).value);
   await reader.cancel();
 
   const outcome = await Promise.race([child.exited, Bun.sleep(15_000).then(() => "still running")]);
@@ -484,86 +400,22 @@ test("a reader that leaves mid-stream keeps the run rendering silently: stdout c
   child.stdin.end();
   expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", CLI_OUT));
   expect(outcome).toBe(0);
-  expect(await new Response(child.stderr).text()).toBe("");
+  expect(await textOf(child.stderr)).toBe("");
   const third = sha256(WIDE_WORD.text);
   expect(readdirSync(CLI_OUT).filter((name) => name.startsWith(third))).toEqual([]);
 }, 20_000);
 
-test("an abort during a pull leaves the run pending silently: with the second pull in flight, an abort ends the generator at once, the input left pending after two pulls", async () => {
-  const stalling = countingInput("stall");
+test("the run stops honouring its signal silently: after the first record and an abort, asking for the next is done, the input pulled once and its return already run", async () => {
+  const stalling = counting(FIXTURE, "stall");
   const departure = new AbortController();
-  const generator = renderReplies(stalling.input, { out: CLI_OUT, signal: departure.signal });
-
-  expect((await generator.next()).done).toBe(false);
-  const pending = generator.next();
-  await Bun.sleep(100);
-  expect(stalling.pulls).toBe(2);
-  departure.abort();
-  const second = await Promise.race([pending, Bun.sleep(5_000).then(() => "hung")]);
-  expect(second).toEqual({ value: undefined, done: true });
-  expect(stalling.pulls).toBe(2);
-}, 20_000);
-
-test("a consumer's early return skips the input's own return silently: the generator's return resolves only once the input's has run", async () => {
-  const stalling = countingInput("stall");
-  const departure = new AbortController();
-  const generator = renderReplies(stalling.input, { out: CLI_OUT, signal: departure.signal });
-
-  expect((await generator.next()).done).toBe(false);
-  await generator.return(undefined);
-  expect(stalling.returned).toBe(true);
-  expect(stalling.pulls).toBe(1);
-}, 20_000);
-
-test("an aborted run asks the caller for one more request, or skips the input's own return, silently: after the first record and an abort, asking for the next is done, the input pulled once and its return already run", async () => {
-  const stalling = countingInput("stall");
-  const departure = new AbortController();
-  const generator = renderReplies(stalling.input, { out: CLI_OUT, signal: departure.signal });
+  const generator = renderReplies(stalling.source, { out: CLI_OUT, signal: departure.signal });
 
   expect((await generator.next()).done).toBe(false);
   departure.abort();
   const second = await Promise.race([generator.next(), Bun.sleep(5_000).then(() => "hung")]);
   expect(second).toEqual({ value: undefined, done: true });
-  expect(stalling.returned).toBe(true);
+  expect(stalling.returnState).toBe("completed");
   expect(stalling.pulls).toBe(1);
-}, 20_000);
-
-test("a run keeps every finished request reachable silently: with the 300th of 300 cached requests just delivered under a signal, under a tenth of the earlier ones survive a full collection, as without a signal", async () => {
-  const withSignal = await survivors(new AbortController().signal);
-  const control = await survivors(undefined);
-
-  expect(withSignal, "with a signal").toBeLessThan(30);
-  expect(control, "without a signal").toBeLessThan(30);
-}, 60_000);
-
-test("a source that aborts inside its own pull hangs the run silently: the consumer's second next() is done without waiting for the source's shutdown", async () => {
-  const departure = new AbortController();
-  let shuttingDown = false;
-  async function* source(): AsyncGenerator<RenderRequest> {
-    yield FIXTURE;
-    departure.abort();
-    shuttingDown = true;
-    await new Promise<void>(() => {});
-    yield FIXTURE;
-  }
-  const generator = renderReplies(source(), { out: CLI_OUT, signal: departure.signal });
-
-  expect((await generator.next()).done).toBe(false);
-  const second = await Promise.race([generator.next(), Bun.sleep(5_000).then(() => "hung")]);
-  expect(second).toEqual({ value: undefined, done: true });
-  expect(shuttingDown).toBe(true);
-}, 20_000);
-
-test("a source that ends on its own is returned anyway silently: after its last item the input's own return was not called", async () => {
-  const ending = countingInput("end");
-  const departure = new AbortController();
-
-  const records = await Array.fromAsync(
-    renderReplies(ending.input, { out: CLI_OUT, signal: departure.signal }),
-  );
-  expect(records).toHaveLength(1);
-  expect(ending.pulls).toBe(2);
-  expect(ending.returned).toBe(false);
 }, 20_000);
 
 test("a browser gone before the context opens escapes the JSON error line silently: a reply whose context cannot open is refused as a RenderError naming the reply with Playwright's words", async () => {
@@ -622,7 +474,7 @@ test("a page that fails at the capture, after the render, escapes the JSON error
 });
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
-  test(`the exit codes and the stderr contract the Python side reads: ${name}`, () => {
-    expect(run(SCRIPT, args, stdin, env)).toEqual(expected);
+  test(`the exit codes and the stderr contract the Python side reads: ${name}`, async () => {
+    expect(await run(SCRIPT, args, { stdin, env: { ...process.env, ...env } })).toEqual(expected);
   });
 }

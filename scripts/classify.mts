@@ -4,9 +4,7 @@
 // The request and the record are the pydantic models in src/thirdviewbench/contracts/classify.py,
 // read here through generated/classify.schema.ts.
 
-import { createReadStream, openSync, readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import type { ValidateFunction } from "ajv";
@@ -15,6 +13,7 @@ import type { FromSchema } from "json-schema-to-ts";
 import OpenAI, { APIError, type ClientOptions } from "openai";
 
 import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
+import { readLines, until } from "./shared/stream.mts";
 
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
@@ -52,7 +51,6 @@ const ENV_URL = "AGY_LLM_GATEWAY_URL";
 const ENV_HEADERS = "AGY_LLM_GATEWAY_HEADERS";
 
 const SCHEMA_FAILURE_CODE = "invalid_request_body";
-const ABORTED = Symbol("aborted");
 const DECISION_BACKENDS = new Map<string, Backend>([
   ["microsoft-decision-1-1", "systemone"],
   ["gpt-6-luna-decisions", "decisions"],
@@ -641,53 +639,6 @@ async function answered(
 }
 
 /**
- * The items of `source` until it ends or `signal` aborts: after an abort nothing is pulled again, and
- * a pull in flight, which cannot be cancelled, is left to the source and no longer waited on. Each
- * pull listens for the abort on its own, from before it starts until it settles, so a source aborting
- * inside its own pull is heard and a finished item is not kept reachable by the run.
- */
-async function* until<T>(
-  source: Iterable<T> | AsyncIterable<T>,
-  signal: AbortSignal | undefined,
-): AsyncGenerator<T> {
-  if (signal === undefined) return yield* source;
-
-  const iterator =
-    Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
-  let pending = false;
-  let exhausted = false;
-
-  try {
-    while (!signal.aborted) {
-      const next = await new Promise<IteratorResult<T> | typeof ABORTED>((resolve, reject) => {
-        const onAbort = (): void => resolve(ABORTED);
-        signal.addEventListener("abort", onAbort, { once: true });
-        pending = true;
-        new Promise<IteratorResult<T>>((pulled) => pulled(iterator.next()))
-          .finally(() => {
-            pending = false;
-            signal.removeEventListener("abort", onAbort);
-          })
-          .then(resolve, reject);
-      });
-      if (next === ABORTED) return;
-
-      if (next.done === true) {
-        exhausted = true;
-        return;
-      }
-
-      yield next.value;
-    }
-  } finally {
-    // The source's own return runs on an early exit only, as for await has it: awaited, unless a pull
-    // is still pending, behind which it would queue, so then it is only started.
-    if (pending) void Promise.resolve(iterator.return?.()).catch(() => undefined);
-    else if (!exhausted) await iterator.return?.();
-  }
-}
-
-/**
  * Answer every request in order with the model asked for, through the route its id selects:
  * microsoft-decision-1-1 on /v1/systemone, gpt-6-luna-decisions on /v1/decisions, any other id on
  * /chat/completions. One call per request answers all of its questions.
@@ -797,18 +748,6 @@ function readArgs(argv: readonly string[]): Args {
   }
 }
 
-/** The requests stream, stdin for "-". A path that cannot be opened is refused by its code alone; the stderr line names the path. */
-function openRequests(path: string): Readable {
-  if (path === "-") return process.stdin;
-
-  try {
-    return createReadStream("", { fd: openSync(path, "r") });
-  } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
-    throw new ClassifyError(`${code}: cannot read the requests`);
-  }
-}
-
 /** One line parsed, refused by its line when it is not JSON; the contract is checked where the request is answered. */
 function requestOf(text: string, line: number): ClassifyRequest {
   try {
@@ -828,41 +767,13 @@ function readFailure(error: unknown): unknown {
   return new ClassifyError(`${code}: cannot read the requests`);
 }
 
-/**
- * The requests, one per line, each read and parsed as it arrives, so an answer goes out before the
- * next line is written. The input is closed once the stream ends, a request fails, or `signal`
- * aborts, so a caller holding stdin open does not hold the process.
- */
-async function* readRequests(path: string, signal?: AbortSignal): AsyncGenerator<ClassifyRequest> {
-  const input = openRequests(path);
-  const lines = createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY });
-  const release = (): void => {
-    lines.close();
-    input.destroy();
-  };
-  signal?.addEventListener("abort", release, { once: true });
-  let failure: unknown;
-  input.once("error", (error) => {
-    failure = error;
-    lines.close();
-  });
-  let line = 0;
-
+/** The requests, one per line, each parsed as it arrives, so an answer goes out before the next line is written; a failure of the input is refused by its code, with no line. */
+async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<ClassifyRequest> {
   try {
-    for await (const text of lines) {
-      if (signal?.aborted) return;
-
-      line += 1;
-      yield requestOf(text, line);
-    }
+    for await (const { number, text } of readLines(path, signal)) yield requestOf(text, number);
   } catch (error) {
     throw readFailure(error);
-  } finally {
-    signal?.removeEventListener("abort", release);
-    release();
   }
-
-  if (failure !== undefined) throw readFailure(failure);
 }
 
 function clientOrUsage(env: NodeJS.ProcessEnv): OpenAI {

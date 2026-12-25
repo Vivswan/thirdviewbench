@@ -1,48 +1,114 @@
 // One run of a bun script, read the way the Python side will read it: the exit code, the bytes of
-// stdout, one stderr line. Shared by every script's test file.
+// stdout, one stderr line; or the live child of one, for a run read while it goes. Shared by every
+// script's test file.
 
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
+/** A child's environment; a variable set to undefined is left out of it. */
+export type Env = Readonly<Record<string, string | undefined>>;
+
 /** What the Python side reads back from one run. */
 export interface Run {
-  readonly exitCode: number | null;
+  readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
 }
 
 /** One run of the script and the whole of what the Python side will read back from it. */
 export interface Case extends Run {
+  /** The fact the case pins, in the test's name. */
   readonly name: string;
+
+  /** The command line after the script. */
   readonly args: readonly string[];
+
+  /** What stdin holds; /dev/null when absent. */
   readonly stdin?: string;
-  readonly env?: Readonly<Record<string, string>>;
+
+  /** Laid over the environment the test file gives its script. */
+  readonly env?: Env;
+}
+
+/** How the script is started. */
+export interface SpawnOptions {
+  /** The script's whole environment, the test's own when absent. */
+  readonly env?: Env;
+
+  /** A shell command the script's stdout is piped into, so it writes into a real pipe. */
+  readonly pipe?: string;
+}
+
+/** How the script is run to its end: how it is started, and what stdin holds, closed after it; /dev/null when absent. */
+export interface RunOptions extends SpawnOptions {
+  readonly stdin?: string;
+}
+
+/** The command line: the script itself, or the script piped through a shell into `pipe`. Under pipefail the status is the last non-zero one along the pipe, so the script's own when `pipe` exits 0. */
+function commandOf(script: string, args: readonly string[], pipe: string | undefined): string[] {
+  if (pipe === undefined) return ["bun", script, ...args];
+
+  return ["bash", "-o", "pipefail", "-c", `bun ${script} "$@" | ${pipe}`, "bun", ...args];
+}
+
+function start<Stdin extends "pipe" | "ignore" | Buffer>(
+  script: string,
+  args: readonly string[],
+  stdin: Stdin,
+  options: SpawnOptions,
+): Bun.Subprocess<Stdin, "pipe", "pipe"> {
+  return Bun.spawn(commandOf(script, args, options.pipe), {
+    cwd: ROOT,
+    env: options.env ?? process.env,
+    stdin,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 }
 
 /**
- * Run `script` from the repository root with `args`, `stdin` when given, and `env` laid over the test's own.
+ * The whole of `stream` as UTF-8, every byte kept: Response.text() would drop a leading byte order
+ * mark, and an exact-output pin must see one.
+ */
+export async function textOf(stream: ReadableStream<Uint8Array>): Promise<string> {
+  return Buffer.from(await new Response(stream).arrayBuffer()).toString();
+}
+
+/**
+ * Start `script` from the repository root with `args`, its stdin left to the test.
+ *
+ * @param script - the script's path relative to the repository root
+ * @returns the child, its stdin, stdout and stderr all piped
+ */
+export function spawn(
+  script: string,
+  args: readonly string[],
+  options: SpawnOptions = {},
+): Bun.Subprocess<"pipe", "pipe", "pipe"> {
+  return start(script, args, "pipe", options);
+}
+
+/**
+ * Run `script` from the repository root with `args` to its end, awaited rather than blocked on, so a
+ * server in the test's own process can answer it.
  *
  * @param script - the script's path relative to the repository root
  * @returns the exit code and the whole of stdout and stderr, decoded as UTF-8
  */
-export function run(
+export async function run(
   script: string,
   args: readonly string[],
-  stdin?: string,
-  env?: Readonly<Record<string, string>>,
-): Run {
-  const child = Bun.spawnSync(["bun", script, ...args], {
-    cwd: ROOT,
-    env: { ...process.env, ...env },
-    stdin: stdin === undefined ? "ignore" : Buffer.from(stdin),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  options: RunOptions = {},
+): Promise<Run> {
+  const stdin = options.stdin === undefined ? "ignore" : Buffer.from(options.stdin);
+  const child = start(script, args, stdin, options);
 
-  return {
-    exitCode: child.exitCode,
-    stdout: child.stdout.toString(),
-    stderr: child.stderr.toString(),
-  };
+  const [stdout, stderr, exitCode] = await Promise.all([
+    textOf(child.stdout),
+    textOf(child.stderr),
+    child.exited,
+  ]);
+
+  return { exitCode, stdout, stderr };
 }
