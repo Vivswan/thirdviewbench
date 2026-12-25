@@ -17,7 +17,7 @@ Bun scripts, each one JSON Lines stream in and one out. The Python side will spa
   - **Out:** one `Classification` per line, one answer per question, from `microsoft-decision-1-1` (systemone, text only), `gpt-6-luna-decisions` (decisions), or a chat model that supports Structured Outputs (a JSON schema response format) and, when images are given, vision.
   - **Credentials:** the environment alone, set by `eval "$(~/.copilot-env/bin/agent profile env)"`.
   - **`--help`** lists the flags, the variables, and the exit codes.
-- **`bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]`:** each reply rendered to two PNGs under `<dir>`, stdin when no file is given.
+- **`bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]`:** each reply rendered to two PNG files under `<dir>`, stdin when no file is given.
   - **In:** one `{"text": <markdown>}` per line, the `RenderRequest` of `src/thirdviewbench/contracts/render.py`.
   - **Out:** one JSON line per reply, the `Render` of the same file: the full-page PNG, the first screen at 720 by 900, and the settings they were rendered under.
   - **`--help`** lists the flags and exit codes.

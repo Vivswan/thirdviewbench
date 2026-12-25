@@ -1,4 +1,4 @@
-"""The records of the render script: a reply's Markdown in, the two PNGs it was rendered to out."""
+"""The records of the render script: a reply's Markdown in, the two PNG files it was rendered to out."""
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,19 +12,19 @@ class RenderRequest(BaseModel):
 
 
 class Render(BaseModel):
-    """One rendered reply: the two PNGs as paths, with the settings they were rendered under."""
+    """One rendered reply: the two PNG files as paths, with the settings they were rendered under."""
 
     model_config = ConfigDict(extra="forbid")
 
     text_hash: str = Field(
-        description="sha256 hex of the UTF-8 text; the PNGs' cache key."
+        description="sha256 hex of the UTF-8 text; the PNG files' cache key."
     )
     full_page: str = Field(description="Path of the full-page PNG.")
     first_screen: str = Field(
         description="Path of the first-screen PNG, the top width by first_screen_height px."
     )
     width: int = Field(
-        description="The viewport width in CSS px, the width of both PNGs."
+        description="The viewport width in CSS px, the width of both PNG files."
     )
     first_screen_height: int = Field(
         description="The viewport height in CSS px, the height of the first-screen PNG."

@@ -22,7 +22,7 @@ permissions:
 jobs:
   checks:
     runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
-    # The render tests compare PNGs, so they run where the pinned Chromium and the Liberation fonts already are:
+    # The render tests compare PNG files, so they run where the pinned Chromium and the Liberation fonts already are:
     # Playwright's own image for the pinned Playwright version.
     container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 15

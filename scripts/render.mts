@@ -33,15 +33,18 @@ const EXIT_USAGE = 2;
 const SYNOPSIS = "bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]";
 const USAGE = [
   `usage: ${SYNOPSIS}`,
-  "  renders each reply to two PNGs under --out and prints its JSON line as soon as it is rendered or",
+  "  renders each reply to two PNG files under --out and prints its JSON line as soon as rendered or",
   "  found there, in input order; the requests are read one line at a time, so a caller may write one",
   "  and read its record before the next",
-  '  <requests.jsonl>  the replies, one {"text": <markdown>} per line (default: stdin, recorded as path "-")',
-  "  --out <dir>       where the PNGs go, <text_hash>-full.png and <text_hash>-first.png beside the",
-  "                    reply's record <text_hash>.json; a reply already there is not rendered again",
+  '  <requests.jsonl>  the replies, one {"text": <markdown>} per line (default: stdin, recorded as',
+  '                    path "-")',
+  "  --out <dir>       where the PNG files go: <text_hash>-full.png and <text_hash>-first.png,",
+  "                    beside the reply's record <text_hash>.json; a reply already there is not",
+  "                    rendered again",
   "  --force           render every reply again",
   "  --help, -h        print this block",
-  "a reply: the Render of src/thirdviewbench/contracts/render.py, checked against generated/render.schema.ts",
+  "a reply: the Render of src/thirdviewbench/contracts/render.py, checked against",
+  "         generated/render.schema.ts",
   "exits:  0  every reply rendered, or found under --out",
   '        1  one JSON line on stderr, {"error": <message>, "path": <requests>, "text_hash"?: <hash>},',
   "           when the requests could not be read, a line is not a RenderRequest, the page failed to",
@@ -101,7 +104,7 @@ export type RenderRequest = FromSchema<typeof renderRequestSchema>;
 /** One rendered reply, the shape generated/render.schema.ts declares. */
 export type Render = FromSchema<typeof renderSchema>;
 
-/** Where the PNGs go, whether replies already there are rendered again, and the signal whose abort pulls no further request. */
+/** Where the PNG files go, whether replies already there are rendered again, and the signal whose abort pulls no further request. */
 export interface RenderOptions {
   readonly out: string;
   readonly force?: boolean;
@@ -198,7 +201,7 @@ function writeOrRefuse(path: string, bytes: Uint8Array | string, textHash?: stri
   }
 }
 
-/** Remove the reply's record before its PNGs are overwritten: a hit needs the record, so a write that stops short is never served. */
+/** Remove the reply's record before its PNG files are overwritten: a hit needs the record, so a write that stops short is never served. */
 function invalidate(files: Files, textHash: string): void {
   try {
     rmSync(files.record, { force: true });
@@ -345,7 +348,7 @@ async function capture(session: Session, text: string): Promise<Captures> {
 }
 
 /**
- * Render `text` in a context of its own and write its two PNGs.
+ * Render `text` in a context of its own and write its two PNG files.
  *
  * @returns the full page's height
  * @throws {RenderError} the browser step failed anywhere from the context to the second capture, the layout overflowed the width, or a PNG could not be written
@@ -465,7 +468,7 @@ async function* until<T>(
 }
 
 /**
- * Render each reply to its full-page and first-screen PNGs under `options.out`, yielding its record
+ * Render each reply to its full-page and first-screen PNG files under `options.out`, yielding its record
  * as soon as it is rendered or found there, in input order, until the requests end or the signal
  * aborts.
  *

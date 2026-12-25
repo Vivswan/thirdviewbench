@@ -1,5 +1,5 @@
 // The render script against its hand-written fixture trio and the replies written here for what the
-// fixture cannot show, read the way the Python side will read it: the bytes of stdout, the PNGs the
+// fixture cannot show, read the way the Python side will read it: the bytes of stdout, the PNG files the
 // record names, the exit code, one stderr line. Every renderReplies call launches one browser, so the
 // cases share four runs made up front.
 
@@ -27,7 +27,7 @@ import {
   renderReplies,
 } from "../scripts/render.mts";
 import { type Case, run } from "./helpers/cli.ts";
-import { colouredPixels, inkPixels } from "./helpers/png.ts";
+import { blueOverRed, inkPixels } from "./helpers/png.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/render.mts";
@@ -292,7 +292,7 @@ afterAll(() => {
   }
 });
 
-test("the script and the fixture trio drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNGs of the declared size", async () => {
+test("the script and the fixture trio drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNG files of the declared size", async () => {
   expect(linesOf<RenderRequest>(REQUESTS_TEXT)).toEqual([FIXTURE]);
   expect(cliRun).toEqual({
     exitCode: 0,
@@ -319,8 +319,8 @@ test("a render stops being reproducible silently: the fixture and a lone code fe
   expect(samePngs(recordOf(second, CODE_ONLY), recordOf(batch, CODE_ONLY))).toBe(true);
 });
 
-test("a code fence is captured before shiki colours it silently: a lone fence's PNG holds coloured pixels, and a fence whose language is capitalised is the same bytes", () => {
-  expect(colouredPixels(recordOf(batch, CODE_ONLY).full_page)).toBeGreaterThan(0);
+test("a code fence is captured before shiki colours it silently: a lone fence's PNG carries the blue of its highlighted tokens, and a fence whose language is capitalised is the same bytes", () => {
+  expect(blueOverRed(recordOf(batch, CODE_ONLY).full_page)).toBeGreaterThan(10_000);
   expect(samePngs(recordOf(batch, CAPITAL_CODE), recordOf(batch, CODE_ONLY))).toBe(true);
 });
 
@@ -336,13 +336,14 @@ test("a reply leaks into the next silently: a diagram after another diagram is t
   expect(samePngs(brokenAfterTwo, brokenAlone)).toBe(true);
 });
 
-test("a diagram inside a closed details is waited for silently: the closed reply renders its summary alone, and the open one its diagram, byte-stable across browsers", () => {
+test("a diagram inside a closed details is waited for silently: the closed reply shows no diagram where the open one shows its lavender boxes, byte-stable across browsers", () => {
   const closed = recordOf(batch, CLOSED_DETAILS);
   const open = recordOf(batch, OPEN_DETAILS);
 
   expect(closed.page_height).toBe(900);
-  expect(colouredPixels(closed.full_page)).toBe(0);
-  expect(colouredPixels(open.full_page)).toBeGreaterThan(0);
+  const drawn = blueOverRed(open.full_page);
+  expect(drawn).toBeGreaterThan(100_000);
+  expect(Math.abs(blueOverRed(closed.full_page))).toBeLessThan(drawn / 100);
   expect(samePngs(open, recordOf(second, OPEN_DETAILS))).toBe(true);
 });
 

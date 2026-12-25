@@ -1,12 +1,11 @@
 // What a test reads off a PNG that the record does not say: whether anything was painted in a band,
-// and whether any of it is in colour.
+// and whether anything blue or purple was drawn.
 
 import { readFileSync } from "node:fs";
 
 import { PNG } from "pngjs";
 
 const INK = 128;
-const SATURATION = 64;
 
 /**
  * Count the pixels of rows `from` up to `to` whose red, green and blue all sit under 128: ink on a
@@ -30,20 +29,20 @@ export function inkPixels(path: string, from: number, to: number): number {
 }
 
 /**
- * Count the pixels whose channels spread by more than 64: shiki's colours, never black text, a grey
- * border or the page.
+ * The sum over the page of blue minus red, in channel units. Subpixel text anti-aliasing paints
+ * warm and cool fringes in pairs, so black text sums near zero on either rasteriser. A blue or
+ * purple body sums far above it: shiki's highlighted tokens, Mermaid's lavender boxes.
  *
  * @param path - the PNG, 8-bit RGBA as Playwright writes it
- * @returns the count, 0 for a page of greys
+ * @returns the balance, near zero for a page of black text and greys
  */
-export function colouredPixels(path: string): number {
+export function blueOverRed(path: string): number {
   const { data } = PNG.sync.read(readFileSync(path));
 
-  let count = 0;
+  let balance = 0;
   for (let offset = 0; offset < data.length; offset += 4) {
-    const channels = [data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0];
-    if (Math.max(...channels) - Math.min(...channels) > SATURATION) count += 1;
+    balance += (data[offset + 2] ?? 0) - (data[offset] ?? 0);
   }
 
-  return count;
+  return balance;
 }
