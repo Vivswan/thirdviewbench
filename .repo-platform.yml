@@ -1,0 +1,24 @@
+# The fleet registration, repo-owned: the sync reads it and never rewrites it.
+modules:
+  - bun
+  - uv
+  - pr-title
+  - custom-license
+  - release-please
+  - site
+  - nightly
+  - npm
+  - autofix
+project:
+  name: Third View Bench
+  slug: thirdviewbench
+  description: A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply.
+
+# No docs folder. The site is the leaderboard, built by the site-build hook later.
+site:
+  path: null
+
+# A fix may touch any path the platform does not protect.
+autofix:
+  label:
+    paths: ["**"]

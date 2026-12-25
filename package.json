@@ -1,0 +1,15 @@
+{
+  "name": "thirdviewbench",
+  "description": "A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
