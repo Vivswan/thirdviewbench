@@ -1,0 +1,51 @@
+{
+  "model": "microsoft-decision-1.1",
+  "answers": {
+    "is_length": {
+      "type": "noul",
+      "noul": 0.95
+    },
+    "is_structure": {
+      "type": "noul",
+      "noul": 0.05
+    },
+    "is_example_first": {
+      "type": "noul",
+      "noul": 0.02
+    },
+    "is_wording": {
+      "type": "noul",
+      "noul": 0.03
+    },
+    "is_repetition": {
+      "type": "noul",
+      "noul": 0.01
+    },
+    "is_questions": {
+      "type": "noul",
+      "noul": 0.01
+    },
+    "is_not_presentation": {
+      "type": "noul",
+      "noul": 0.04
+    },
+    "kind": {
+      "type": "choice",
+      "choice": "length",
+      "confidence": 0.93,
+      "probabilities": {
+        "length": 0.93,
+        "structure": 0.02,
+        "example_first": 0.01,
+        "wording": 0.01,
+        "repetition": 0.01,
+        "questions": 0.01,
+        "not_presentation": 0.01
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 120,
+    "output_tokens": 8
+  }
+}

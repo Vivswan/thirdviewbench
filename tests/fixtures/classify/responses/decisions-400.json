@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "The request body is not valid JSON.",
+    "code": "invalid_request_body"
+  }
+}

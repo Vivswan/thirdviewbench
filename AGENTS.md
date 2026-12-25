@@ -38,3 +38,4 @@ Third View Bench: A benchmark that measures whether a language model keeps a rea
 - **Contracts:** the pydantic models under `src/thirdviewbench/contracts/` own every record shape the bun scripts write. The bootstrap emits them into `generated/`, which is never committed.
 - **Checks, locally:** the steps of `.github/workflows/checks.yml`, in its order.
 - **Fixtures are hand-written,** never recorded from a real session, with no person, email, host, home path, or real id in them.
+- **Credentials come from the environment alone,** set by `eval "$(~/.copilot-env/bin/agent profile env)"`: never a file in the repository, and never a value printed, logged, or written into a fixture or a report.

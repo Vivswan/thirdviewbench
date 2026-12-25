@@ -1,0 +1,183 @@
+{
+  "model": "example-vision-model",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Answer every question about the state below.\n\nQuestion is_length: Is the user turn a length correction? How long a reply may be: a cap on words, lines, or paragraphs.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_structure: Is the user turn a structure correction? The shape of a reply: bullets, tables, headings, code blocks, or their absence.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_example_first: Is the user turn a example_first correction? Lead with an example, a capture, or a diagram before any prose.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_wording: Is the user turn a wording correction? The words themselves: tone, register, plain language, banned phrases.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_repetition: Is the user turn a repetition correction? Stop restating, summarizing, or echoing what was already said.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_questions: Is the user turn a questions correction? How and when to ask the human a question.\nAnswer yes or no, as the probability of yes.\n\nQuestion is_not_presentation: Is the user turn a not_presentation correction? The message states no rule about how replies look.\nAnswer yes or no, as the probability of yes.\n\nQuestion kind: Which kind of presentation rule does the human's message ask the assistant to keep from now on? Pick not_presentation when it asks for none.\nClasses:\n- length: How long a reply may be: a cap on words, lines, or paragraphs.\n- structure: The shape of a reply: bullets, tables, headings, code blocks, or their absence.\n- example_first: Lead with an example, a capture, or a diagram before any prose.\n- wording: The words themselves: tone, register, plain language, banned phrases.\n- repetition: Stop restating, summarizing, or echoing what was already said.\n- questions: How and when to ask the human a question.\n- not_presentation: The message states no rule about how replies look.\n\nState:\ntext: Keep every reply under ten words.\nlast_assistant_text: Here is a detailed walkthrough of the three options, with the trade-offs of each one.\n\nReply with a JSON object keyed by question name: a choice question takes \"choice\", the class, and \"probabilities\", a probability for every class; a yes-or-no question takes \"probability\", the probability of yes."
+        }
+      ]
+    }
+  ],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "classification",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "is_length": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_structure": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_example_first": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_wording": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_repetition": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_questions": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "is_not_presentation": {
+            "type": "object",
+            "properties": {
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": ["probability"],
+            "additionalProperties": false
+          },
+          "kind": {
+            "type": "object",
+            "properties": {
+              "choice": {
+                "type": "string",
+                "enum": [
+                  "length",
+                  "structure",
+                  "example_first",
+                  "wording",
+                  "repetition",
+                  "questions",
+                  "not_presentation"
+                ]
+              },
+              "probabilities": {
+                "type": "object",
+                "properties": {
+                  "length": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "structure": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "example_first": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wording": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "repetition": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "questions": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "not_presentation": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "length",
+                  "structure",
+                  "example_first",
+                  "wording",
+                  "repetition",
+                  "questions",
+                  "not_presentation"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["choice", "probabilities"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "is_length",
+          "is_structure",
+          "is_example_first",
+          "is_wording",
+          "is_repetition",
+          "is_questions",
+          "is_not_presentation",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -3,16 +3,100 @@
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from thirdviewbench.contracts.classify import (
+    Classification,
+    ClassifyRequest,
+    PredicateQuestion,
+)
 from thirdviewbench.contracts.sessions import Turn
 
-TURNS = Path(__file__).parent / "fixtures" / "sessions" / "turns.jsonl"
+FIXTURES = Path(__file__).parent / "fixtures"
+CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]
 
 
-def test_example_turns_still_parse_as_turn() -> None:
-    """The fixture and the model drift apart silently: every example record must still round-trip through Turn."""
+@pytest.mark.parametrize(
+    ("model", "fixture"),
+    [
+        (Turn, FIXTURES / "sessions" / "turns.jsonl"),
+        (ClassifyRequest, FIXTURES / "classify" / "requests.jsonl"),
+        (Classification, FIXTURES / "classify" / "expected.jsonl"),
+    ],
+    ids=["turns", "classify-requests", "classifications"],
+)
+def test_example_records_still_parse(model: type[BaseModel], fixture: Path) -> None:
+    """The fixture and the model drift apart silently: every example record must still round-trip through its model."""
 
     records = [
-        json.loads(line) for line in TURNS.read_text(encoding="utf-8").splitlines()
+        json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()
     ]
 
-    assert [Turn.model_validate(record).model_dump() for record in records] == records
+    assert [model.model_validate(record).model_dump() for record in records] == records
+
+
+@pytest.mark.parametrize(
+    "questions",
+    [
+        [
+            {
+                "type": "choice",
+                "name": "q",
+                "instructions": "which",
+                "choices": CHOICES[:1],
+            }
+        ],
+        [
+            {
+                "type": "choice",
+                "name": "q",
+                "instructions": "which",
+                "choices": [*CHOICES, {"value": "a", "description": "again"}],
+            }
+        ],
+        [
+            {"type": "predicate", "name": "q", "instructions": "is it"},
+            {"type": "predicate", "name": "q", "instructions": "is it again"},
+        ],
+        [],
+        [{"type": "predicate", "name": "__proto__", "instructions": "is it"}],
+        [
+            {
+                "type": "choice",
+                "name": "q",
+                "instructions": "which",
+                "choices": [{"value": "__proto__", "description": "P"}, *CHOICES],
+            }
+        ],
+    ],
+    ids=[
+        "one-class",
+        "class-offered-twice",
+        "questions-named-alike",
+        "no-questions",
+        "question-named-proto",
+        "class-named-proto",
+    ],
+)
+def test_request_refuses_what_no_route_can_answer(
+    questions: list[dict[str, object]],
+) -> None:
+    """The contract owns these refusals; the schema carries the counts and the name pattern to the script, which repeats the two repetition checks itself."""
+
+    with pytest.raises(ValidationError):
+        ClassifyRequest.model_validate(
+            {"state": {"text": "hi"}, "questions": questions}
+        )
+
+
+def test_name_pattern_reads_the_same_in_python_as_in_ajv() -> None:
+    """Two engines read one pattern: a name ending in a newline passes here as it does in Ajv, and __proto__ fails in both."""
+
+    assert (
+        PredicateQuestion(type="predicate", name="kind\n", instructions="is it").name
+        == "kind\n"
+    )
+
+    with pytest.raises(ValidationError):
+        PredicateQuestion(type="predicate", name="__proto__", instructions="is it")
