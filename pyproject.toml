@@ -7,10 +7,13 @@ authors = [
     { name = "Vivswan Shah", email = "58091053+Vivswan@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["pydantic>=2.14"]
 
 [project.scripts]
-thirdviewbench = "thirdviewbench:main"
+thirdviewbench = "thirdviewbench.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9"]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.15.0"]

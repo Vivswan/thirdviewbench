@@ -33,3 +33,8 @@ Third View Bench: A benchmark that measures whether a language model keeps a rea
 
 <!-- Add project-specific instructions below the END marker; they are this repository's own and survive every sync. -->
 <!-- END REPO-PLATFORM MANAGED -->
+
+- **Bootstrap first:** `bun run bootstrap` once per clone and after any change under `src/thirdviewbench/contracts/`, before `bun run typecheck` or `bun test`. Without it the typecheck fails on the missing `generated/` import, by design.
+- **Contracts:** the pydantic models under `src/thirdviewbench/contracts/` own every record shape the bun scripts write. The bootstrap emits them into `generated/`, which is never committed.
+- **Checks, locally:** the steps of `.github/workflows/checks.yml`, in its order.
+- **Fixtures are hand-written,** never recorded from a real session, with no person, email, host, home path, or real id in them.

@@ -1,3 +1,1 @@
-def main() -> None:
-    """Run the thirdviewbench command: a greeting until the benchmark commands land."""
-    print("Hello from thirdviewbench!")
+"""Third View Bench: a benchmark of whether a model keeps a reader's format rule across a long session."""

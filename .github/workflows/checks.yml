@@ -26,21 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Example bun checks; replace the placeholder below with real ones.
-      # - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      #   with:
-      #     bun-version-file: .bun-version
-      # - run: bun install --frozen-lockfile
-      # - run: bun run lint
-      # - run: bun test
-
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # The lint gate is fleet.yml's ruff step over the managed ruff.toml (docs/modules/python.md); this is the
       # formatter's half, on the same ruff.
       - run: uvx ruff@0.17.2 format --check .
-      # Example uv checks; replace the placeholder below with real ones.
-      # - run: uv sync
-      # - run: uv run pytest
 
-      - name: Repository-specific checks go here
-        run: echo "add this repository's own test and lint jobs to checks.yml"
+      # The bun scripts import the JSON Schema this writes into generated/, so it runs before the typecheck.
+      - run: uv run thirdviewbench contracts emit
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: uv run pytest
