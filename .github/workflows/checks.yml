@@ -1,0 +1,46 @@
+# Runs this repository's own checks under the all-green gate.
+#
+# This file is repo-owned, seeded once by the fleet sync and never overwritten by a later sync, so edit freely.
+#
+# The caller passes the repository's secrets through (a job reading an environment secret declares its environment) and
+# grants contents: write and pull-requests: write. The block below keeps every job at contents: read; the job that keeps
+# a sticky comment on the pull request (the fleet's docs/fleet-guidelines.md), or publishes release assets on a push to
+# main, raises itself with its own block. A check needing more permissions gets its own workflow, wired via
+# .github/settings.yml.
+#
+# A job skipped by its own `if:` stands down from the all-green gate. A job with `continue-on-error: true` is an
+# advisory check, whose failures stay out of the gate too.
+
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Example bun checks; replace the placeholder below with real ones.
+      # - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      #   with:
+      #     bun-version-file: .bun-version
+      # - run: bun install --frozen-lockfile
+      # - run: bun run lint
+      # - run: bun test
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The lint gate is fleet.yml's ruff step over the managed ruff.toml (docs/modules/python.md); this is the
+      # formatter's half, on the same ruff.
+      - run: uvx ruff@0.17.2 format --check .
+      # Example uv checks; replace the placeholder below with real ones.
+      # - run: uv sync
+      # - run: uv run pytest
+
+      - name: Repository-specific checks go here
+        run: echo "add this repository's own test and lint jobs to checks.yml"

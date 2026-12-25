@@ -1,0 +1,39 @@
+# Regenerate here the files that must ride in the release commit, on the release PR's branch.
+#
+# This file is repo-owned, seeded once by the fleet sync and never overwritten by a later sync.
+#
+# Releases never wait on this path. A push made with github.token does not re-trigger the PR's checks.
+
+name: Update Release PR
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        description: The release PR's number
+        required: true
+        type: string
+      head_branch:
+        description: The release PR's head branch (push updates back to it)
+        required: true
+        type: string
+
+jobs:
+  update-release-pr:
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: write # enough to push regenerated files back to the PR branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.head_branch }}
+      - name: Update the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_BRANCH: ${{ inputs.head_branch }}
+        # Repository-specific release-PR preparation goes here, e.g.:
+        #   ./regenerate-versioned-files.sh
+        #   git commit -am "chore: regenerate for release" && git push origin "$HEAD_BRANCH"
+        run: echo "nothing to add to release PR $PR_NUMBER yet"
