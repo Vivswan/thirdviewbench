@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sessionTurns } from "../scripts/sessions.mts";
+import { type Case, run } from "./helpers/cli.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/sessions.mts";
@@ -81,34 +82,6 @@ const RUNS: readonly Case[] = [
   },
 ];
 
-interface Run {
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/** One run of the script and the whole of what the Python side will read back from it. */
-interface Case extends Run {
-  readonly name: string;
-  readonly args: readonly string[];
-  readonly stdin?: string;
-}
-
-function run(args: readonly string[], stdin?: string): Run {
-  const child = Bun.spawnSync(["bun", SCRIPT, ...args], {
-    cwd: ROOT,
-    stdin: stdin === undefined ? "ignore" : Buffer.from(stdin),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  return {
-    exitCode: child.exitCode,
-    stdout: child.stdout.toString(),
-    stderr: child.stderr.toString(),
-  };
-}
-
 /** The expected lines with their path field set to `path`: the stdin run records "-" there. */
 function withPath(jsonl: string, path: string): string {
   return jsonl
@@ -128,8 +101,8 @@ test("the parser and the fixture pair drift apart silently: session.jsonl must s
 });
 
 test("the Python side reads the bytes: the file run and the stdin run print turns.jsonl exactly and exit 0", () => {
-  expect(run([SESSION])).toEqual({ exitCode: 0, stdout: TURNS_TEXT, stderr: "" });
-  expect(run([], SESSION_TEXT)).toEqual({
+  expect(run(SCRIPT, [SESSION])).toEqual({ exitCode: 0, stdout: TURNS_TEXT, stderr: "" });
+  expect(run(SCRIPT, [], SESSION_TEXT)).toEqual({
     exitCode: 0,
     stdout: withPath(TURNS_TEXT, "-"),
     stderr: "",
@@ -138,6 +111,6 @@ test("the Python side reads the bytes: the file run and the stdin run print turn
 
 for (const { name, args, stdin, ...expected } of RUNS) {
   test(`the line rules and the stderr contract the Python side reads: ${name}`, () => {
-    expect(run(args, stdin)).toEqual(expected);
+    expect(run(SCRIPT, args, stdin)).toEqual(expected);
   });
 }

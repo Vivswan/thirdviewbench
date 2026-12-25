@@ -1,22 +1,39 @@
 {
   "name": "thirdviewbench",
+  "version": "0.0.0",
   "description": "A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply.",
   "type": "module",
   "private": true,
   "scripts": {
-    "bootstrap": "uv run thirdviewbench contracts emit",
+    "bootstrap": "uv run thirdviewbench contracts emit && bun node_modules/.bin/playwright install chromium",
     "typecheck": "bun check",
     "test": "bun test"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
-    "json-schema-to-ts": "3.1.1"
+    "@types/pngjs": "6.0.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "bun-plugin-tailwind": "0.1.2",
+    "json-schema-to-ts": "3.1.1",
+    "pngjs": "7.0.0",
+    "tailwindcss": "4.3.5"
   },
   "peerDependencies": {
     "typescript": "^7"
   },
   "dependencies": {
+    "@streamdown/code": "2.0.2",
+    "@streamdown/math": "1.1.0",
+    "@streamdown/mermaid": "2.0.0",
     "ajv": "8.20.0",
-    "openai": "7.82.1"
+    "katex": "0.19.1",
+    "mermaid": "12.4.1",
+    "openai": "7.82.1",
+    "playwright": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "shiki": "4.8.2",
+    "streamdown": "2.8.4"
   }
 }

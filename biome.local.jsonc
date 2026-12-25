@@ -3,5 +3,14 @@
 // relaxation is a per-path `overrides` entry below with its reason beside it (docs/modules/typescript.md).
 {
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 }
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  // scripts/render/app.css is a Tailwind v4 sheet: @source, @theme and @custom-variant are its directives.
+  "css": { "parser": { "tailwindDirectives": true } },
+  "overrides": [
+    {
+      // Streamdown sets content-visibility inline on code blocks; only !important reaches past an inline style.
+      "includes": ["scripts/render/app.css"],
+      "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
+    }
+  ]
 }

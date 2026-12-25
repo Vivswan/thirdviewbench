@@ -11,6 +11,7 @@ from thirdviewbench.contracts.classify import (
     ClassifyRequest,
     PredicateQuestion,
 )
+from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.sessions import Turn
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -23,8 +24,9 @@ CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"
         (Turn, FIXTURES / "sessions" / "turns.jsonl"),
         (ClassifyRequest, FIXTURES / "classify" / "requests.jsonl"),
         (Classification, FIXTURES / "classify" / "expected.jsonl"),
+        (Render, FIXTURES / "render" / "render.jsonl"),
     ],
-    ids=["turns", "classify-requests", "classifications"],
+    ids=["turns", "classify-requests", "classifications", "render"],
 )
 def test_example_records_still_parse(model: type[BaseModel], fixture: Path) -> None:
     """The fixture and the model drift apart silently: every example record must still round-trip through its model."""

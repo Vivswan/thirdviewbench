@@ -6,6 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
+from thirdviewbench.contracts.render import Render, RenderRequest
 from thirdviewbench.contracts.sessions import Turn
 
 type Exports = list[tuple[str, type[BaseModel]]]
@@ -18,6 +19,7 @@ SCHEMAS: dict[str, Exports] = {
         ("classifyRequestSchema", ClassifyRequest),
         ("classificationSchema", Classification),
     ],
+    "render": [("renderRequestSchema", RenderRequest), ("renderSchema", Render)],
 }
 
 

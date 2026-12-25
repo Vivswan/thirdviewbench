@@ -1,3 +1,5 @@
 {
+  "entry": ["scripts/render/main.tsx", "scripts/render/app.css"],
+  "ignoreDependencies": ["mermaid"],
   "ignoreBinaries": ["uv"]
 }

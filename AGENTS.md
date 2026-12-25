@@ -39,3 +39,4 @@ Third View Bench: A benchmark that measures whether a language model keeps a rea
 - **Checks, locally:** the steps of `.github/workflows/checks.yml`, in its order.
 - **Fixtures are hand-written,** never recorded from a real session, with no person, email, host, home path, or real id in them.
 - **Credentials come from the environment alone,** set by `eval "$(~/.copilot-env/bin/agent profile env)"`: never a file in the repository, and never a value printed, logged, or written into a fixture or a report.
+- **Render tests pin pixels to one machine:** PNG bytes are compared between two fresh runs on the machine at hand, and the fixture record pins the browser string, the settings hash and the page height. CI renders in the Playwright image (`.github/workflows/checks.yml`), so those values match there; on other fonts or another Chromium they can differ.
