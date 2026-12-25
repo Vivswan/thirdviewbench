@@ -1,9 +1,9 @@
 // The package as a TypeScript consumer gets it: the tarball bun packs from this tree, installed in
 // bun's isolated layout into a scratch package, with one import of each export typechecked there
-// under this repository's tsconfig and under Bun's default one, and the fixture reply rendered
-// through the installed render export. A run-time import of a devDependency, a declaration outside
-// an export's import graph, a global the package leaks into the consumer, or a page built from
-// under node_modules/.bun/ fails here and nowhere else before a consumer meets it.
+// under this repository's tsconfig and under Bun's default one, and the test data's reply
+// rendered through the installed render export. A run-time import of a devDependency, a
+// declaration outside an export's import graph, a global the package leaks into the consumer, or a
+// page built from under node_modules/.bun/ fails here and nowhere else before a consumer meets it.
 
 import { expect, test } from "bun:test";
 import {
@@ -17,8 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
-const REQUESTS = "tests/fixtures/render/requests.jsonl";
-const EXPECTED = "tests/fixtures/render/render.jsonl";
+const REQUESTS = "tests/data/render/requests.jsonl";
+const EXPECTED = "tests/data/render/render.jsonl";
 const CONSUMER = [
   'import { type Classification, classify } from "thirdviewbench/classify";',
   'import { type Render, renderReplies } from "thirdviewbench/render";',

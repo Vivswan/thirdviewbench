@@ -1,7 +1,7 @@
-// The classify script against its hand-written fixtures, with nothing beyond the loopback: the body
-// each route must receive, the record each canned answer must become, and the exit code, stdout, and
-// stderr line the Python side reads. The routes are answered by a fetch handed to the script's own
-// client builder, or by a loopback server where the whole command must run.
+// The classify script against its hand-written test data, with nothing beyond the loopback: the
+// body each route must receive, the record each canned answer must become, and the exit code,
+// stdout, and stderr line the Python side reads. The routes are answered by a fetch handed to the
+// script's own client builder, or by a loopback server where the whole command must run.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -23,9 +23,9 @@ import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/classify.mts";
-const FIXTURES = "tests/fixtures/classify";
-const REQUESTS = `${FIXTURES}/requests.jsonl`;
-const MISSING = `${FIXTURES}/missing.jsonl`;
+const DATA = "tests/data/classify";
+const REQUESTS = `${DATA}/requests.jsonl`;
+const MISSING = `${DATA}/missing.jsonl`;
 
 const SYSTEMONE = "microsoft-decision-1-1";
 const DECISIONS = "gpt-6-luna-decisions";
@@ -59,11 +59,11 @@ const ROUTE_FAILURE_400 = `{"error":"POST /v1/decisions: 400 The request body is
 const TEXT_REQUEST: ClassifyRequest = JSON.parse(TEXT_LINE);
 const IMAGE_REQUEST: ClassifyRequest = JSON.parse(IMAGE_LINE);
 const KIND = TEXT_REQUEST.questions.at(-1) as Extract<Question, { type: "choice" }>;
-const EXPECTED: Classification[] = readFileSync(join(ROOT, FIXTURES, "expected.jsonl"), "utf8")
+const EXPECTED: Classification[] = readFileSync(join(ROOT, DATA, "expected.jsonl"), "utf8")
   .split("\n")
   .filter((line) => line !== "")
   .map((line) => JSON.parse(line));
-const DOT_DATA_URL = `data:image/png;base64,${readFileSync(join(ROOT, FIXTURES, "dot.png")).toString("base64")}`;
+const DOT_DATA_URL = `data:image/png;base64,${readFileSync(join(ROOT, DATA, "dot.png")).toString("base64")}`;
 const DECISIONS_RECORD = `${JSON.stringify(EXPECTED[1])}\n`;
 const CHAT_RECORD = `${JSON.stringify(EXPECTED[3])}\n`;
 
@@ -155,10 +155,10 @@ const RUNS: readonly Case[] = [
   },
   {
     name: "a requests path that opens but cannot be read, a directory, whose failure comes from the stream",
-    args: ["--model", DECISIONS, FIXTURES],
+    args: ["--model", DECISIONS, DATA],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"EISDIR: cannot read the requests","path":"${FIXTURES}","line":null}\n`,
+    stderr: `{"error":"EISDIR: cannot read the requests","path":"${DATA}","line":null}\n`,
   },
   {
     name: "no --model",
@@ -379,7 +379,7 @@ interface LoopbackCase extends Run {
   readonly env?: Env;
 }
 
-/** What the fake fetch answers on one route: a responses/ fixture, with the real route's status and content type. */
+/** What the fake fetch answers on one route: a file under responses/, with the real route's status and content type. */
 interface Canned {
   readonly file: string;
   readonly status?: number;
@@ -403,8 +403,8 @@ interface ChatBody {
   readonly messages: readonly [{ readonly content: unknown[] }];
 }
 
-function fixture<T>(name: string): T {
-  return JSON.parse(readFileSync(join(ROOT, FIXTURES, name), "utf8"));
+function readJson<T>(name: string): T {
+  return JSON.parse(readFileSync(join(ROOT, DATA, name), "utf8"));
 }
 
 /** The text request with its questions replaced, as one stdin line. */
@@ -421,15 +421,15 @@ function envOf(env?: Env): Env {
   return { PATH: process.env.PATH, HOME: process.env.HOME, ...GATEWAY_ENV, ...env };
 }
 
-/** The HTTP answer a canned fixture stands for. */
+/** The HTTP answer a canned response stands for. */
 function answerOf(canned: Canned): Response {
-  return new Response(readFileSync(join(ROOT, FIXTURES, "responses", canned.file)), {
+  return new Response(readFileSync(join(ROOT, DATA, "responses", canned.file)), {
     status: canned.status ?? 200,
     headers: { "content-type": canned.contentType ?? "application/json" },
   });
 }
 
-/** A loopback route answering its calls in order from the canned fixtures, each after `delayMs`; a call past the last is a 404. */
+/** A loopback route answering its calls in order from the canned responses, each after `delayMs`; a call past the last is a 404. */
 function serve(answers: readonly Canned[], delayMs = 0): Loopback {
   let calls = 0;
   const server = Bun.serve({
@@ -447,7 +447,7 @@ function serve(answers: readonly Canned[], delayMs = 0): Loopback {
   return { port: server.port ?? 0, calls: () => calls, [Symbol.dispose]: () => server.stop(true) };
 }
 
-/** A fetch that answers each route from its canned fixture and records what the client sent it. */
+/** A fetch that answers each route from its canned response and records what the client sent it. */
 function fakeRoutes(routes: Record<string, Canned>): { fetch: Fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const fetch: Fetch = async (input, init) => {
@@ -468,7 +468,7 @@ function fakeRoutes(routes: Record<string, Canned>): { fetch: Fetch; sent: Sent[
   return { fetch, sent };
 }
 
-/** A client whose decisions route answers from the canned fixture. */
+/** A client whose decisions route answers from the canned response. */
 function decisionsClient(): OpenAI {
   return gatewayClient(
     GATEWAY_ENV,
@@ -520,7 +520,7 @@ for (const { name, model, route, body, response, expected } of ANSWERS) {
           method: "POST",
           url: `${HOST}${route}`,
           headers: GATEWAY_HEADERS,
-          body: fixture(`bodies/${body}`),
+          body: readJson(`bodies/${body}`),
         },
       ],
     );
@@ -542,9 +542,9 @@ test("an image reaches each route in the part it takes, as a data URL: decisions
     classify([IMAGE_REQUEST], { model: CHAT, client: gatewayClient(GATEWAY_ENV, chat.fetch) }),
   );
 
-  const decisionsBody = fixture<DecisionsBody>("bodies/decisions.json");
+  const decisionsBody = readJson<DecisionsBody>("bodies/decisions.json");
   decisionsBody.input[0].content.push({ type: "input_image", image_url: DOT_DATA_URL });
-  const chatBody = fixture<ChatBody>("bodies/chat.json");
+  const chatBody = readJson<ChatBody>("bodies/chat.json");
   chatBody.messages[0].content.push({ type: "image_url", image_url: { url: DOT_DATA_URL } });
   expect(decisions.sent.map((sent) => sent.body)).toEqual([decisionsBody]);
   expect(chat.sent.map((sent) => sent.body)).toEqual([chatBody]);

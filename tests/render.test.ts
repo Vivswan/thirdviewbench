@@ -1,7 +1,7 @@
-// The render script against its hand-written fixture trio and the replies written here for what the
-// fixture cannot show, read the way the Python side will read it: the bytes of stdout, the PNG files the
-// record names, the exit code, one stderr line. Every renderReplies call launches one browser, so the
-// cases share four runs made up front.
+// The render script against its three hand-written test data files and the replies written here
+// for what they cannot show, read the way the Python side will read it: the bytes of stdout, the
+// PNG files the record names, the exit code, one stderr line. Every renderReplies call launches
+// one browser, so the cases share four runs made up front.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -34,16 +34,16 @@ import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/render.mts";
-const REPLY = "tests/fixtures/render/reply.md";
-const REQUESTS = "tests/fixtures/render/requests.jsonl";
-const EXPECTED = "tests/fixtures/render/render.jsonl";
-const MISSING = "tests/fixtures/render/missing.jsonl";
+const REPLY = "tests/data/render/reply.md";
+const REQUESTS = "tests/data/render/requests.jsonl";
+const EXPECTED = "tests/data/render/render.jsonl";
+const MISSING = "tests/data/render/missing.jsonl";
 
 const REPLY_TEXT = readFileSync(join(ROOT, REPLY), "utf8");
 const REQUESTS_TEXT = readFileSync(join(ROOT, REQUESTS), "utf8");
 const EXPECTED_TEXT = readFileSync(join(ROOT, EXPECTED), "utf8");
 
-const FIXTURE: RenderRequest = { text: REPLY_TEXT };
+const REPLY_REQUEST: RenderRequest = { text: REPLY_TEXT };
 const CODE_ONLY: RenderRequest = { text: "```python\nprint(1)\n```\n" };
 const CAPITAL_CODE: RenderRequest = { text: "```Python\nprint(1)\n```\n" };
 const GOOD_DIAGRAM: RenderRequest = {
@@ -65,7 +65,7 @@ const OPEN_DETAILS: RenderRequest = {
   text: CLOSED_DETAILS.text.replace("<details>", "<details open>"),
 };
 const BATCH = [
-  FIXTURE,
+  REPLY_REQUEST,
   CODE_ONLY,
   CAPITAL_CODE,
   GOOD_DIAGRAM,
@@ -211,7 +211,7 @@ beforeAll(
     cliRun = await run(SCRIPT, ["--out", CLI_OUT, REQUESTS]);
     batch = await Array.fromAsync(renderReplies(BATCH, { out: BATCH_OUT }));
     second = await Array.fromAsync(
-      renderReplies([CODE_ONLY, OTHER_DIAGRAM, OPEN_DETAILS, FIXTURE], { out: SECOND_OUT }),
+      renderReplies([CODE_ONLY, OTHER_DIAGRAM, OPEN_DETAILS, REPLY_REQUEST], { out: SECOND_OUT }),
     );
     third = await Array.fromAsync(renderReplies([BROKEN_DIAGRAM], { out: THIRD_OUT }));
   },
@@ -224,8 +224,8 @@ afterAll(() => {
   }
 });
 
-test("the script and the fixture trio drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNG files of the declared size", async () => {
-  expect(linesOf<RenderRequest>(REQUESTS_TEXT)).toEqual([FIXTURE]);
+test("the script and its test data drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNG files of the declared size", async () => {
+  expect(linesOf<RenderRequest>(REQUESTS_TEXT)).toEqual([REPLY_REQUEST]);
   expect(cliRun).toEqual({
     exitCode: 0,
     stdout: EXPECTED_TEXT.replaceAll("<out>", CLI_OUT),
@@ -239,10 +239,10 @@ test("the script and the fixture trio drift apart silently: requests.jsonl holds
   expect(record.page_height).toBeGreaterThan(900);
 });
 
-test("a render stops being reproducible silently: the fixture and a lone code fence are the same bytes from a browser's first render and from one that had rendered before", () => {
+test("a render stops being reproducible silently: reply.md and a lone code fence are the same bytes from a browser's first render and from one that had rendered before", () => {
   const cli = one(linesOf<Render>(cliRun.stdout), "record on stdout");
-  const cold = recordOf(batch, FIXTURE);
-  const warm = recordOf(second, FIXTURE);
+  const cold = recordOf(batch, REPLY_REQUEST);
+  const warm = recordOf(second, REPLY_REQUEST);
 
   expect(cold).toEqual({ ...cli, full_page: cold.full_page, first_screen: cold.first_screen });
   expect(warm).toEqual({ ...cli, full_page: warm.full_page, first_screen: warm.first_screen });
@@ -299,7 +299,7 @@ test("the layout widens the capture silently: a word and a code span wider than 
 test("the cache stops being one silently: a second run leaves a current reply's files alone, renders a reply whose record names other settings or is gone, and force rewrites each to the same bytes", async () => {
   const kept = recordOf(batch, CODE_ONLY);
   const stale = recordOf(batch, BROKEN_DIAGRAM);
-  const gone = recordOf(batch, FIXTURE);
+  const gone = recordOf(batch, REPLY_REQUEST);
   const goneBytes = readFileSync(gone.full_page);
   const keptBefore = identitiesOf(kept);
   const staleBefore = identitiesOf(stale);
@@ -323,7 +323,7 @@ test("the cache stops being one silently: a second run leaves a current reply's 
   for (const [index, after] of identitiesOf(kept).entries()) {
     expect(after.mtimeMs, `file ${index}`).toBeGreaterThan(keptBefore[index]?.mtimeMs ?? Infinity);
   }
-  expect(samePngs(gone, recordOf(second, FIXTURE))).toBe(true);
+  expect(samePngs(gone, recordOf(second, REPLY_REQUEST))).toBe(true);
 }, 120_000);
 
 test("a bad line takes the records before it with it silently: the first request's record is on stdout when the second line is refused", async () => {
@@ -400,7 +400,7 @@ test("a reader that leaves mid-stream keeps the run rendering silently: stdout c
 }, 20_000);
 
 test("the run stops honouring its signal silently: after the first record and an abort, asking for the next is done, the input pulled once and its return already run", async () => {
-  const stalling = counting(FIXTURE, "stall");
+  const stalling = counting(REPLY_REQUEST, "stall");
   const departure = new AbortController();
   const generator = renderReplies(stalling.source, { out: CLI_OUT, signal: departure.signal });
 
@@ -415,14 +415,14 @@ test("the run stops honouring its signal silently: after the first record and an
 test("a browser gone before the context opens escapes the JSON error line silently: a reply whose context cannot open is refused as a RenderError naming the reply with Playwright's words", async () => {
   await using session = await openSession();
   await session.browser.close();
-  const hash = sha256(FIXTURE.text);
+  const hash = sha256(REPLY_REQUEST.text);
   const files = {
     full: join(CLI_OUT, "faulty-full.png"),
     first: join(CLI_OUT, "faulty-first.png"),
     record: join(CLI_OUT, "faulty.json"),
   };
 
-  const failure: unknown = await renderOne(session, FIXTURE.text, files, hash).then(
+  const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
     () => undefined,
     (error: unknown) => error,
   );
@@ -450,14 +450,14 @@ test("a page that fails at the capture, after the render, escapes the JSON error
     settings: { rendererVersion: "0", browser: "none", hash: "0" },
     [Symbol.asyncDispose]: () => Promise.resolve(),
   };
-  const hash = sha256(FIXTURE.text);
+  const hash = sha256(REPLY_REQUEST.text);
   const files = {
     full: join(CLI_OUT, "crashed-full.png"),
     first: join(CLI_OUT, "crashed-first.png"),
     record: join(CLI_OUT, "crashed.json"),
   };
 
-  const failure: unknown = await renderOne(session, FIXTURE.text, files, hash).then(
+  const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
     () => undefined,
     (error: unknown) => error,
   );

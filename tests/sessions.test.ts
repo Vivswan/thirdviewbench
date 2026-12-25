@@ -1,5 +1,6 @@
-// The sessions script against its hand-written fixture pair, session.jsonl in and turns.jsonl out,
-// read the way the Python side will read it: the bytes of stdout, the exit code, one stderr line.
+// The sessions script against its two hand-written test data files, session.jsonl in and
+// turns.jsonl out, read the way the Python side will read it: the bytes of stdout, the exit code,
+// one stderr line.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -10,9 +11,9 @@ import { type Case, run } from "./helpers/cli.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/sessions.mts";
-const SESSION = "tests/fixtures/sessions/session.jsonl";
-const TURNS = "tests/fixtures/sessions/turns.jsonl";
-const MISSING = "tests/fixtures/sessions/missing.jsonl";
+const SESSION = "tests/data/sessions/session.jsonl";
+const TURNS = "tests/data/sessions/turns.jsonl";
+const MISSING = "tests/data/sessions/missing.jsonl";
 
 const SESSION_TEXT = readFileSync(join(ROOT, SESSION), "utf8");
 const TURNS_TEXT = readFileSync(join(ROOT, TURNS), "utf8");
@@ -94,7 +95,7 @@ function withPath(jsonl: string, path: string): string {
     .join("");
 }
 
-test("the parser and the fixture pair drift apart silently: session.jsonl must still yield every record of turns.jsonl", () => {
+test("the parser and its test data drift apart silently: session.jsonl must still yield every record of turns.jsonl", () => {
   const turns = sessionTurns(SESSION_TEXT.split("\n"), SESSION);
 
   expect(turns.map((turn) => `${JSON.stringify(turn)}\n`).join("")).toBe(TURNS_TEXT);

@@ -14,25 +14,25 @@ from thirdviewbench.contracts.classify import (
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.sessions import Turn
 
-FIXTURES = Path(__file__).parent / "fixtures"
+DATA = Path(__file__).parent / "data"
 CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]
 
 
 @pytest.mark.parametrize(
-    ("model", "fixture"),
+    ("model", "examples"),
     [
-        (Turn, FIXTURES / "sessions" / "turns.jsonl"),
-        (ClassifyRequest, FIXTURES / "classify" / "requests.jsonl"),
-        (Classification, FIXTURES / "classify" / "expected.jsonl"),
-        (Render, FIXTURES / "render" / "render.jsonl"),
+        (Turn, DATA / "sessions" / "turns.jsonl"),
+        (ClassifyRequest, DATA / "classify" / "requests.jsonl"),
+        (Classification, DATA / "classify" / "expected.jsonl"),
+        (Render, DATA / "render" / "render.jsonl"),
     ],
     ids=["turns", "classify-requests", "classifications", "render"],
 )
-def test_example_records_still_parse(model: type[BaseModel], fixture: Path) -> None:
-    """The fixture and the model drift apart silently: every example record must still round-trip through its model."""
+def test_example_records_still_parse(model: type[BaseModel], examples: Path) -> None:
+    """The test data and the model drift apart silently: every example record must still round-trip through its model."""
 
     records = [
-        json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()
+        json.loads(line) for line in examples.read_text(encoding="utf-8").splitlines()
     ]
 
     assert [model.model_validate(record).model_dump() for record in records] == records
