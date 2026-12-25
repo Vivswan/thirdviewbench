@@ -83,10 +83,10 @@ test("an isolated install typechecks each export under both tsconfigs and render
   expect(installed.exit, installed.output).toBe(0);
   expect(existsSync(join(tree.path, "node_modules", ".bun"))).toBe(true);
 
-  // The tsconfig `bun init` writes differs from this repository's in `lib` alone.
+  // The compiler options `bun init` writes differ from this repository's in `lib` alone.
   const repository = Bun.JSONC.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")) as Tsconfig;
   const tsconfigs = {
-    "this repository's": repository,
+    "this repository's": { compilerOptions: repository.compilerOptions },
     "bun's default": { compilerOptions: { ...repository.compilerOptions, lib: ["ESNext"] } },
   };
   for (const [name, config] of Object.entries(tsconfigs)) {

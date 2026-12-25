@@ -18,3 +18,7 @@ dev = ["pytest>=9"]
 [build-system]
 requires = ["uv_build>=0.13.9,<0.15.0"]
 build-backend = "uv_build"
+
+# pytest walks the whole tree, ignored folders included, so the tests' own folder is named.
+[tool.pytest.ini_options]
+testpaths = ["tests"]

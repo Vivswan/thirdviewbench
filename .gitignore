@@ -1,4 +1,5 @@
 generated/
+private/
 
 # BEGIN REPO-PLATFORM MANAGED
 # Generated from github/gitignore - do not edit between the BEGIN/END

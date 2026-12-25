@@ -1,0 +1,3 @@
+# bun test walks the whole tree, ignored folders included, so the tests' own folder is named.
+[test]
+root = "tests"

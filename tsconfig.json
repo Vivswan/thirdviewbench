@@ -26,5 +26,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+
+  // bun check walks the whole tree, ignored folders included, so the ignored private/ is excluded by name.
+  "exclude": ["private"]
 }
