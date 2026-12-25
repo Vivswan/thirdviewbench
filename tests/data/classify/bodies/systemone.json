@@ -2,7 +2,7 @@
   "model": "microsoft-decision-1-1",
   "state": {
     "text": "Keep every reply under ten words.",
-    "last_assistant_text": "Here is a detailed walkthrough of the three options, with the trade-offs of each one."
+    "assistant_texts": "Here is a detailed walkthrough of the three options, with the trade-offs of each one."
   },
   "questions": {
     "is_length": {

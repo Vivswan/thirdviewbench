@@ -101,7 +101,7 @@ interface Reply {
 
 interface Session {
   turnIndex: number;
-  lastAssistantText: string | null;
+  assistantTexts: string[];
   reply: Reply | undefined;
 }
 
@@ -192,12 +192,11 @@ function humanText(entry: Entry): string | undefined {
   return text;
 }
 
-/** End the reply being gathered: its text, when there is any, becomes the session's last assistant text. */
 function closeReply(session: Session): void {
   if (session.reply === undefined) return;
 
   const text = session.reply.texts.join("\n");
-  if (text !== "") session.lastAssistantText = text;
+  if (text !== "") session.assistantTexts.push(text);
   session.reply = undefined;
 }
 
@@ -228,7 +227,7 @@ function sessionOf(sessions: Map<string, Session>, id: string): Session {
   const known = sessions.get(id);
   if (known !== undefined) return known;
 
-  const session: Session = { turnIndex: 0, lastAssistantText: null, reply: undefined };
+  const session: Session = { turnIndex: 0, assistantTexts: [], reply: undefined };
   sessions.set(id, session);
   return session;
 }
@@ -242,7 +241,7 @@ function turnOf(session: Session, record: LogRecord, text: string, path: string)
     uuid: record.uuid,
     timestamp: record.timestamp,
     text,
-    last_assistant_text: session.lastAssistantText,
+    assistant_texts: session.assistantTexts,
   };
   if (!validateTurn(turn)) {
     const reason = AJV.errorsText(validateTurn.errors);
@@ -253,7 +252,8 @@ function turnOf(session: Session, record: LogRecord, text: string, path: string)
 }
 
 /**
- * The human turns of one log, in file order, one session's count and last assistant text each.
+ * The human turns of one log, in file order, each session's turns counted and its assistant texts
+ * gathered apart; the texts start over at every accepted turn.
  *
  * @param lines - the log's lines, one record each
  * @param path - the log's path as the caller named it, written into every turn
@@ -282,6 +282,8 @@ export function sessionTurns(lines: Iterable<string>, path: string): Turn[] {
 
     turns.push(turnOf(session, record, text, path));
     session.turnIndex += 1;
+    // The turn keeps the gathered array, so the session starts a new one rather than emptying it.
+    session.assistantTexts = [];
   }
 
   return turns;

@@ -21,7 +21,25 @@ const TURNS_TEXT = readFileSync(join(ROOT, TURNS), "utf8");
 const HUMAN_TURN =
   '{"type":"user","sessionId":"s1","uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","message":{"role":"user","content":"hi"}}';
 const HUMAN_TURN_OUT =
-  '{"session_id":"s1","path":"-","turn_index":0,"uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","text":"hi","last_assistant_text":null}\n';
+  '{"session_id":"s1","path":"-","turn_index":0,"uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","text":"hi","assistant_texts":[]}\n';
+const SEVERAL_REPLIES = [
+  HUMAN_TURN,
+  '{"type":"assistant","sessionId":"s1","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Reading it."}]}}',
+  '{"type":"assistant","sessionId":"s1","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}',
+  '{"type":"user","sessionId":"s1","uuid":"u2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"four"}]}}',
+  '{"type":"assistant","sessionId":"s1","uuid":"a3","message":{"id":"m3","role":"assistant","content":[{"type":"thinking","thinking":"Four."},{"type":"text","text":"The answer is four."}]}}',
+  '{"type":"user","sessionId":"s1","uuid":"u3","message":{"role":"user","content":"<task-notification>the child is done</task-notification>"}}',
+  '{"type":"assistant","sessionId":"s1","uuid":"a4","message":{"id":"m4","role":"assistant","content":[{"type":"text","text":"Noted."}]}}',
+  '{"type":"user","sessionId":"s1","uuid":"u4","timestamp":"2026-01-02T10:00:08.000Z","message":{"role":"user","content":"four?"}}',
+  '{"type":"assistant","sessionId":"s1","uuid":"a5","message":{"id":"m5","role":"assistant","content":[{"type":"text","text":"Yes."}]}}',
+  '{"type":"user","sessionId":"s1","uuid":"u5","timestamp":"2026-01-02T10:00:10.000Z","message":{"role":"user","content":"ok"}}',
+  "",
+].join("\n");
+const SEVERAL_REPLIES_OUT = [
+  HUMAN_TURN_OUT,
+  '{"session_id":"s1","path":"-","turn_index":1,"uuid":"u4","timestamp":"2026-01-02T10:00:08.000Z","text":"four?","assistant_texts":["Reading it.","The answer is four.","Noted."]}\n',
+  '{"session_id":"s1","path":"-","turn_index":2,"uuid":"u5","timestamp":"2026-01-02T10:00:10.000Z","text":"ok","assistant_texts":["Yes."]}\n',
+].join("");
 
 const RUNS: readonly Case[] = [
   {
@@ -38,6 +56,14 @@ const RUNS: readonly Case[] = [
     stdin: `${HUMAN_TURN}\n\n`,
     exitCode: 0,
     stdout: HUMAN_TURN_OUT,
+    stderr: "",
+  },
+  {
+    name: "every reply since the previous turn, oldest first, a tool call, a thinking block and a relayed notification among them skipped, and the next turn starting over",
+    args: [],
+    stdin: SEVERAL_REPLIES,
+    exitCode: 0,
+    stdout: SEVERAL_REPLIES_OUT,
     stderr: "",
   },
   {

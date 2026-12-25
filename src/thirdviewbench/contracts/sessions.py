@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class Turn(BaseModel):
-    """One accepted human turn, with the assistant text that preceded it."""
+    """One accepted human turn, with the assistant text replies that preceded it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -22,6 +22,6 @@ class Turn(BaseModel):
     text: str = Field(
         description="The turn's text, every system-reminder span stripped, trimmed."
     )
-    last_assistant_text: str | None = Field(
-        description="The assistant text before this turn, None before the first."
+    assistant_texts: list[str] = Field(
+        description="Every assistant text reply since the previous human turn, oldest first; empty when none came."
     )
