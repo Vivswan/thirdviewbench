@@ -10,14 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-
 import { Ajv2020 } from "ajv/dist/2020.js";
+import type { BunPlugin } from "bun";
 import tailwind from "bun-plugin-tailwind";
 import type { FromSchema } from "json-schema-to-ts";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 
 import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts";
 import packageJson from "../package.json" with { type: "json" };
+import type { RenderWindow } from "./render/window.ts";
 import { readLines, until } from "./shared/stream.mts";
 
 const EXIT_FAILED = 1;
@@ -58,7 +59,7 @@ const FIRST_SCREEN_HEIGHT = 900;
 const THEME = "light";
 const RENDERER = "streamdown";
 const PAGE_DIR = join(import.meta.dir, "render");
-const PAGE_SOURCES = ["index.html", "app.css", "main.tsx"];
+const PAGE_SOURCES = ["index.html", "app.css", "main.tsx", "window.ts"];
 const BUILD_PREFIX = join(tmpdir(), "thirdviewbench-render-");
 
 // The packages whose version can move a pixel, so each is part of the settings hash.
@@ -242,6 +243,23 @@ function filesOf(out: string, textHash: string): Files {
   };
 }
 
+/**
+ * The CSS root the build sees: a one-line file in `dir` importing app.css. The tailwind plugin skips a
+ * root whose path holds /.bun/, where an isolated install puts this package, while app.css's own
+ * imports and @source globs still resolve from where it is.
+ */
+function cssRoot(dir: string): BunPlugin {
+  const root = join(dir, "page.css");
+  writeFileSync(root, `@import ${JSON.stringify(join(PAGE_DIR, "app.css"))};\n`);
+
+  return {
+    name: "css root outside the install",
+    setup(build) {
+      build.onResolve({ filter: /(^|\/)app\.css$/ }, () => ({ path: root }));
+    },
+  };
+}
+
 /** Build the page into `dir` as one self-contained index.html. */
 async function buildPage(dir: string): Promise<string> {
   const result = await Bun.build({
@@ -251,7 +269,7 @@ async function buildPage(dir: string): Promise<string> {
     target: "browser",
     minify: true,
     define: { "process.env.NODE_ENV": '"production"' },
-    plugins: [tailwind],
+    plugins: [cssRoot(dir), tailwind],
   });
   if (!result.success) {
     throw new RenderError(`the page failed to build: ${result.logs.map(String).join("; ")}`);
@@ -323,7 +341,7 @@ async function openPage(context: BrowserContext, url: string): Promise<Page> {
 
   const page = await context.newPage();
   await page.goto(url);
-  await page.waitForFunction(() => typeof window.render === "function");
+  await page.waitForFunction(() => typeof (globalThis as RenderWindow).render === "function");
   return page;
 }
 
@@ -331,7 +349,7 @@ async function openPage(context: BrowserContext, url: string): Promise<Page> {
 async function capture(session: Session, text: string): Promise<Captures> {
   await using context = await session.browser.newContext(CONTEXT);
   const page = await openPage(context, session.url);
-  await page.evaluate((reply) => window.render(reply), text);
+  await page.evaluate((reply) => (globalThis as RenderWindow).render(reply), text);
 
   const full = await page.screenshot({ fullPage: true, ...SCREENSHOT });
   const first = await page.screenshot({ clip: FIRST_SCREEN, ...SCREENSHOT });

@@ -10,6 +10,8 @@ import { createRoot } from "react-dom/client";
 import type { BundledLanguage } from "shiki";
 import { Streamdown } from "streamdown";
 
+import type { RenderWindow } from "./window.ts";
+
 const SETTLE_TIMEOUT_MS = 30_000;
 const POLL_MS = 50;
 const MERMAID_BLOCK = '[data-streamdown="mermaid-block"]';
@@ -21,13 +23,6 @@ const PLUGINS = { code, math, mermaid };
 const FONT_SANS = getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim();
 const MERMAID = { config: { deterministicIds: true, fontFamily: FONT_SANS } };
 const ROOT = createRoot(document.getElementById("root") as HTMLElement);
-
-declare global {
-  interface Window {
-    /** Mount `text` as the reply and resolve once every block has settled, scrolled back to the top. */
-    render: (text: string) => Promise<void>;
-  }
-}
 
 function Reply({ text }: { readonly text: string }) {
   return (
@@ -101,7 +96,7 @@ async function settle(): Promise<void> {
   await nextFrame();
 }
 
-window.render = async (text: string): Promise<void> => {
+(globalThis as RenderWindow).render = async (text: string): Promise<void> => {
   flushSync(() => ROOT.render(<Reply text={text} />));
   await settle();
   window.scrollTo(0, 0);

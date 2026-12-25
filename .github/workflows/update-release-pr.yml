@@ -2,7 +2,8 @@
 #
 # This file is repo-owned, seeded once by the fleet sync and never overwritten by a later sync.
 #
-# Releases never wait on this path. A push made with github.token does not re-trigger the PR's checks.
+# Releases never wait on this path. A push made with github.token gives the PR a new run held for approval, like
+# every release-PR head (the fleet's docs/new-repo.md, the release-PR hook).
 
 name: Update Release PR
 
@@ -28,12 +29,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.head_branch }}
-      - name: Update the release PR
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # release-please wrote the release's version into pyproject.toml (release-please-config.json's extra-files),
+      # and uv.lock records that version too, so the release commit carries the lock refreshed.
+      - name: Lock the release's version
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_BRANCH: ${{ inputs.head_branch }}
-        # Repository-specific release-PR preparation goes here, e.g.:
-        #   ./regenerate-versioned-files.sh
-        #   git commit -am "chore: regenerate for release" && git push origin "$HEAD_BRANCH"
-        run: echo "nothing to add to release PR $PR_NUMBER yet"
+        run: |
+          uv lock
+          git diff --quiet -- uv.lock && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: lock the release version" -- uv.lock
+          git push origin "HEAD:$HEAD_BRANCH"
