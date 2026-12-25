@@ -165,16 +165,14 @@ const RUNS: readonly Case[] = [
     args: [],
     exitCode: 2,
     stdout: "",
-    stderr:
-      "usage: --model <id> is required\n  bun scripts/classify.mts --model <id> [<requests.jsonl>]\nnext: rerun with --help\n",
+    stderr: "error: required option '--model <id>' not specified\nnext: rerun with --help\n",
   },
   {
     name: "an empty --model",
     args: ["--model", ""],
     exitCode: 2,
     stdout: "",
-    stderr:
-      "usage: --model <id> is required\n  bun scripts/classify.mts --model <id> [<requests.jsonl>]\nnext: rerun with --help\n",
+    stderr: "error: option '--model <id>' is empty\nnext: rerun with --help\n",
   },
   {
     name: "a request with no questions is refused by the contract before any request",
@@ -231,7 +229,7 @@ const RUNS: readonly Case[] = [
     exitCode: 2,
     stdout: "",
     stderr:
-      'usage: AGY_LLM_GATEWAY_API_KEY is not set\n  bun scripts/classify.mts --model <id> [<requests.jsonl>]\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
+      'error: AGY_LLM_GATEWAY_API_KEY is not set\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
   },
   {
     name: "a gateway URL that is not a URL, named without its value",
@@ -240,7 +238,7 @@ const RUNS: readonly Case[] = [
     exitCode: 2,
     stdout: "",
     stderr:
-      'usage: AGY_LLM_GATEWAY_URL is not an http or https URL\n  bun scripts/classify.mts --model <id> [<requests.jsonl>]\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
+      'error: AGY_LLM_GATEWAY_URL is not an http or https URL\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
   },
   {
     name: "a gateway URL with a file scheme, whose origin would be the word null",
@@ -249,7 +247,7 @@ const RUNS: readonly Case[] = [
     exitCode: 2,
     stdout: "",
     stderr:
-      'usage: AGY_LLM_GATEWAY_URL is not an http or https URL\n  bun scripts/classify.mts --model <id> [<requests.jsonl>]\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
+      'error: AGY_LLM_GATEWAY_URL is not an http or https URL\nnext: run eval "$(~/.copilot-env/bin/agent profile env)", then rerun\n',
   },
 ];
 
@@ -570,6 +568,13 @@ for (const { name, args, stdin, env, ...expected } of RUNS) {
     expect(await run(SCRIPT, args, { stdin, env: envOf(env) })).toEqual(expected);
   });
 }
+
+test("help has its turn before the empty --model is refused: --model= --help prints the help and exits 0", async () => {
+  const help = await run(SCRIPT, ["--help"]);
+
+  expect(help).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(await run(SCRIPT, ["--model=", "--help"])).toEqual(help);
+});
 
 for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
   test(`what the Python side reads back once a route has answered: ${name}`, async () => {

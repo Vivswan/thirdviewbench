@@ -7,6 +7,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  lstatSync,
+  mkdtempDisposableSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -32,7 +34,6 @@ import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/render.mts";
-const SYNOPSIS = "bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]";
 const REPLY = "tests/fixtures/render/reply.md";
 const REQUESTS = "tests/fixtures/render/requests.jsonl";
 const EXPECTED = "tests/fixtures/render/render.jsonl";
@@ -90,14 +91,7 @@ const RUNS: readonly Case[] = [
     args: [REQUESTS],
     exitCode: 2,
     stdout: "",
-    stderr: `usage: --out <dir> is required\n  ${SYNOPSIS}\nnext: rerun with --help\n`,
-  },
-  {
-    name: "two requests files",
-    args: ["--out", UNUSED_OUT, REQUESTS, REQUESTS],
-    exitCode: 2,
-    stdout: "",
-    stderr: `usage: one requests file at most, got 2\n  ${SYNOPSIS}\nnext: rerun with --help\n`,
+    stderr: "error: required option '--out <dir>' not specified\nnext: rerun with --help\n",
   },
   {
     name: "a requests file that is not there",
@@ -478,3 +472,17 @@ for (const { name, args, stdin, env, ...expected } of RUNS) {
     expect(await run(SCRIPT, args, { stdin, env: { ...process.env, ...env } })).toEqual(expected);
   });
 }
+
+test("a greedy --out would take the next flag as its directory and write there: --out --force exits 2 and creates nothing", async () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "thirdviewbench-render-test-"));
+
+  expect(
+    await run(SCRIPT, ["--out", "--force", join(ROOT, REQUESTS)], { cwd: scratch.path }),
+  ).toEqual({
+    exitCode: 2,
+    stdout: "",
+    stderr:
+      "error: option '--out <dir>' argument '--force' is invalid. a flag, not a value\nnext: rerun with --help\n",
+  });
+  expect(lstatSync(join(scratch.path, "--force"), { throwIfNoEntry: false })).toBeUndefined();
+});

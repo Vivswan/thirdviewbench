@@ -4,31 +4,32 @@
 // src/thirdviewbench/contracts/sessions.py, read here through generated/sessions.schema.ts.
 
 import { readFileSync } from "node:fs";
-import { parseArgs } from "node:util";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FromSchema } from "json-schema-to-ts";
 
 import { turnSchema } from "../generated/sessions.schema.ts";
+import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
 
-const EXIT_FAILED = 1;
-const EXIT_USAGE = 2;
-
-const SYNOPSIS = "bun scripts/sessions.mts [<session.jsonl>]";
-const USAGE = [
-  `usage: ${SYNOPSIS}`,
-  "  prints one JSON line per human turn of a Claude Code session log, in file order",
-  '  <session.jsonl>  the log to read (default: stdin, recorded as path "-")',
-  "  --help, -h       print this block",
-  "a turn: the Turn of src/thirdviewbench/contracts/sessions.py, checked against generated/sessions.schema.ts",
-  "exits:  0  every turn written",
-  '        1  one JSON line on stderr, {"error": <message>, "path": <log>}, when the log could not',
-  "           be read, a line before the last is not JSON, a message.content is neither a string",
-  "           nor an array or holds a non-object element, or a turn fails the schema",
-  "        2  usage",
-].join("\n");
-
-const FLAGS = { help: { type: "boolean", short: "h" } } as const;
+const HELP: HelpText = {
+  description: "prints one JSON line per human turn of a Claude Code session log, in file order",
+  input: ["session.jsonl", "the log to read"],
+  footer: {
+    "Records:": {
+      turn:
+        "the Turn of src/thirdviewbench/contracts/sessions.py, checked against " +
+        "generated/sessions.schema.ts",
+    },
+    "Exits:": {
+      0: "every turn written",
+      1:
+        'one JSON line on stderr, {"error": <message>, "path": <log>}, when the log could not be ' +
+        "read, a line before the last is not JSON, a message.content is neither a string nor an " +
+        "array or holds a non-object element, or a turn fails the schema",
+      2: "usage",
+    },
+  },
+};
 
 const SYSTEM_REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const CONTINUATION_PREFIX = "This session is being continued from a previous conversation";
@@ -59,8 +60,6 @@ const validateTurn = AJV.compile<Turn>(turnSchema);
 
 /** One accepted human turn, the shape generated/sessions.schema.ts declares. */
 export type Turn = FromSchema<typeof turnSchema>;
-
-type Args = ReturnType<typeof parseArgs<{ options: typeof FLAGS; allowPositionals: true }>>;
 
 interface Block {
   readonly type: string;
@@ -288,19 +287,6 @@ export function sessionTurns(lines: Iterable<string>, path: string): Turn[] {
   return turns;
 }
 
-function usage(message: string): never {
-  console.error(`usage: ${message}\n  ${SYNOPSIS}\nnext: rerun with --help`);
-  process.exit(EXIT_USAGE);
-}
-
-function readArgs(argv: readonly string[]): Args {
-  try {
-    return parseArgs({ args: [...argv], options: FLAGS, allowPositionals: true, strict: true });
-  } catch (error) {
-    usage(error instanceof Error ? error.message : String(error));
-  }
-}
-
 /** The log's lines, from stdin for "-". A read error is reported by its code alone; the stderr line names the path. */
 function readLines(path: string): string[] {
   try {
@@ -311,16 +297,8 @@ function readLines(path: string): string[] {
   }
 }
 
-if (import.meta.main) {
-  const { values, positionals } = readArgs(process.argv.slice(2));
-  if (values.help === true) {
-    console.log(USAGE);
-    process.exit(0);
-  }
-
-  if (positionals.length > 1) usage(`one log at most, got ${positionals.length}`);
-  const path = positionals[0] ?? "-";
-
+/** The command past its flags: every turn on stdout, or a failure as one JSON line on stderr and EXIT_FAILED. */
+function main(path: string): void {
   try {
     const turns = sessionTurns(readLines(path), path);
     process.stdout.write(turns.map((turn) => `${JSON.stringify(turn)}\n`).join(""));
@@ -329,4 +307,8 @@ if (import.meta.main) {
     console.error(JSON.stringify({ error: error.message, path }));
     process.exit(EXIT_FAILED);
   }
+}
+
+if (import.meta.main) {
+  await command(HELP).action(main).parseAsync();
 }

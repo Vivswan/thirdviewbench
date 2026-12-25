@@ -1,0 +1,160 @@
+// The command line the three scripts share: commander, with the flags spelled out in the usage line,
+// the help wrapped to the repository's line width whatever the terminal, a usage error exiting 2 and
+// naming the next step, the one optional positional with stdin as its default, a flag refusing a flag
+// in place of its value, and the footer sections commander has none of its own for (the records
+// contract, the exits), set as its own sections are.
+
+import { Argument, Command, type CommanderError, Help, type Option } from "commander";
+
+/** The command failed, and said so in one JSON line on stderr. */
+export const EXIT_FAILED = 1;
+
+/** The command line, or the environment the command needs, was wrong, and stderr says what. */
+const EXIT_USAGE = 2;
+
+/** The repository's line width, biome.local.jsonc's, which the help fits whatever the terminal. */
+const HELP_WIDTH = 100;
+
+/** The input's default, as the help describes it. */
+const STDIN = 'stdin, recorded as path "-"';
+
+/** The line after a usage error of commander's own. */
+const NEXT_HELP = "next: rerun with --help";
+
+/** A section's items, each term to its description. JavaScript lists an integer key such as an exit code in numeric order, so the exits stay sorted. */
+type Items = Readonly<Record<string, string>>;
+
+/** The footer: each heading, written as commander writes its own ("Exits:"), over its items. */
+type Footer = Readonly<Record<string, Items>>;
+
+/** What a script's help says beyond its flags. */
+export interface HelpText {
+  /** The paragraph under the usage line. */
+  readonly description: string;
+
+  /** The one optional positional, the input file: its name in the usage, and what it holds. */
+  readonly input: readonly [name: string, description: string];
+
+  /** The sections after commander's own: the records contract, the exits. */
+  readonly footer: Footer;
+}
+
+/** Commander's exit at this repository's codes: it exits 1 for a usage error of its own. */
+function exit(error: CommanderError): never {
+  process.exit(error.exitCode === 0 ? 0 : EXIT_USAGE);
+}
+
+/** Whether commander itself reads `value` as a value, by its own grammar on a command with no flags: a negative number is one, a lone dash too, anything flag-shaped is not. */
+function isValue(value: string): boolean {
+  return new Command().parseOptions([value]).operands.length === 1;
+}
+
+/** Refuse a flag in place of `option`'s value as commander refuses an invalid value, before any parser of the option's own sees it: commander reads the next token whatever it is. */
+function refuseFlag(command: Command, option: Option, value: unknown): void {
+  if (typeof value !== "string" || isValue(value)) return;
+
+  command.error(
+    `error: option '${option.flags}' argument '${value}' is invalid. a flag, not a value`,
+    {
+      code: "commander.invalidArgument",
+    },
+  );
+}
+
+/** The flag as the usage line shows it: its long form, or its short one when that is all it has, with its value term, bracketed unless mandatory. */
+function usageFlag(option: Option): string {
+  const name = option.long ?? option.short ?? option.flags;
+  const term = option.flags.match(/[<[].*$/)?.[0];
+  const shown = term === undefined ? name : `${name} ${term}`;
+
+  return option.mandatory ? shown : `[${shown}]`;
+}
+
+function itemLines(helper: Help, items: Items): string[] {
+  const entries = Object.entries(items);
+  const termWidth = Math.max(...entries.map(([term]) => term.length));
+
+  return entries.map(([term, description]) =>
+    helper.formatItem(term, termWidth, description, helper),
+  );
+}
+
+/** Commander's help with the flags spelled out in the usage line, and the footer after its own sections, through the same helper and so at the same width. */
+class ScriptHelp extends Help {
+  readonly footer: Footer;
+
+  constructor(footer: Footer) {
+    super();
+    this.footer = footer;
+  }
+
+  override commandUsage(cmd: Command): string {
+    const flags = cmd.options.map(usageFlag);
+    const args = cmd.registeredArguments.map((arg) =>
+      arg.required ? `<${arg.name()}>` : `[${arg.name()}]`,
+    );
+
+    return [cmd.name(), ...flags, ...args].filter((part) => part !== "").join(" ");
+  }
+
+  override formatHelp(cmd: Command, helper: Help): string {
+    const footer = Object.entries(this.footer).flatMap(([heading, items]) =>
+      helper.formatItemList(heading, itemLines(helper, items), helper),
+    );
+
+    return [super.formatHelp(cmd, helper), ...footer].join("\n");
+  }
+}
+
+/** A script's command: a flag that takes a value refuses a flag in its place, and its help is ScriptHelp's. */
+class ScriptCommand extends Command {
+  readonly footer: Footer;
+
+  constructor(footer: Footer) {
+    super();
+    this.footer = footer;
+  }
+
+  // Listeners run in registration order, so this one sees the raw value before commander's own
+  // parses or gathers it, with the declared parser, its receiver and the defaults left to commander.
+  // It covers the command line, the one source the scripts declare: a value from an env-backed
+  // option arrives on `optionEnv:<name>` instead and would need a listener of its own.
+  override addOption(option: Option): this {
+    if (option.required || option.optional) {
+      this.on(`option:${option.name()}`, (value: unknown) => refuseFlag(this, option, value));
+    }
+
+    return super.addOption(option);
+  }
+
+  override createHelp(): Help {
+    return Object.assign(new ScriptHelp(this.footer), this.configureHelp());
+  }
+}
+
+/**
+ * Refuse before any output: the problem, then the step that fixes it, at the usage exit.
+ *
+ * @param next - what to do before rerunning
+ */
+export function refuse(command: Command, problem: string, next: string): never {
+  command.showHelpAfterError(`next: ${next}`);
+  command.error(`error: ${problem}`, { exitCode: EXIT_USAGE });
+}
+
+/**
+ * The script's command, named after the script file by commander, with the flags left to the script.
+ *
+ * @returns the command: -h, --help prints the help and exits 0, the input defaults to "-", and a usage error exits 2 naming the next step
+ */
+export function command(help: HelpText): Command {
+  const [name, description] = help.input;
+
+  return new ScriptCommand(help.footer)
+    .description(help.description)
+    .addArgument(new Argument(`[${name}]`, description).default("-", STDIN))
+    .helpOption("-h, --help", "")
+    .configureHelp({ helpWidth: HELP_WIDTH })
+    .showHelpAfterError(NEXT_HELP)
+    .exitOverride(exit);
+}

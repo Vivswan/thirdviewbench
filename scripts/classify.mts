@@ -5,50 +5,52 @@
 // read here through generated/classify.schema.ts.
 
 import { readFileSync } from "node:fs";
-import { parseArgs } from "node:util";
 
 import type { ValidateFunction } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import type { Command } from "commander";
 import type { FromSchema } from "json-schema-to-ts";
 import OpenAI, { APIError, type ClientOptions } from "openai";
 
 import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
+import { command, EXIT_FAILED, type HelpText, refuse } from "./shared/cli.mts";
 import { readLines, until } from "./shared/stream.mts";
-
-const EXIT_FAILED = 1;
-const EXIT_USAGE = 2;
-
-const SYNOPSIS = "bun scripts/classify.mts --model <id> [<requests.jsonl>]";
-const PROFILE_EVAL = 'eval "$(~/.copilot-env/bin/agent profile env)"';
-const USAGE = [
-  `usage: ${SYNOPSIS}`,
-  "  answers every question of each request line in one call, a choice with a probability per class",
-  "  and a yes-or-no with the probability of yes; one JSON line per request, in order",
-  "  --model <id>      microsoft-decision-1-1 (POST /v1/systemone, text only), gpt-6-luna-decisions",
-  "                    (POST /v1/decisions), or a chat model that supports Structured Outputs (a JSON",
-  "                    schema response format) and, when images are given, vision",
-  "                    (POST /chat/completions)",
-  '  <requests.jsonl>  the requests to answer (default: stdin, recorded as path "-")',
-  "  --help, -h        print this block",
-  `credentials: the environment alone, set by ${PROFILE_EVAL}`,
-  "  AGY_LLM_GATEWAY_API_KEY  the bearer token",
-  "  AGY_LLM_GATEWAY_URL      an http or https URL whose scheme and authority are the host",
-  "  AGY_LLM_GATEWAY_HEADERS  a JSON object of request headers, sent as given",
-  "a request: the ClassifyRequest of src/thirdviewbench/contracts/classify.py: a state, its questions",
-  "a record:  its Classification, one answer per question, checked against generated/classify.schema.ts",
-  "exits:  0  every request answered",
-  '        1  one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>},',
-  "           when the requests could not be read, a line is not a request, an image cannot be read,",
-  "           systemone is given an image, the route answers with an error, or a record fails the",
-  "           schema, with every record answered before the failure already on stdout",
-  "        2  usage, a missing --model or environment variable included",
-].join("\n");
-
-const FLAGS = { model: { type: "string" }, help: { type: "boolean", short: "h" } } as const;
 
 const ENV_API_KEY = "AGY_LLM_GATEWAY_API_KEY";
 const ENV_URL = "AGY_LLM_GATEWAY_URL";
 const ENV_HEADERS = "AGY_LLM_GATEWAY_HEADERS";
+const PROFILE_EVAL = 'eval "$(~/.copilot-env/bin/agent profile env)"';
+const MODEL_FLAG = "--model <id>";
+
+const HELP: HelpText = {
+  description:
+    "answers every question of each request line in one call, a choice with a probability per " +
+    "class and a yes-or-no with the probability of yes; one JSON line per request, in order",
+  input: ["requests.jsonl", "the requests to answer"],
+  footer: {
+    [`Credentials: the environment alone, set by ${PROFILE_EVAL}`]: {
+      [ENV_API_KEY]: "the bearer token",
+      [ENV_URL]: "an http or https URL whose scheme and authority are the host",
+      [ENV_HEADERS]: "a JSON object of request headers, sent as given",
+    },
+    "Records:": {
+      request:
+        "the ClassifyRequest of src/thirdviewbench/contracts/classify.py: a state, its questions",
+      record:
+        "its Classification, one answer per question, checked against " +
+        "generated/classify.schema.ts",
+    },
+    "Exits:": {
+      0: "every request answered",
+      1:
+        'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>}, ' +
+        "when the requests could not be read, a line is not a request, an image cannot be read, " +
+        "systemone is given an image, the route answers with an error, or a record fails the " +
+        "schema, with every record answered before the failure already on stdout",
+      2: "usage, a missing --model or environment variable included",
+    },
+  },
+};
 
 const SCHEMA_FAILURE_CODE = "invalid_request_body";
 const DECISION_BACKENDS = new Map<string, Backend>([
@@ -94,7 +96,11 @@ type ChoiceQuestion = Extract<Question, { type: "choice" }>;
 type Answer = Classification["answers"][string];
 type Answers = Record<string, Answer>;
 type Backend = Classification["backend"];
-type Args = ReturnType<typeof parseArgs<{ options: typeof FLAGS; allowPositionals: true }>>;
+
+/** The flags, as commander hands them to `main`. */
+interface Flags {
+  readonly model: string;
+}
 
 /** What `classify` needs beyond the requests: the model asked for, the client that reaches the host, and a way to stop. */
 export interface ClassifyOptions {
@@ -141,7 +147,7 @@ interface ChatPredicateReply {
 /** The JSON object a chat model is asked to reply with: one entry per question name. */
 type ChatReply = Record<string, ChatChoiceReply | ChatPredicateReply>;
 
-/** A refusal before any request is sent: a flag or an environment variable the command cannot go without. */
+/** A refusal before any request is sent: an environment variable the command cannot go without. */
 class UsageError extends Error {}
 
 /** A failure the command reports as one JSON line on stderr, naming the 1-based request it failed on when it failed on one. */
@@ -735,19 +741,6 @@ export function gatewayClient(env: NodeJS.ProcessEnv, fetch?: Fetch): OpenAI {
   });
 }
 
-function usage(message: string, next = "rerun with --help"): never {
-  console.error(`usage: ${message}\n  ${SYNOPSIS}\nnext: ${next}`);
-  process.exit(EXIT_USAGE);
-}
-
-function readArgs(argv: readonly string[]): Args {
-  try {
-    return parseArgs({ args: [...argv], options: FLAGS, allowPositionals: true, strict: true });
-  } catch (error) {
-    usage(error instanceof Error ? error.message : String(error));
-  }
-}
-
 /** One line parsed, refused by its line when it is not JSON; the contract is checked where the request is answered. */
 function requestOf(text: string, line: number): ClassifyRequest {
   try {
@@ -776,12 +769,13 @@ async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<
   }
 }
 
-function clientOrUsage(env: NodeJS.ProcessEnv): OpenAI {
+/** The gateway client, or the refusal naming the eval line that sets what is missing. */
+function clientOrRefusal(program: Command, env: NodeJS.ProcessEnv): OpenAI {
   try {
     return gatewayClient(env);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    usage(error.message, `run ${PROFILE_EVAL}, then rerun`);
+    refuse(program, error.message, `run ${PROFILE_EVAL}, then rerun`);
   }
 }
 
@@ -797,21 +791,14 @@ function writeRecord(line: string): Promise<void> {
 }
 
 /**
- * The command: usage refused before any output, then each record written as it comes; the exit code.
- * A reader that leaves early (head -n 1, a cancelled pipe) ends the run quietly: exit 0, nothing on
- * stderr, no further question asked, the input released.
+ * The command past its flags: an empty model id and the environment refused before any output, then
+ * each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. A reader
+ * that leaves early (head -n 1, a cancelled pipe) ends the run quietly: exit 0, nothing on stderr, no
+ * further question asked, the input released.
  */
-async function main(argv: readonly string[]): Promise<number> {
-  const { values, positionals } = readArgs(argv);
-  if (values.help === true) {
-    console.log(USAGE);
-    return 0;
-  }
-
-  if (values.model === undefined || values.model === "") usage("--model <id> is required");
-  if (positionals.length > 1) usage(`one requests file at most, got ${positionals.length}`);
-  const path = positionals[0] ?? "-";
-  const client = clientOrUsage(process.env);
+async function main(path: string, flags: Flags, program: Command): Promise<void> {
+  if (flags.model === "") refuse(program, `option '${MODEL_FLAG}' is empty`, "rerun with --help");
+  const client = clientOrRefusal(program, process.env);
 
   // The failing write rejects with the broken pipe; stdout also reports it as an event, routed here too.
   const reader = new AbortController();
@@ -820,9 +807,10 @@ async function main(argv: readonly string[]): Promise<number> {
     reader.abort();
   });
 
+  // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {
     const requests = readRequests(path, reader.signal);
-    const options = { model: values.model, client, signal: reader.signal };
+    const options = { model: flags.model, client, signal: reader.signal };
     for await (const record of classify(requests, options)) {
       if (reader.signal.aborted) break;
       await writeRecord(`${JSON.stringify(record)}\n`);
@@ -830,18 +818,23 @@ async function main(argv: readonly string[]): Promise<number> {
   } catch (error) {
     if (isBrokenPipe(error)) {
       reader.abort();
-      return 0;
+      return;
     }
 
     if (!(error instanceof ClassifyError)) throw error;
     console.error(JSON.stringify({ error: error.message, path, line: error.line }));
-    return EXIT_FAILED;
+    process.exitCode = EXIT_FAILED;
   }
-
-  return 0;
 }
 
-// The exit is the process's own, so every record written before a failure drains through a slow pipe.
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2));
+  await command(HELP)
+    .requiredOption(
+      MODEL_FLAG,
+      "microsoft-decision-1-1 (POST /v1/systemone, text only), gpt-6-luna-decisions " +
+        "(POST /v1/decisions), or a chat model that supports Structured Outputs (a JSON schema " +
+        "response format) and, when images are given, vision (POST /chat/completions)",
+    )
+    .action(main)
+    .parseAsync();
 }

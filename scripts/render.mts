@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { BunPlugin } from "bun";
 import tailwind from "bun-plugin-tailwind";
@@ -19,40 +18,33 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts";
 import packageJson from "../package.json" with { type: "json" };
 import type { RenderWindow } from "./render/window.ts";
+import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
 import { readLines, until } from "./shared/stream.mts";
 
-const EXIT_FAILED = 1;
-const EXIT_USAGE = 2;
-
-const SYNOPSIS = "bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]";
-const USAGE = [
-  `usage: ${SYNOPSIS}`,
-  "  renders each reply to two PNG files under --out and prints its JSON line as soon as rendered or",
-  "  found there, in input order; the requests are read one line at a time, so a caller may write one",
-  "  and read its record before the next",
-  '  <requests.jsonl>  the replies, one {"text": <markdown>} per line (default: stdin, recorded as',
-  '                    path "-")',
-  "  --out <dir>       where the PNG files go: <text_hash>-full.png and <text_hash>-first.png,",
-  "                    beside the reply's record <text_hash>.json; a reply already there is not",
-  "                    rendered again",
-  "  --force           render every reply again",
-  "  --help, -h        print this block",
-  "a reply: the Render of src/thirdviewbench/contracts/render.py, checked against",
-  "         generated/render.schema.ts",
-  "exits:  0  every reply rendered, or found under --out",
-  '        1  one JSON line on stderr, {"error": <message>, "path": <requests>, "text_hash"?: <hash>},',
-  "           when the requests could not be read, a line is not a RenderRequest, the page failed to",
-  "           build or load, --out or the build directory could not be made, or a reply failed to",
-  "           render, overflowed the page's width, or failed the schema; text_hash names the reply",
-  "           when one did, and the records printed before it stand",
-  "        2  usage",
-].join("\n");
-
-const FLAGS = {
-  out: { type: "string" },
-  force: { type: "boolean", default: false },
-  help: { type: "boolean", short: "h" },
-} as const;
+const HELP: HelpText = {
+  description:
+    "renders each reply to two PNG files under --out and prints its JSON line as soon as rendered " +
+    "or found there, in input order; the requests are read one line at a time, so a caller may " +
+    "write one and read its record before the next",
+  input: ["requests.jsonl", 'one reply {"text": <markdown>} per line'],
+  footer: {
+    "Records:": {
+      reply:
+        "the Render of src/thirdviewbench/contracts/render.py, checked against " +
+        "generated/render.schema.ts",
+    },
+    "Exits:": {
+      0: "every reply rendered, or found under --out",
+      1:
+        'one JSON line on stderr, {"error": <message>, "path": <requests>, "text_hash"?: <hash>}, ' +
+        "when the requests could not be read, a line is not a RenderRequest, the page failed to " +
+        "build or load, --out or the build directory could not be made, or a reply failed to " +
+        "render, overflowed the page's width, or failed the schema; text_hash names the reply when " +
+        "one did, and the records printed before it stand",
+      2: "usage",
+    },
+  },
+};
 
 const WIDTH = 720;
 const FIRST_SCREEN_HEIGHT = 900;
@@ -109,7 +101,11 @@ export interface Size {
   readonly height: number;
 }
 
-type Args = ReturnType<typeof parseArgs<{ options: typeof FLAGS; allowPositionals: true }>>;
+/** The flags, as commander hands them to `main`. */
+interface Flags {
+  readonly out: string;
+  readonly force?: boolean;
+}
 
 /** The reply's two captures before anything is checked or written. */
 interface Captures {
@@ -456,19 +452,6 @@ export async function* renderReplies(
   }
 }
 
-function usage(message: string): never {
-  console.error(`usage: ${message}\n  ${SYNOPSIS}\nnext: rerun with --help`);
-  process.exit(EXIT_USAGE);
-}
-
-function readArgs(argv: readonly string[]): Args {
-  try {
-    return parseArgs({ args: [...argv], options: FLAGS, allowPositionals: true, strict: true });
-  } catch (error) {
-    usage(error instanceof Error ? error.message : String(error));
-  }
-}
-
 /** The request on line `index` of the input, refused when the line is not JSON or not a RenderRequest. */
 function requestOf(line: string, index: number): RenderRequest {
   let parsed: unknown;
@@ -516,17 +499,8 @@ async function writeRecord(record: Render): Promise<void> {
   }
 }
 
-if (import.meta.main) {
-  const { values, positionals } = readArgs(process.argv.slice(2));
-  if (values.help === true) {
-    console.log(USAGE);
-    process.exit(0);
-  }
-
-  if (values.out === undefined) usage("--out <dir> is required");
-  if (positionals.length > 1) usage(`one requests file at most, got ${positionals.length}`);
-  const path = positionals[0] ?? "-";
-
+/** The command past its flags: each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. */
+async function main(path: string, flags: Flags): Promise<void> {
   // A reader that leaves early breaks the pipe, and bun reports the EPIPE after the write that met it.
   // The departure aborts the run: no further reply starts, the input closes, nothing more is written.
   const departure = new AbortController();
@@ -537,7 +511,7 @@ if (import.meta.main) {
 
   // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {
-    const options = { out: values.out, force: values.force, signal: departure.signal };
+    const options = { out: flags.out, force: flags.force, signal: departure.signal };
     for await (const record of renderReplies(readRequests(path, departure.signal), options)) {
       if (departure.signal.aborted) break;
       await writeRecord(record);
@@ -552,4 +526,16 @@ if (import.meta.main) {
       throw error;
     }
   }
+}
+
+if (import.meta.main) {
+  await command(HELP)
+    .requiredOption(
+      "--out <dir>",
+      "where the PNG files go: <text_hash>-full.png and <text_hash>-first.png, beside the reply's " +
+        "record <text_hash>.json; a reply already there is not rendered again",
+    )
+    .option("--force", "render every reply again")
+    .action(main)
+    .parseAsync();
 }

@@ -22,3 +22,4 @@ Bun scripts, each one JSON Lines stream in and one out. The Python side will spa
   - **Out:** one JSON line per reply, the `Render` of the same file: the full-page PNG, the first screen at 720 by 900, and the settings they were rendered under.
   - **`--help`** lists the flags and exit codes.
 - **`scripts/shared/stream.mts`:** imported by classify and render, never run: the input's lines as they arrive, and any stream of items until the reader leaves.
+- **`scripts/shared/cli.mts`:** imported by all three, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2.

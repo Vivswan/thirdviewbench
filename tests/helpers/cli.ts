@@ -36,6 +36,9 @@ export interface SpawnOptions {
   /** The script's whole environment, the test's own when absent. */
   readonly env?: Env;
 
+  /** The directory the script runs in, the repository root when absent; a relative positional resolves against it. */
+  readonly cwd?: string;
+
   /** A shell command the script's stdout is piped into, so it writes into a real pipe. */
   readonly pipe?: string;
 }
@@ -49,7 +52,7 @@ export interface RunOptions extends SpawnOptions {
 function commandOf(script: string, args: readonly string[], pipe: string | undefined): string[] {
   if (pipe === undefined) return ["bun", script, ...args];
 
-  return ["bash", "-o", "pipefail", "-c", `bun ${script} "$@" | ${pipe}`, "bun", ...args];
+  return ["bash", "-o", "pipefail", "-c", `bun "${script}" "$@" | ${pipe}`, "bun", ...args];
 }
 
 function start<Stdin extends "pipe" | "ignore" | Buffer>(
@@ -58,8 +61,8 @@ function start<Stdin extends "pipe" | "ignore" | Buffer>(
   stdin: Stdin,
   options: SpawnOptions,
 ): Bun.Subprocess<Stdin, "pipe", "pipe"> {
-  return Bun.spawn(commandOf(script, args, options.pipe), {
-    cwd: ROOT,
+  return Bun.spawn(commandOf(join(ROOT, script), args, options.pipe), {
+    cwd: options.cwd ?? ROOT,
     env: options.env ?? process.env,
     stdin,
     stdout: "pipe",
@@ -76,7 +79,8 @@ export async function textOf(stream: ReadableStream<Uint8Array>): Promise<string
 }
 
 /**
- * Start `script` from the repository root with `args`, its stdin left to the test.
+ * Start `script` with `args`, from the repository root unless `options.cwd` says otherwise, its stdin
+ * left to the test.
  *
  * @param script - the script's path relative to the repository root
  * @returns the child, its stdin, stdout and stderr all piped
@@ -90,8 +94,8 @@ export function spawn(
 }
 
 /**
- * Run `script` from the repository root with `args` to its end, awaited rather than blocked on, so a
- * server in the test's own process can answer it.
+ * Run `script` with `args` to its end, from the repository root unless `options.cwd` says otherwise,
+ * awaited rather than blocked on, so a server in the test's own process can answer it.
  *
  * @param script - the script's path relative to the repository root
  * @returns the exit code and the whole of stdout and stderr, decoded as UTF-8
