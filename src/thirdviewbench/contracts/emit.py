@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
 from thirdviewbench.contracts.render import Render, RenderRequest
 from thirdviewbench.contracts.sessions import Turn
@@ -20,6 +21,11 @@ SCHEMAS: dict[str, Exports] = {
         ("classificationSchema", Classification),
     ],
     "render": [("renderRequestSchema", RenderRequest), ("renderSchema", Render)],
+    "audit": [
+        ("auditRecordSchema", AuditRecord),
+        ("countsSchema", Counts),
+        ("planSchema", Plan),
+    ],
 }
 
 

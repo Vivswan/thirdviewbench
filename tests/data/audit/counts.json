@@ -1,0 +1,28 @@
+{
+  "sessions": 2,
+  "turns": 6,
+  "calls": 18,
+  "input_tokens": 9729,
+  "output_tokens": 198,
+  "positives": 1,
+  "leaves": {
+    "too_long": 1,
+    "said_twice": 0,
+    "wrong_device": 0,
+    "too_dense": 0,
+    "in_pieces": 0,
+    "point_last": 0,
+    "hard_words": 0,
+    "unmarked_guess": 0,
+    "many_questions": 0
+  },
+  "restated_rule": 0,
+  "recall": {
+    "known": 5,
+    "seen": 4,
+    "positive": 2
+  },
+  "tokenizer": "words",
+  "threshold": 0.5,
+  "uncovered": []
+}

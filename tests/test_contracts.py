@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from thirdviewbench.contracts.audit import AuditRecord
 from thirdviewbench.contracts.classify import (
     Classification,
     ClassifyRequest,
@@ -25,8 +26,9 @@ CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"
         (ClassifyRequest, DATA / "classify" / "requests.jsonl"),
         (Classification, DATA / "classify" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
+        (AuditRecord, DATA / "audit" / "records.jsonl"),
     ],
-    ids=["turns", "classify-requests", "classifications", "render"],
+    ids=["turns", "classify-requests", "classifications", "render", "audit-records"],
 )
 def test_example_records_still_parse(model: type[BaseModel], examples: Path) -> None:
     """The test data and the model drift apart silently: every example record must still round-trip through its model."""

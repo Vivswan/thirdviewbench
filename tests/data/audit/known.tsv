@@ -1,0 +1,6 @@
+timestamp	root	project	session8	turn_idx	turn_uuid8	utterance_hash	match	copies	keys
+2026-01-03T09:01:00Z	example	example-project	11111111	1	0a0a0003	0123abcd	too long	1	too long
+2026-01-03T09:11:00Z	example	example-project	22222222		0b0b0003	4567cdef	padding	1	padding
+2026-01-03T09:30:00Z	example	example-project	44444444	0	0d0d0001	89ab0123	wall of text	1	wall of text
+2026-01-03T09:01:00Z	example	example-project	11111111	1	0a0a0005	cdef4567	halve it	1	halve it
+2026-01-03T09:01:00Z	example	example-project	11111111	1		01234567	too long	1	too long

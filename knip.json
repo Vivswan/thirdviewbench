@@ -1,5 +1,5 @@
 {
-  "entry": ["scripts/render/main.tsx", "scripts/render/app.css"],
+  "entry": ["scripts/render/main.tsx", "scripts/render/app.css", "tests/helpers/workers/*.mts"],
   "ignoreDependencies": ["mermaid"],
   "ignoreBinaries": ["uv"]
 }

@@ -6,7 +6,7 @@ The first view is the model's: tokens in and tokens out. The second is a text gr
 
 Code: PolyForm Noncommercial 1.0.0, see LICENSE.md.
 
-Bun scripts, each one JSON Lines stream in and one out. The Python side will spawn them later. Once per clone, and after any change under `src/thirdviewbench/contracts/`, `bun run bootstrap` writes the record schemas they import into `generated/`.
+Bun scripts, each one JSON Lines stream in and one out, spawned by the Python command below. Once per clone, and after any change under `src/thirdviewbench/contracts/`, `bun run bootstrap` writes the record schemas they import into `generated/`.
 
 - **`bun scripts/sessions.mts [<session.jsonl>]`:** the human turns of one Claude Code session log, stdin when no file is given.
   - **In:** the log's records, one JSON object per line.
@@ -25,3 +25,11 @@ Bun scripts, each one JSON Lines stream in and one out. The Python side will spa
   - **`--help`** lists the flags and exit codes.
 - **`scripts/shared/stream.mts`:** imported by classify and render, never run: the input's lines as they arrive, and any stream of items until the reader leaves.
 - **`scripts/shared/cli.mts`:** imported by all three, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2.
+
+The Python command, `uv run thirdviewbench`, drives them:
+
+- **`thirdviewbench audit <path>... --out <dir>`:** the silver-truth audit, a classifier's pass over Claude Code session logs whose positives the reader confirms later. Every human turn with the reply before it is asked eleven yes-or-no questions in three classify calls (the reply and the turn, the reply alone, the reply rendered), one record per turn under `--out`, a folder outside the repository or under the git-ignored `private/`.
+  - **In:** session logs, or folders walked for them. The credentials classify needs come from the environment alone.
+  - **Out:** `records.jsonl` (the `AuditRecord` of `src/thirdviewbench/contracts/audit.py`: identifiers and numbers, never text), `sessions/` (flagged logs copied whole, named by session id and content hash, so a log that grew keeps its earlier snapshot beside it), `renders/`, `counts.json`.
+  - **`--dry-run`** walks and counts, sending nothing. **`--help`** lists the flags.
+- **`thirdviewbench contracts emit`:** the schema modules, what `bun run bootstrap` runs first.

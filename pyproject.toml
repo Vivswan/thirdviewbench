@@ -12,6 +12,11 @@ dependencies = ["pydantic>=2.14"]
 [project.scripts]
 thirdviewbench = "thirdviewbench.cli:main"
 
+[project.optional-dependencies]
+tokens = [
+    "tiktoken>=0.12",
+]
+
 [dependency-groups]
 dev = ["pytest>=9"]
 
