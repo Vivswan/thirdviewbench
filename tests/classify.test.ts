@@ -39,7 +39,7 @@ const LEAK_NAMES = ["openai-organization", "openai-project", "x-invented"];
 const TOKEN = "example-token";
 const NAME_PATTERN = classifyRequestSchema.$defs.Choice.properties.value.pattern;
 
-const ROUTE_FAILURE_400 = `{"error":"POST /v1/decisions: 400 The request body is not valid JSON. (the route says this of a body outside its schema, not of malformed JSON)","path":"-","line":2}\n`;
+const ROUTE_FAILURE_400 = `{"error":"POST /v1/decisions: 400 The request body is not valid JSON. (the route says this of a body outside its schema, not of malformed JSON)","path":"-","kind":"refused","line":2}\n`;
 const DECISIONS_RECORD = `${JSON.stringify(EXPECTED[0])}\n`;
 const CHAT_RECORD = `${JSON.stringify(EXPECTED[2])}\n`;
 
@@ -50,21 +50,21 @@ const RUNS: readonly Case[] = [
     stdin: '{"state":{"text":"hi"}}\n',
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: data must have required property 'questions'","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: data must have required property 'questions'","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "a requests file that is not there",
     args: ["--model", DECISIONS, MISSING],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}","line":null}\n`,
+    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}","kind":"refused","line":null}\n`,
   },
   {
     name: "a requests path that opens but cannot be read, a directory, whose failure comes from the stream",
     args: ["--model", DECISIONS, DATA],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"EISDIR: cannot read the requests","path":"${DATA}","line":null}\n`,
+    stderr: `{"error":"EISDIR: cannot read the requests","path":"${DATA}","kind":"refused","line":null}\n`,
   },
   {
     name: "no --model",
@@ -86,7 +86,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: data/questions must NOT have fewer than 1 items","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: data/questions must NOT have fewer than 1 items","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "a choice question with one class is refused by the contract before any request",
@@ -94,7 +94,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([{ ...KIND, choices: KIND.choices.slice(0, 1) }])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: data/questions/0/choices must NOT have fewer than 2 items","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: data/questions/0/choices must NOT have fewer than 2 items","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "two questions of one name are refused before any request, which the schema cannot say of objects",
@@ -102,7 +102,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([KIND, KIND])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: two questions are named kind","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: two questions are named kind","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "a class offered twice is refused before any request, which the schema cannot say of objects",
@@ -110,7 +110,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([{ ...KIND, choices: [...KIND.choices, { value: "length", description: "again" }] }])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: question kind offers the class length twice","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: question kind offers the class length twice","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "a question named __proto__ is refused by the contract before any request",
@@ -118,7 +118,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([{ ...KIND, name: "__proto__" }])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `${JSON.stringify({ error: `line 1: data/questions/0/name must match pattern "${NAME_PATTERN}"`, path: "-", line: 1 })}\n`,
+    stderr: `${JSON.stringify({ error: `line 1: data/questions/0/name must match pattern "${NAME_PATTERN}"`, path: "-", kind: "refused", line: 1 })}\n`,
   },
   {
     name: "a class named __proto__ is refused by the contract before any request",
@@ -126,7 +126,7 @@ const RUNS: readonly Case[] = [
     stdin: `${withQuestions([{ ...KIND, choices: [{ value: "__proto__", description: "the prototype's own name" }, ...KIND.choices] }])}\n`,
     exitCode: 1,
     stdout: "",
-    stderr: `${JSON.stringify({ error: `line 1: data/questions/0/choices/0/value must match pattern "${NAME_PATTERN}"`, path: "-", line: 1 })}\n`,
+    stderr: `${JSON.stringify({ error: `line 1: data/questions/0/choices/0/value must match pattern "${NAME_PATTERN}"`, path: "-", kind: "refused", line: 1 })}\n`,
   },
   {
     name: "a missing environment variable, named with the eval line that sets it",
@@ -162,7 +162,7 @@ const OPEN_STDIN: readonly OpenStdinCase[] = [
     name: "a malformed line, refused before any request",
     line: "{}",
     answers: [],
-    stderr: `{"error":"line 1: data must have required property 'state'","path":"-","line":1}\n`,
+    stderr: `{"error":"line 1: data must have required property 'state'","path":"-","kind":"refused","line":1}\n`,
   },
   {
     name: "a request the route answers with a 400",
@@ -202,7 +202,7 @@ const LOOPBACK: readonly LoopbackCase[] = [
     stdin: `${TEXT_LINE}\n{}\n`,
     exitCode: 1,
     stdout: DECISIONS_RECORD,
-    stderr: `{"error":"line 2: data must have required property 'state'","path":"-","line":2}\n`,
+    stderr: `{"error":"line 2: data must have required property 'state'","path":"-","kind":"refused","line":2}\n`,
   },
   {
     name: "OPENAI_LOG=debug in the environment adds nothing to stdout",
@@ -291,6 +291,7 @@ test("a 200 outside the route's shape after a good request 1 leaves that record 
   expect(JSON.parse(stderr)).toEqual({
     error: expect.stringMatching(/^the route answered outside its shape: \S/),
     path: "-",
+    kind: "refused",
     line: 2,
   });
 });
@@ -538,7 +539,7 @@ test("every record written before a failure reaches a slow reader whole, with th
   expect(result).toEqual({
     exitCode: 1,
     stdout: DECISIONS_RECORD.repeat(count),
-    stderr: `{"error":"line ${count + 1}: data must have required property 'state'","path":"-","line":${count + 1}}\n`,
+    stderr: `{"error":"line ${count + 1}: data must have required property 'state'","path":"-","kind":"refused","line":${count + 1}}\n`,
   });
 }, 30000);
 

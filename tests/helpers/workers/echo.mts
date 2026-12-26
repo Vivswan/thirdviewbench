@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 // A worker for the runner's tests: each stdin line comes back as {"line": n, "request": <it>}. Three
 // requests end the run the ways a worker can end: {"fail": true} writes the one JSON line on stderr
-// (padded by "pad" characters when asked, to overflow a pipe) and exits 1, {"quit": true} exits 0
-// unanswered, {"usage": true} prints a usage block and exits 2.
+// (its error padded by "pad" characters when asked, to overflow a pipe) and exits 1, {"quit": true}
+// exits 0 unanswered, {"usage": true} prints a usage block and exits 2.
 
+import type { FailureLine } from "../../../scripts/shared/cli.mts";
 import { readLines } from "../../../scripts/shared/stream.mts";
 
 let line = 0;
@@ -18,7 +19,13 @@ for await (const { text } of readLines("-", new AbortController().signal)) {
   if (request.quit === true) process.exit(0);
   if (request.fail === true) {
     const padding = "x".repeat(typeof request.pad === "number" ? request.pad : 0);
-    console.error(JSON.stringify({ error: "asked to fail", path: "-", line, padding }));
+    const report: FailureLine = {
+      error: `asked to fail${padding}`,
+      path: "-",
+      kind: "refused",
+      line,
+    };
+    console.error(JSON.stringify(report));
     process.exit(1);
   }
 

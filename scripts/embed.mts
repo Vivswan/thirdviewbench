@@ -71,8 +71,10 @@ const HELP: HelpText = {
     "Exits:": {
       0: "every request answered, or recorded with failure set",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>, ' +
-        '"id": <id or null>}, when the requests could not be read, a line is not a request, the ' +
+        "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
+        'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
+        '<n or null>, "id": <id or null>}, when the requests could not be read, a line is not a ' +
+        "request, the " +
         "route refuses the request with a status the policy does not retry or answers outside its " +
         "shape, a vector not the width asked included, or a record fails the schema, with every " +
         "record answered before the failure already on stdout",

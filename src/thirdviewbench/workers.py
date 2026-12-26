@@ -10,11 +10,10 @@ from typing import IO
 
 from pydantic import BaseModel, ValidationError
 
+from thirdviewbench.contracts.failure_line import FailureLine
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
-
-# How each worker's failure line names the request it failed on: classify, draft and embed their line, sessions its request, render the reply's text_hash. A line naming none failed before or outside any request.
-REQUEST_KEYS = ("line", "request", "text_hash")
 
 
 class WorkerError(Exception):
@@ -24,7 +23,7 @@ class WorkerError(Exception):
         script: the worker's script.
         code: its exit code.
         stderr: everything it wrote to stderr.
-        report: the fields of the one JSON line a worker writes on failure (error, path, and what else it adds), None when stderr holds anything else.
+        report: the worker's failure line, None when stderr holds anything else.
     """
 
     def __init__(
@@ -37,28 +36,38 @@ class WorkerError(Exception):
 
         reason = stderr.strip()
         if self.report is not None:
-            reason = str(self.report["error"])
+            reason = self.report.error
         if reason == "" and unanswered is not None:
             reason = f"request {unanswered} left unanswered"
 
         where = ""
-        if self.report is not None and self.report.get("path") not in (None, "-"):
-            where = f" on {self.report['path']}"
+        if self.report is not None and self.report.path != "-":
+            where = f" on {self.report.path}"
 
         super().__init__(f"{script.name} exited {code}{where}: {reason}")
 
     @property
     def on_request(self) -> bool:
-        """Whether the worker's failure line names the request it failed on, which a rerun of the others can get past. A line naming none is the worker's own failure."""
+        """Whether the worker's failure line names the request it failed on, which a rerun of the others can get past. A line naming none, or no line at all, is the worker's own failure."""
 
-        if self.report is None:
+        return self.report is not None and self.report.on_request
+
+    @property
+    def timed_out(self) -> bool:
+        """Whether the worker's failure line names a request that timed out, which a run again may get past, where a refusal is final. A timeout naming no request is the worker's own failure."""
+
+        if self.report is None or not self.report.on_request:
             return False
 
-        return any(self.report.get(key) is not None for key in REQUEST_KEYS)
+        return self.report.kind == "timeout"
 
 
-def report_of(stderr: str) -> dict[str, object] | None:
-    """The stderr text as the one JSON object a worker writes on failure, None for anything else (a usage block, a crash trace)."""
+def report_of(stderr: str) -> FailureLine | None:
+    """The stderr text as the worker's failure line, None for anything else (a usage block, a crash trace).
+
+    Raises:
+        ValidationError: the text is a JSON object with an error key outside the FailureLine contract, a worker outside its shape.
+    """
 
     try:
         parsed = json.loads(stderr)
@@ -68,7 +77,7 @@ def report_of(stderr: str) -> dict[str, object] | None:
     if not isinstance(parsed, dict) or "error" not in parsed:
         return None
 
-    return parsed
+    return FailureLine.model_validate(parsed)
 
 
 def parsed[Record: BaseModel](
@@ -141,7 +150,7 @@ def run_worker[Record: BaseModel](
 
     Raises:
         WorkerError: the worker exited non-zero, or before answering a request, with every record yielded before it standing.
-        ValidationError: a stdout line is outside the record contract.
+        ValidationError: a stdout line is outside the record contract, or the failure line is outside FailureLine.
     """
 
     command = ["bun", str(script), *args]

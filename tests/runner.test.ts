@@ -16,7 +16,7 @@ test("a record carrying a lone surrogate is refused by the runner itself, exit 1
     {
       exitCode: 1,
       stdout: "",
-      stderr: `{"error":"the record carries an ill-formed string, a lone surrogate","path":"-","line":1}\n`,
+      stderr: `{"error":"the record carries an ill-formed string, a lone surrogate","path":"-","kind":"refused","line":1}\n`,
     },
     { exitCode: 0, stdout: `{"text":"\u{1F600}"}\n`, stderr: "" },
   ]);

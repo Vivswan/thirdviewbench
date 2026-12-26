@@ -131,7 +131,7 @@ const RUNS: readonly Case[] = [
     args: [MISSING],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}","request":null}\n`,
+    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}","kind":"refused","request":null}\n`,
   },
   {
     name: "a request line that is not JSON",
@@ -139,7 +139,7 @@ const RUNS: readonly Case[] = [
     stdin: '{"path"\n',
     exitCode: 1,
     stdout: "",
-    stderr: '{"error":"line 1 is not JSON","path":"-","request":1}\n',
+    stderr: '{"error":"line 1 is not JSON","path":"-","kind":"refused","request":1}\n',
   },
   {
     name: "a request without a path",
@@ -147,7 +147,7 @@ const RUNS: readonly Case[] = [
     stdin: "{}\n",
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: data must have required property 'path'","path":"-","request":1}\n`,
+    stderr: `{"error":"line 1: data must have required property 'path'","path":"-","kind":"refused","request":1}\n`,
   },
   {
     name: "a log that is not there, named with its request",
@@ -155,7 +155,7 @@ const RUNS: readonly Case[] = [
     stdin: MISSING_REQUEST,
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"ENOENT: cannot read the log","path":"${MISSING}","request":1}\n`,
+    stderr: `{"error":"ENOENT: cannot read the log","path":"${MISSING}","kind":"refused","request":1}\n`,
   },
   {
     name: "a log that is not there on request 2 leaves request 1's turns on stdout",
@@ -163,7 +163,7 @@ const RUNS: readonly Case[] = [
     stdin: REQUESTS_TEXT + MISSING_REQUEST,
     exitCode: 1,
     stdout: TURNS_TEXT,
-    stderr: `{"error":"ENOENT: cannot read the log","path":"${MISSING}","request":2}\n`,
+    stderr: `{"error":"ENOENT: cannot read the log","path":"${MISSING}","kind":"refused","request":2}\n`,
   },
 ];
 
@@ -200,7 +200,10 @@ for (const { name, log, error, ...expected } of LOGS) {
     using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
     const path = join(scratch.path, "log.jsonl");
     writeFileSync(path, log);
-    const stderr = error === undefined ? "" : `${JSON.stringify({ error, path, request: 1 })}\n`;
+    const stderr =
+      error === undefined
+        ? ""
+        : `${JSON.stringify({ error, path, kind: "refused", request: 1 })}\n`;
 
     expect(await run(SCRIPT, [], { stdin: `${JSON.stringify({ path })}\n` })).toEqual({
       ...expected,

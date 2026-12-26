@@ -271,7 +271,7 @@ test("a 401 ends the run as a refusal the policy does not retry: exit 1, one cal
   expect({ ...result, calls: server.calls() }).toEqual({
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"POST /chat/completions: 401 The route declined.","path":"-","line":1,"id":"q-1"}\n`,
+    stderr: `{"error":"POST /chat/completions: 401 The route declined.","path":"-","kind":"refused","line":1,"id":"q-1"}\n`,
     calls: 1,
   });
 });
@@ -298,7 +298,7 @@ test("a request outside the contract, or one whose schema does not compile, is r
     {
       exitCode: 1,
       stdout: "",
-      stderr: `{"error":"line 1: data/id must NOT have fewer than 1 characters","path":"-","line":1,"id":""}\n`,
+      stderr: `{"error":"line 1: data/id must NOT have fewer than 1 characters","path":"-","kind":"refused","line":1,"id":""}\n`,
     },
     0,
   ]);
@@ -308,6 +308,7 @@ test("a request outside the contract, or one whose schema does not compile, is r
     stderr: {
       error: expect.stringMatching(/^line 1: the schema does not compile: \S/),
       path: "-",
+      kind: "refused",
       line: 1,
       id: "s-1",
     },
@@ -340,6 +341,7 @@ test("a schema that does not compile, under Ajv's strict mode or carrying $async
       report: {
         error: expect.stringMatching(/^line 1: the schema does not compile: \S/),
         path: "-",
+        kind: "refused",
         line: 1,
         id: "c-1",
       },
@@ -384,6 +386,7 @@ test("each request's schema compiles on its own: two naming one $id in two key o
       report: {
         error: expect.stringMatching(/^line 2: the schema does not compile: /),
         path: "-",
+        kind: "refused",
         line: 2,
         id: "c-3",
       },
@@ -408,7 +411,7 @@ test("a 200 whose envelope is outside the route's shape ends the run at exit 1 r
       name,
       exitCode: 1,
       stdout: "",
-      stderr: `{"error":"${OUTSIDE_SHAPE}: ${fault}","path":"-","line":1,"id":"q-1"}\n`,
+      stderr: `{"error":"${OUTSIDE_SHAPE}: ${fault}","path":"-","kind":"refused","line":1,"id":"q-1"}\n`,
     })),
   );
 });
@@ -483,7 +486,7 @@ test("a decision model is refused before any call, by the flag as usage and by a
     {
       exitCode: 1,
       stdout: "",
-      stderr: `{"error":"line 1: ${DECISIONS_ID} is a decision model, which draft does not post to /chat/completions","path":"-","line":1,"id":"d-1"}\n`,
+      stderr: `{"error":"line 1: ${DECISIONS_ID} is a decision model, which draft does not post to /chat/completions","path":"-","kind":"refused","line":1,"id":"d-1"}\n`,
     },
     0,
   ]);

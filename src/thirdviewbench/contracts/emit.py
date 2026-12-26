@@ -9,6 +9,7 @@ from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
 from thirdviewbench.contracts.draft import Draft, DraftRequest
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
+from thirdviewbench.contracts.failure_line import FailureLine
 from thirdviewbench.contracts.render import Render, RenderRequest
 from thirdviewbench.contracts.root import (
     Profile,
@@ -32,6 +33,7 @@ SCHEMAS: dict[str, Exports] = {
     "draft": [("draftRequestSchema", DraftRequest), ("draftSchema", Draft)],
     "embed": [("embedRequestSchema", EmbedRequest), ("embeddingSchema", Embedding)],
     "render": [("renderRequestSchema", RenderRequest), ("renderSchema", Render)],
+    "failure_line": [("failureLineSchema", FailureLine)],
     "audit": [
         ("auditRecordSchema", AuditRecord),
         ("countsSchema", Counts),

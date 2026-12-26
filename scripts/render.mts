@@ -13,12 +13,12 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { BunPlugin } from "bun";
 import tailwind from "bun-plugin-tailwind";
 import type { FromSchema } from "json-schema-to-ts";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, errors, type Page } from "playwright";
 
 import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts";
 import packageJson from "../package.json" with { type: "json" };
 import type { RenderWindow } from "./render/window.ts";
-import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
+import { command, EXIT_FAILED, type FailureLine, type HelpText } from "./shared/cli.mts";
 import {
   errorCode,
   ReaderGone,
@@ -43,11 +43,14 @@ const HELP: HelpText = {
     "Exits:": {
       0: "every reply rendered, or found under --out",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <requests>, "text_hash"?: <hash>}, ' +
-        "when the requests could not be read, a line is not a RenderRequest, the page failed to " +
-        "build or load, --out or the build directory could not be made, or a reply failed to " +
-        "render, overflowed the page's width, or failed the schema; text_hash names the reply when " +
-        "one did, and the records printed before it stand",
+        "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
+        'failure_line.py: {"error": <message>, "path": <requests>, "kind": "timeout" | "refused", ' +
+        '"text_hash"?: <hash>}, when the requests could not be read, a line is not a ' +
+        "RenderRequest, the page failed to build or load, --out or the build directory could not " +
+        "be made, or a reply failed to render, overflowed the page's width, or failed the schema; " +
+        "text_hash names the reply when one did, kind is timeout when a browser step or the " +
+        "page's settle deadline ran out on that reply, which a run again may get past, and refused " +
+        "otherwise, and the records printed before it stand",
       2: "usage",
     },
   },
@@ -141,13 +144,24 @@ interface Session extends AsyncDisposable {
   readonly settings: Settings;
 }
 
-/** A failure the command reports as one JSON line on stderr, naming the reply when one reply failed. */
-class RenderError extends Error {
+/** What the failure line says of a failure: a deadline that ran out on the reply, a browser step's or the page's settle deadline, which a run again may get past, or anything else, final for that reply. */
+type FailureKind = FailureLine["kind"];
+
+/** A failure the command reports as one JSON line on stderr, naming the reply when one reply failed, with its kind. */
+export class RenderError extends Error {
   constructor(
     message: string,
     readonly textHash?: string,
+    readonly kind: FailureKind = "refused",
   ) {
     super(message);
+  }
+}
+
+/** The page's settle deadline passed with blocks still rendering: a deadline like the screenshot's, which a run again may get past. */
+class SettleTimeout extends Error {
+  constructor(pending: number) {
+    super(`${pending} block(s) still rendering at the settle deadline`);
   }
 }
 
@@ -340,11 +354,17 @@ async function openPage(context: BrowserContext, url: string): Promise<Page> {
   return page;
 }
 
+/** Whether a capture failure is a deadline that ran out, Playwright's own or the page's settle deadline, which a run again may get past. */
+function timedOut(error: unknown): boolean {
+  return error instanceof errors.TimeoutError || error instanceof SettleTimeout;
+}
+
 /** The reply's two captures from a browser context of its own. */
 async function capture(session: Session, text: string): Promise<Captures> {
   await using context = await session.browser.newContext(CONTEXT);
   const page = await openPage(context, session.url);
-  await page.evaluate((reply) => (globalThis as RenderWindow).render(reply), text);
+  const rendered = await page.evaluate((reply) => (globalThis as RenderWindow).render(reply), text);
+  if (!rendered.settled) throw new SettleTimeout(rendered.pending);
 
   const full = await page.screenshot({ fullPage: true, ...SCREENSHOT });
   const first = await page.screenshot({ clip: FIRST_SCREEN, ...SCREENSHOT });
@@ -355,7 +375,7 @@ async function capture(session: Session, text: string): Promise<Captures> {
  * Render `text` in a context of its own and write its two PNG files.
  *
  * @returns the full page's height
- * @throws {RenderError} the browser step failed anywhere from the context to the second capture, the layout overflowed the width, or a PNG could not be written
+ * @throws {RenderError} the browser step failed anywhere from the context to the second capture, kind timeout when a deadline ran out, the layout overflowed the width, or a PNG could not be written
  */
 export async function renderOne(
   session: Session,
@@ -367,7 +387,8 @@ export async function renderOne(
   try {
     captures = await capture(session, text);
   } catch (error) {
-    throw new RenderError(`reply ${textHash}: ${firstLine(error)}`, textHash);
+    const kind = timedOut(error) ? "timeout" : "refused";
+    throw new RenderError(`reply ${textHash}: ${firstLine(error)}`, textHash, kind);
   }
 
   const size = await pngSize(captures.full);
@@ -477,6 +498,17 @@ async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<
   }
 }
 
+/** The failure as the one JSON line the Python side reads: the message, the input path, the kind, and the reply's text_hash when one reply failed. */
+export function failureLine(error: RenderError, path: string): string {
+  const line: FailureLine = {
+    error: error.message,
+    path,
+    kind: error.kind,
+    text_hash: error.textHash,
+  };
+  return JSON.stringify(line);
+}
+
 /** The command past its flags: each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. */
 async function main(path: string, flags: Flags): Promise<void> {
   // The reader's departure aborts the run: no further reply starts, the input closes, nothing more is written.
@@ -493,7 +525,7 @@ async function main(path: string, flags: Flags): Promise<void> {
     if (error instanceof ReaderGone) {
       departure.abort();
     } else if (error instanceof RenderError) {
-      console.error(JSON.stringify({ error: error.message, path, text_hash: error.textHash }));
+      console.error(failureLine(error, path));
       process.exitCode = EXIT_FAILED;
     } else {
       throw error;

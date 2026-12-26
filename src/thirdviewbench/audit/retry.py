@@ -1,4 +1,4 @@
-"""The retry settings classify runs under, and the audit's own seam for a worker process that dies: its run resumed from the request group it died on, after a wait that doubles."""
+"""The retry settings classify runs under, and the audit's own seam for a worker process that dies or times out on a request: its run resumed from the request group it died on, after a wait that doubles."""
 
 import random
 import threading
@@ -86,7 +86,7 @@ class Answered[Record: BaseModel]:
 
 @dataclass(frozen=True)
 class Death[Record: BaseModel]:
-    """A request group the worker never finished: it died on it on every run allowed, or refused it, with the records its last run answered for the group before that, and any earlier run's, one list per run."""
+    """A request group the worker never finished: it died or timed out on it on every run allowed, or refused it, with the records its last run answered for the group before that, and any earlier run's, one list per run."""
 
     index: int
     runs: int
@@ -97,7 +97,7 @@ class Death[Record: BaseModel]:
 
 @dataclass(frozen=True)
 class Notice:
-    """A line for stderr from inside a session's work: a worker that died and the wait before its next run."""
+    """A line for stderr from inside a session's work: a worker that died or timed out and the wait before its next run."""
 
     text: str
 
@@ -113,8 +113,9 @@ def resumed[Record: BaseModel](
 ) -> Iterator[Answered[Record] | Death[Record] | Notice]:
     """Every group's records, in group order, through as many runs of the worker as it takes, until `stop` is set.
 
-    A worker that refuses a group (exit 1, its one JSON line naming the request) loses that group
-    alone, and the next run starts at the group after it. One that dies any other way is run again
+    A worker that refuses a group (exit 1, its one JSON line naming the request, kind refused)
+    loses that group alone, and the next run starts at the group after it. One that dies any
+    other way, a timeout on a request included (the line naming it, kind timeout), is run again
     from the group it died on after `retry.wait`, up to `retry.retries` times in a row on one
     group, and then loses it. Every group is the same size, so a run's records fall into groups by
     count. The records a run answered for the group it then died on ride with that group's final
@@ -167,7 +168,7 @@ def resumed[Record: BaseModel](
                 yield Notice(f"{script.name} died after its last answer ({error})")
                 return
 
-            if error.on_request:
+            if error.on_request and not error.timed_out:
                 yield Death(start, deaths + 1, error, group, earlier)
                 start += 1
                 deaths = 0
@@ -186,7 +187,8 @@ def resumed[Record: BaseModel](
                 earlier = [*earlier, group]
 
             wait = retry.wait(deaths)
+            how = "timed out" if error.timed_out else "died"
             yield Notice(
-                f"{script.name} died ({error}), run {deaths + 1} in {wait:.1f} s"
+                f"{script.name} {how} ({error}), run {deaths + 1} in {wait:.1f} s"
             )
             clock.sleep(wait, stop)

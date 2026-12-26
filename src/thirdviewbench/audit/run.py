@@ -31,6 +31,7 @@ from thirdviewbench.contracts.audit import (
     ThirdView,
     View,
     WorkerFailure,
+    WorkerFailureKind,
 )
 from thirdviewbench.contracts.classify import (
     Answer,
@@ -421,6 +422,18 @@ def route_pressure(calls: Iterable[Classification]) -> Pressure:
     return pressure
 
 
+def failure_of(error: WorkerError) -> WorkerFailureKind:
+    """How the worker failed, as its exit said: a death wrote no failure line, a timeout or a refusal named its kind."""
+
+    if error.report is None:
+        return "death"
+
+    if error.report.kind == "timeout":
+        return "timeout"
+
+    return "refusal"
+
+
 def lost_turn(
     unit: Unit,
     worker: Literal["classify", "render"],
@@ -429,7 +442,7 @@ def lost_turn(
     error: WorkerError,
     views: Sequence[View],
 ) -> Audited:
-    """The turn as lost to a worker that died on it or refused it on its run number `run`, with every call any run answered for it first.
+    """The turn as lost to a worker that died on it, timed out on it, or refused it on its run number `run`, with every call any run answered for it first.
 
     Their failures are listed before the worker's own, the answered ones and every reported attempt
     counted once, and the ramp hears a retry at least. A render worker's death brings no calls.
@@ -437,7 +450,11 @@ def lost_turn(
 
     calls = [call for answered in runs for call in answered]
     worker_failure = WorkerFailure(
-        kind="worker", call=worker, error=str(error), run=run
+        kind="worker",
+        call=worker,
+        failure=failure_of(error),
+        error=str(error),
+        run=run,
     )
     failures = [
         *(
@@ -496,7 +513,7 @@ def audit_session(
     """The session's outcomes, one per unit in order: its record, or the turn as failed, and a notice for each worker run that died, until `stop` is set.
 
     The replies are rendered first, in a folder of this log's own under renders/, then classified in
-    one worker run, each run resumed past a worker that dies or a request it refuses.
+    one worker run, each run resumed past a worker that dies or times out, or a request it refuses.
     """
 
     views = VIEWS[options.views]
@@ -704,12 +721,12 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
 def audit(options: Options) -> Counts:
     """Audit the pending sessions, --parallel at a time, appending each turn's record as it completes, one log's turns of one session id in order, then write and return the counts over every record.
 
-    A turn whose call failed past classify's retries, or whose worker died past the audit's, gets no
-    record: it is listed in the counts and on stderr, and a rerun audits it again. When the run ends,
-    every positive turn's uuid is held by a saved copy under sessions/: a positive no copy holds yet
-    is copied from a log of this run's walk that holds it, and one no log holds either is listed in
-    the counts and on stderr. counts.json is gone while the records are being extended, so a failed
-    run leaves no stale counts beside them.
+    A turn whose call failed past classify's retries, or whose worker died or timed out past the
+    audit's, gets no record: it is listed in the counts and on stderr, and a rerun audits it again.
+    When the run ends, every positive turn's uuid is held by a saved copy under sessions/: a positive
+    no copy holds yet is copied from a log of this run's walk that holds it, and one no log holds
+    either is listed in the counts and on stderr. counts.json is gone while the records are being
+    extended, so a failed run leaves no stale counts beside them.
 
     Raises:
         ValueError: records.jsonl was written under another tokenizer or threshold.

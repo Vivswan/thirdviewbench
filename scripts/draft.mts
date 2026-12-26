@@ -86,8 +86,10 @@ const HELP: HelpText = {
     "Exits:": {
       0: "every request answered, or recorded with failure set",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>, ' +
-        '"id": <id or null>}, when the requests could not be read, a line is not a request, its ' +
+        "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
+        'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
+        '<n or null>, "id": <id or null>}, when the requests could not be read, a line is not a ' +
+        "request, its " +
         "schema does not compile under Ajv's strict mode or carries $async, its model is a decision " +
         "model, the route refuses the request with a status the policy does not retry or answers " +
         "outside its shape, or a record fails the schema, with every record answered before the " +

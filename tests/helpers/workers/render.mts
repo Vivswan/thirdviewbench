@@ -3,7 +3,13 @@
 // checked against the RenderRequest schema as the real worker checks it. The --out folder is made
 // as the real worker makes it, refused as the real one refuses it (one JSON line naming no reply,
 // exit 1), and the record names the two PNG paths under it as the real one would, with the page's
-// height read off the text: 100 px per line, the first screen at least.
+// height read off the text: 100 px per line, the first screen at least. The reply's text decides
+// the one failure a reply can meet here:
+//   [timeout]       the run ends as on a screenshot that timed out: one JSON line on stderr naming
+//                   the reply's text_hash, kind timeout, exit 1
+//   [timeout x<k>]  the same for the first k requests that carry this text, then answered. The
+//                   count is kept under $STAND_IN_COUNTS, one file per marker and text, across
+//                   processes
 
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -14,11 +20,14 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FromSchema } from "json-schema-to-ts";
 
 import { renderRequestSchema, renderSchema } from "../../../generated/render.schema.ts";
+import type { FailureLine } from "../../../scripts/shared/cli.mts";
 import { readLines } from "../../../scripts/shared/stream.mts";
+import { firing } from "./counts.ts";
 
 const WIDTH = 720;
 const FIRST_SCREEN_HEIGHT = 900;
 const LINE_HEIGHT = 100;
+const TIMEOUT_MARKER = /\[timeout(?: x(?<count>\d+))?\]/;
 
 const AJV = new Ajv2020();
 const validateRequest = AJV.compile<RenderRequest>(renderRequestSchema);
@@ -28,12 +37,25 @@ type RenderRequest = FromSchema<typeof renderRequestSchema>;
 type Render = FromSchema<typeof renderSchema>;
 
 function fail(error: string): never {
-  console.error(JSON.stringify({ error, path: "-" }));
+  const report: FailureLine = { error, path: "-", kind: "refused" };
+  console.error(JSON.stringify(report));
   process.exit(1);
 }
 
+/** The run's end on a screenshot that timed out on the reply, worded as the real worker words Playwright's first line. */
+function timeOut(textHash: string): never {
+  const error = `reply ${textHash}: page.screenshot: Timeout 30000ms exceeded.`;
+  const report: FailureLine = { error, path: "-", kind: "timeout", text_hash: textHash };
+  console.error(JSON.stringify(report));
+  process.exit(1);
+}
+
+function textHashOf(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
 function recordOf(text: string, out: string): Render {
-  const textHash = createHash("sha256").update(text, "utf8").digest("hex");
+  const textHash = textHashOf(text);
   return {
     text_hash: textHash,
     full_page: join(out, `${textHash}-full.png`),
@@ -67,6 +89,7 @@ for await (const { text } of readLines("-", new AbortController().signal)) {
   line += 1;
   const request: unknown = JSON.parse(text);
   if (!validateRequest(request)) fail(`line ${line}: ${AJV.errorsText(validateRequest.errors)}`);
+  if (firing(TIMEOUT_MARKER, request.text) !== undefined) timeOut(textHashOf(request.text));
 
   const record = recordOf(request.text, values.out);
   if (!validateRender(record)) fail(`line ${line}: ${AJV.errorsText(validateRender.errors)}`);

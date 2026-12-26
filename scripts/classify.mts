@@ -75,10 +75,12 @@ const HELP: HelpText = {
     "Exits:": {
       0: "every request answered, or recorded with failure set once its attempts were spent",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>}, ' +
-        "when the requests could not be read, a line is not a request, an image cannot be read, " +
-        "the route refuses the request with a status the policy does not retry, or a record " +
-        "fails the schema, with every record answered before the failure already on stdout",
+        "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
+        'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
+        "<n or null>}, when the requests could not be read, a line is not a request, an image " +
+        "cannot be read, the route refuses the request with a status the policy does not retry, " +
+        "or a record fails the schema, with every record answered before the failure already on " +
+        "stdout",
       2: "usage, a missing --model or environment variable included",
     },
   },

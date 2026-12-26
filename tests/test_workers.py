@@ -3,8 +3,9 @@
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, ConfigDict, RootModel
+from pydantic import BaseModel, ConfigDict, RootModel, ValidationError
 
+from thirdviewbench.contracts.failure_line import FailureLine
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 from thirdviewbench.workers import SCRIPTS, WorkerError, run_worker
 
@@ -52,7 +53,7 @@ class Ending(BaseModel):
 
     records: list[Echo]
     code: int | None
-    report: dict[str, object] | None
+    report: FailureLine | None
     message: str | None
 
 
@@ -78,10 +79,12 @@ def echo(line: int, name: str) -> Echo:
     return Echo(line=line, request={"name": name})
 
 
-def failed(line: int, padding: str = "") -> dict[str, object]:
-    """The stderr line the echo worker writes when asked to fail on `line`."""
+def failed(line: int, padding: str = "") -> FailureLine:
+    """The stderr line the echo worker writes when asked to fail on `line`, its error padded when asked."""
 
-    return {"error": "asked to fail", "path": "-", "line": line, "padding": padding}
+    return FailureLine(
+        error=f"asked to fail{padding}", path="-", kind="refused", line=line
+    )
 
 
 def turn(index: int, number: int, clock: str, text: str, replies: list[str]) -> Turn:
@@ -125,7 +128,7 @@ def turn(index: int, number: int, clock: str, text: str, replies: list[str]) -> 
                 records=[echo(1, "a")],
                 code=1,
                 report=failed(2, "x" * LONG_LINE),
-                message="echo.mts exited 1: asked to fail",
+                message="echo.mts exited 1: asked to fail" + "x" * LONG_LINE,
             ),
         ),
         (
@@ -161,6 +164,52 @@ def test_the_runner_hands_back_every_record_before_the_worker_ends(
     """A runner that buffered, reordered, or dropped the records written before a failure, or that stalled on a long error line, would drift silently under a happy-path test alone."""
 
     assert ended(requests) == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "on_request", "timed_out"),
+    [
+        ('{"error": "e", "path": "-", "kind": "refused", "line": 1}', True, False),
+        (
+            '{"error": "e", "path": "-", "kind": "timeout", "text_hash": "h"}',
+            True,
+            True,
+        ),
+        ('{"error": "e", "path": "-", "kind": "timeout"}', False, False),
+        ('{"error": "e", "path": "-", "kind": "refused"}', False, False),
+    ],
+    ids=[
+        "a refusal on a request",
+        "a timeout on a request",
+        "a timeout naming no request",
+        "a refusal naming no request",
+    ],
+)
+def test_a_failure_line_is_read_for_its_request_and_its_kind_together(
+    line: str, on_request: bool, timed_out: bool
+) -> None:
+    """A timeout naming no request is the worker's own failure, which ends the run; a reader that called it timed out would promise a run again that never comes."""
+
+    error = WorkerError(ECHO, 1, line)
+
+    assert (error.on_request, error.timed_out) == (on_request, timed_out)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"error": "asked to fail", "path": "-", "line": 1}',
+        '{"error": "asked to fail", "path": "-", "kind": "slow", "line": 1}',
+    ],
+    ids=["no kind", "a kind outside the two"],
+)
+def test_a_failure_line_without_a_known_kind_is_refused_as_outside_its_shape(
+    line: str,
+) -> None:
+    """A worker whose failure line drops the kind, or names one outside the two, would otherwise be read as a refusal or as a crash, each with a path of its own: the line is refused instead, naming what it lacks."""
+
+    with pytest.raises(ValidationError, match="kind"):
+        WorkerError(ECHO, 1, line)
 
 
 def test_the_real_sessions_worker_answers_through_the_runner_in_the_turn_contract(

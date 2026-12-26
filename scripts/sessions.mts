@@ -9,7 +9,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FromSchema } from "json-schema-to-ts";
 
 import { sessionsRequestSchema, turnSchema } from "../generated/sessions.schema.ts";
-import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
+import { command, EXIT_FAILED, type FailureLine, type HelpText } from "./shared/cli.mts";
 import {
   errorCode,
   ReaderGone,
@@ -33,12 +33,14 @@ const HELP: HelpText = {
     "Exits:": {
       0: "every turn written, none for a log with no human turn",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <file>, "request": <n or null>}, ' +
-        "with every turn written before the failure already on stdout. For a log that could not " +
-        "be read, holds a line before its last that is not JSON or a message.content that is " +
-        "neither a string nor an array of objects, or yields a turn that fails the schema, path " +
-        "is the log and request its 1-based position. For requests that could not be read or a " +
-        'line that is not a request, path is the requests file or "-" and request the line or null',
+        "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
+        'failure_line.py: {"error": <message>, "path": <file>, "kind": "refused", "request": ' +
+        "<n or null>}, with every turn written before the failure already on stdout. For a log " +
+        "that could not be read, holds a line before its last that is not JSON or a " +
+        "message.content that is neither a string nor an array of objects, or yields a turn that " +
+        "fails the schema, path is the log and request its 1-based position. For requests that " +
+        'could not be read or a line that is not a request, path is the requests file or "-" and ' +
+        "request the line or null",
       2: "usage",
     },
   },
@@ -407,9 +409,11 @@ async function main(path: string): Promise<void> {
     }
 
     if (!(error instanceof SessionError)) throw error;
-    const report = {
+    // Final for its request: a log read has no transient failure to run again.
+    const report: FailureLine = {
       error: error.message,
       path: error.path ?? path,
+      kind: "refused",
       request: error.request ?? null,
     };
     console.error(JSON.stringify(report));

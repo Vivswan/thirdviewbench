@@ -151,7 +151,7 @@ test("a 401 ends the run as a refusal the policy does not retry: exit 1, one cal
   expect({ ...result, calls: server.calls() }).toEqual({
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"POST /embeddings: 401 The route declined.","path":"-","line":1,"id":"e-1"}\n`,
+    stderr: `{"error":"POST /embeddings: 401 The route declined.","path":"-","kind":"refused","line":1,"id":"e-1"}\n`,
     calls: 1,
   });
 });
@@ -172,7 +172,7 @@ test("a 200 outside the route's shape ends the run at exit 1 naming line and id:
       name,
       exitCode: 1,
       stdout: "",
-      stderr: `{"error":"${OUTSIDE_SHAPE}: ${fault}","path":"-","line":1,"id":"${id}"}\n`,
+      stderr: `{"error":"${OUTSIDE_SHAPE}: ${fault}","path":"-","kind":"refused","line":1,"id":"${id}"}\n`,
     })),
   );
 });
@@ -188,7 +188,7 @@ test("a request outside the contract is refused by its line before any call", as
   expect({ ...result, calls: server.calls() }).toEqual({
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"line 1: data/text must NOT have fewer than 1 characters","path":"-","line":1,"id":"e-3"}\n`,
+    stderr: `{"error":"line 1: data/text must NOT have fewer than 1 characters","path":"-","kind":"refused","line":1,"id":"e-3"}\n`,
     calls: 0,
   });
 });

@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import type { BundledLanguage } from "shiki";
 import { Streamdown } from "streamdown";
 
-import type { RenderWindow } from "./window.ts";
+import type { Rendered, RenderWindow } from "./window.ts";
 
 const SETTLE_TIMEOUT_MS = 30_000;
 const POLL_MS = 50;
@@ -78,14 +78,12 @@ function pending(): Element[] {
   return [...loading, ...diagrams, ...codes].filter(visible);
 }
 
-/** Scroll each unsettled block into view in turn until none is left, within the timeout. */
-async function settle(): Promise<void> {
+/** Scroll each unsettled block into view in turn until none is left or the deadline passes. Returns the blocks still rendering at the deadline, none once all settled. */
+async function settle(): Promise<number> {
   const deadline = Date.now() + SETTLE_TIMEOUT_MS;
 
   for (let left = pending(); left.length > 0; left = pending()) {
-    if (Date.now() > deadline) {
-      throw new Error(`${left.length} block(s) still rendering after ${SETTLE_TIMEOUT_MS} ms`);
-    }
+    if (Date.now() > deadline) return left.length;
 
     left[0]?.scrollIntoView();
     await sleep(POLL_MS);
@@ -94,10 +92,14 @@ async function settle(): Promise<void> {
   await document.fonts.ready;
   await nextFrame();
   await nextFrame();
+  return 0;
 }
 
-(globalThis as RenderWindow).render = async (text: string): Promise<void> => {
+(globalThis as RenderWindow).render = async (text: string): Promise<Rendered> => {
   flushSync(() => ROOT.render(<Reply text={text} />));
-  await settle();
+  const unsettled = await settle();
   window.scrollTo(0, 0);
+  if (unsettled > 0) return { settled: false, pending: unsettled };
+
+  return { settled: true };
 };

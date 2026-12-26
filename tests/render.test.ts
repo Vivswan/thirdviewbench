@@ -18,12 +18,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Browser } from "playwright";
-
+import { type Browser, errors } from "playwright";
 import {
+  failureLine,
   openSession,
   pngSize,
   type Render,
+  RenderError,
   type RenderRequest,
   renderOne,
   renderReplies,
@@ -99,7 +100,7 @@ const RUNS: readonly Case[] = [
     args: ["--out", UNUSED_OUT, MISSING],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}"}\n`,
+    stderr: `{"error":"ENOENT: cannot read the requests","path":"${MISSING}","kind":"refused"}\n`,
   },
   {
     name: "a line that is not JSON",
@@ -107,7 +108,7 @@ const RUNS: readonly Case[] = [
     stdin: '{"text"\n',
     exitCode: 1,
     stdout: "",
-    stderr: '{"error":"line 1 is not JSON","path":"-"}\n',
+    stderr: '{"error":"line 1 is not JSON","path":"-","kind":"refused"}\n',
   },
   {
     name: "a line whose text is not a string",
@@ -115,14 +116,14 @@ const RUNS: readonly Case[] = [
     stdin: '{"text":5}\n',
     exitCode: 1,
     stdout: "",
-    stderr: '{"error":"line 1: data/text must be string","path":"-"}\n',
+    stderr: '{"error":"line 1: data/text must be string","path":"-","kind":"refused"}\n',
   },
   {
     name: "an --out that is a file",
     args: ["--out", REPLY, REQUESTS],
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"EEXIST: cannot write under --out","path":"${REQUESTS}"}\n`,
+    stderr: `{"error":"EEXIST: cannot write under --out","path":"${REQUESTS}","kind":"refused"}\n`,
   },
   {
     name: "a temp directory that is not there",
@@ -130,9 +131,57 @@ const RUNS: readonly Case[] = [
     env: { TMPDIR: MISSING_TMPDIR },
     exitCode: 1,
     stdout: "",
-    stderr: `{"error":"ENOENT: cannot create the build directory","path":"${REQUESTS}"}\n`,
+    stderr: `{"error":"ENOENT: cannot create the build directory","path":"${REQUESTS}","kind":"refused"}\n`,
   },
 ];
+
+// The capture failures, each at the step the real one fails at: a crash, final for the reply; two
+// deadlines a run again may get past, Playwright's own at the screenshot and the page's settle
+// deadline, which render reports as a value; and an unrelated render error that merely quotes the
+// settle words, final too. The timeout's message is multi-line, as Playwright words it, and the
+// failure line carries its first line alone.
+const CAPTURE_FAILURES = [
+  {
+    name: "crashes",
+    step: "screenshot",
+    page: { screenshot: () => Promise.reject(new Error("page.screenshot: Target crashed")) },
+    kind: "refused",
+    message: "page.screenshot: Target crashed",
+  },
+  {
+    name: "times out",
+    step: "screenshot",
+    page: {
+      screenshot: () =>
+        Promise.reject(
+          new errors.TimeoutError(
+            "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot",
+          ),
+        ),
+    },
+    kind: "timeout",
+    message: "page.screenshot: Timeout 30000ms exceeded.",
+  },
+  {
+    name: "settles too late",
+    step: "render",
+    page: { evaluate: () => Promise.resolve({ settled: false, pending: 2 }) },
+    kind: "timeout",
+    message: "2 block(s) still rendering at the settle deadline",
+  },
+  {
+    name: "throws words like the settle deadline's",
+    step: "render",
+    page: {
+      evaluate: () =>
+        Promise.reject(
+          new Error("evaluate: Error: 2 block(s) still rendering at the settle deadline"),
+        ),
+    },
+    kind: "refused",
+    message: "evaluate: Error: 2 block(s) still rendering at the settle deadline",
+  },
+] as const;
 
 /** The reply's three files under its directory. */
 interface Files {
@@ -140,6 +189,12 @@ interface Files {
   readonly first: string;
   readonly record: string;
 }
+
+/** The steps of a page the capture takes, as the fake page offers them. */
+type FakePage = Record<
+  "goto" | "waitForFunction" | "evaluate" | "screenshot",
+  () => Promise<unknown>
+>;
 
 /** The inode, size and mtime of a file: what a rewrite changes and a cache hit leaves alone. */
 interface Identity {
@@ -217,6 +272,17 @@ function samePngs(left: Render, right: Render): boolean {
 /** `text` with <scratch> standing for `dir`. */
 function under(dir: string, text: string): string {
   return text.replaceAll("<scratch>", dir);
+}
+
+/** A page whose steps all resolve, the render settled, but for `overrides`. */
+function fakePage(overrides: Partial<FakePage>): FakePage {
+  return {
+    goto: () => Promise.resolve(null),
+    waitForFunction: () => Promise.resolve(undefined),
+    evaluate: () => Promise.resolve({ settled: true }),
+    screenshot: () => Promise.resolve(new Uint8Array()),
+    ...overrides,
+  };
 }
 
 beforeAll(
@@ -349,7 +415,7 @@ test("a bad line takes the records before it with it silently: the first request
   expect(await run(SCRIPT, ["--out", cliOut], { stdin: `${REQUESTS_TEXT}{"text"\n` })).toEqual({
     exitCode: 1,
     stdout: record,
-    stderr: '{"error":"line 2 is not JSON","path":"-"}\n',
+    stderr: '{"error":"line 2 is not JSON","path":"-","kind":"refused"}\n',
   });
 });
 
@@ -365,7 +431,7 @@ test("a run that stops on a bad line still owes the reader every record before i
     child.exited,
   ]);
   expect(exitCode).toBe(1);
-  expect(stderr).toBe('{"error":"line 201 is not JSON","path":"-"}\n');
+  expect(stderr).toBe('{"error":"line 201 is not JSON","path":"-","kind":"refused"}\n');
   expect(stdout).toBe(EXPECTED_TEXT.replaceAll("<out>", cliOut).repeat(200));
 }, 60_000);
 
@@ -377,7 +443,9 @@ test("a caller that keeps stdin open after the error line holds the process sile
   const outcome = await Promise.race([child.exited, Bun.sleep(4_000).then(() => "still running")]);
   if (outcome === "still running") child.kill();
   expect(outcome).toBe(1);
-  expect(await textOf(child.stderr)).toBe('{"error":"line 1 is not JSON","path":"-"}\n');
+  expect(await textOf(child.stderr)).toBe(
+    '{"error":"line 1 is not JSON","path":"-","kind":"refused"}\n',
+  );
   expect(await textOf(child.stdout)).toBe("");
 }, 10_000);
 
@@ -443,46 +511,45 @@ test("a browser gone before the context opens escapes the JSON error line silent
     () => undefined,
     (error: unknown) => error,
   );
-  expect(failure).toBeInstanceOf(Error);
-  expect((failure as Error).constructor.name).toBe("RenderError");
-  expect(failure).toMatchObject({ textHash: hash });
+  expect(failure).toBeInstanceOf(RenderError);
+  expect(failure).toMatchObject({ textHash: hash, kind: "refused" });
   expect((failure as Error).message).toMatch(new RegExp(`^reply ${hash}: .*has been closed`));
 }, 20_000);
 
-test("a page that fails at the capture, after the render, escapes the JSON error line silently: a page whose screenshot rejects is refused as a RenderError naming the reply with the page's words", async () => {
-  const page = {
-    goto: () => Promise.resolve(null),
-    waitForFunction: () => Promise.resolve(undefined),
-    evaluate: () => Promise.resolve(undefined),
-    screenshot: () => Promise.reject(new Error("page.screenshot: Target crashed")),
-  };
-  const context = {
-    route: () => Promise.resolve(),
-    newPage: () => Promise.resolve(page),
-    [Symbol.asyncDispose]: () => Promise.resolve(),
-  };
-  const session = {
-    browser: { newContext: () => Promise.resolve(context) } as unknown as Browser,
-    url: "file:///unused/index.html",
-    settings: { rendererVersion: "0", browser: "none", hash: "0" },
-    [Symbol.asyncDispose]: () => Promise.resolve(),
-  };
-  const hash = sha256(REPLY_REQUEST.text);
-  const files = {
-    full: join(cliOut, "crashed-full.png"),
-    first: join(cliOut, "crashed-first.png"),
-    record: join(cliOut, "crashed.json"),
-  };
+for (const { name, step, page: overrides, kind, message } of CAPTURE_FAILURES) {
+  test(`a capture failure escapes the JSON error line or its kind silently: a page whose ${step} ${name} is reported as a RenderError of kind ${kind} naming the reply and the page's first line, and as the stderr line Python reads`, async () => {
+    const page = fakePage(overrides);
+    const context = {
+      route: () => Promise.resolve(),
+      newPage: () => Promise.resolve(page),
+      [Symbol.asyncDispose]: () => Promise.resolve(),
+    };
+    const session = {
+      browser: { newContext: () => Promise.resolve(context) } as unknown as Browser,
+      url: "file:///unused/index.html",
+      settings: { rendererVersion: "0", browser: "none", hash: "0" },
+      [Symbol.asyncDispose]: () => Promise.resolve(),
+    };
+    const hash = sha256(REPLY_REQUEST.text);
+    // Never written: the capture fails before any file is.
+    const files = {
+      full: join(cliOut, "unwritten-full.png"),
+      first: join(cliOut, "unwritten-first.png"),
+      record: join(cliOut, "unwritten.json"),
+    };
 
-  const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
-    () => undefined,
-    (error: unknown) => error,
-  );
-  expect(failure).toBeInstanceOf(Error);
-  expect((failure as Error).constructor.name).toBe("RenderError");
-  expect(failure).toMatchObject({ textHash: hash });
-  expect((failure as Error).message).toBe(`reply ${hash}: page.screenshot: Target crashed`);
-});
+    const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(failure).toBeInstanceOf(RenderError);
+    expect(failure).toMatchObject({ textHash: hash, kind });
+    expect((failure as Error).message).toBe(`reply ${hash}: ${message}`);
+    expect(failureLine(failure as RenderError, "-")).toBe(
+      `{"error":"reply ${hash}: ${message}","path":"-","kind":"${kind}","text_hash":"${hash}"}`,
+    );
+  });
+}
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
   test(`the exit codes and the stderr contract the Python side reads: ${name}`, async () => {

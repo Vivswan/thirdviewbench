@@ -12,6 +12,9 @@ import {
   InvalidArgumentError,
   Option,
 } from "commander";
+import type { FromSchema } from "json-schema-to-ts";
+
+import type { failureLineSchema } from "../../generated/failure_line.schema.ts";
 
 import { DEFAULT_POLICY, type Policy } from "./retry.ts";
 
@@ -38,6 +41,12 @@ const WHOLE_NUMBER = /^\d+$/;
 
 /** A flag's seconds, as digits with an optional decimal part, for the same reason. */
 const SECONDS = /^\d+(?:\.\d+)?$/;
+
+/** The one JSON line on stderr at EXIT_FAILED, the shape generated/failure_line.schema.ts declares. The naming fields the schema defaults are kept optional here, so a worker writes the ones it has. */
+export type FailureLine = FromSchema<
+  typeof failureLineSchema,
+  { keepDefaultedPropertiesOptional: true }
+>;
 
 /** A section's items, each term to its description. JavaScript lists an integer key such as an exit code in numeric order, so the exits stay sorted. */
 type Items = Readonly<Record<string, string>>;

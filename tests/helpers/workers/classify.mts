@@ -9,7 +9,8 @@
 //                      record, no answers, attempts --retries + 1. Any other status is refused as the
 //                      real worker refuses it: one JSON line on stderr naming the line, exit 1
 //   [<status> x<k>]    the same for the first k requests that carry this text, then answered. The
-//                      count is kept under $STAND_IN_COUNTS, one file per text, across processes
+//                      count is kept under $STAND_IN_COUNTS, one file per marker and text, across
+//                      processes
 //   [fail]             the run ends as on a refused request: one JSON line on stderr naming the
 //                      request's line, exit 1
 //   [crash]            the run dies: a plain line on stderr, exit 3
@@ -20,23 +21,22 @@
 // The usage is made visible: input_tokens is the state's characters plus 1000 per image,
 // output_tokens the question count.
 
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FromSchema } from "json-schema-to-ts";
 
 import { classificationSchema, classifyRequestSchema } from "../../../generated/classify.schema.ts";
+import type { FailureLine } from "../../../scripts/shared/cli.mts";
 import { readLines } from "../../../scripts/shared/stream.mts";
+import { firing } from "./counts.ts";
 
 const YES = 0.9;
 const NO = 0.1;
 const IMAGE_TOKENS = 1000;
 const ROUTE = "POST /v1/decisions";
-const STATUS_MARKER = /\[(\d{3})(?: x(\d+))?\]/;
-const CRASH_MARKER = /\[crash(?: x(\d+))?\]/;
+const STATUS_MARKER = /\[(?<status>\d{3})(?: x(?<count>\d+))?\]/;
+const CRASH_MARKER = /\[crash(?: x(?<count>\d+))?\]/;
 
 /** The statuses the real worker retries: 429, 408 and every 5xx. */
 const RETRIED_STATUSES = new Set([408, 429]);
@@ -54,41 +54,17 @@ type Question = ClassifyRequest["questions"][number];
 type Answer = Classification["answers"][string];
 
 function fail(error: string, line: number): never {
-  console.error(JSON.stringify({ error, path: "-", line }));
+  const report: FailureLine = { error, path: "-", kind: "refused", line };
+  console.error(JSON.stringify(report));
   process.exit(1);
-}
-
-/** Whether this request is among the first `limit` to carry `text`, counted across processes in a file of its own under $STAND_IN_COUNTS. */
-function amongTheFirst(text: string, limit: number): boolean {
-  const folder = process.env.STAND_IN_COUNTS;
-  if (folder === undefined) {
-    console.error("usage: a x<k> marker needs STAND_IN_COUNTS, a folder for the counts");
-    process.exit(2);
-  }
-
-  const file = join(folder, createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16));
-  const seen = existsSync(file) ? Number(readFileSync(file, "utf8")) : 0;
-  if (seen >= limit) return false;
-
-  writeFileSync(file, String(seen + 1));
-  return true;
 }
 
 /** The status the state asks the route to answer with for this request, or undefined. */
 function statusOf(text: string): number | undefined {
-  const match = STATUS_MARKER.exec(text);
-  if (match === null) return undefined;
-  if (match[2] !== undefined && !amongTheFirst(text, Number(match[2]))) return undefined;
+  const match = firing(STATUS_MARKER, text);
+  if (match === undefined) return undefined;
 
-  return Number(match[1]);
-}
-
-/** Whether the state asks this request's run to die. */
-function crashes(text: string): boolean {
-  const match = CRASH_MARKER.exec(text);
-  if (match === null) return false;
-
-  return match[1] === undefined || amongTheFirst(text, Number(match[1]));
+  return Number(match.groups?.status);
 }
 
 function answerOf(question: Question, text: string): Answer {
@@ -168,7 +144,7 @@ for await (const { text } of readLines("-", new AbortController().signal)) {
     process.exit(2);
   }
 
-  if (crashes(stateText)) {
+  if (firing(CRASH_MARKER, stateText) !== undefined) {
     console.error("the stand-in crashed");
     process.exit(3);
   }

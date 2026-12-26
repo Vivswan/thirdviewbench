@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 # The three classify calls of a turn, in the order asked.
 View = Literal["find", "second_view", "third_view"]
 
+# How a worker failed on a turn, as its exit said: a death wrote no failure line, a timeout or a refusal named its kind.
+WorkerFailureKind = Literal["death", "timeout", "refusal"]
+
 
 class Call(BaseModel):
     """One classify call of a turn: the route that answered, its usage, and the probability of yes per question."""
@@ -109,18 +112,21 @@ class RouteFailure(BaseModel):
 
 
 class WorkerFailure(BaseModel):
-    """A worker that died on the turn's request group or refused one of its requests."""
+    """A worker that died or timed out on the turn's request group past the audit's retries, or refused one of its requests."""
 
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["worker"]
     call: Literal["classify", "render"] = Field(
-        description="The worker that died or refused."
+        description="The worker that died, timed out or refused."
+    )
+    failure: WorkerFailureKind = Field(
+        description="How the worker failed, as its exit said: a death wrote no failure line, a timeout or a refusal named its kind."
     )
     error: str = Field(description="The failure as the worker's exit worded it.")
     run: int = Field(
         ge=1,
-        description="The worker run the death or refusal came on, counted per request group from 1.",
+        description="The worker run the death, timeout or refusal came on, counted per request group from 1.",
     )
 
 
@@ -128,7 +134,7 @@ CallFailure = Annotated[RouteFailure | WorkerFailure, Field(discriminator="kind"
 
 
 class FailedTurn(BaseModel):
-    """A turn the run could not record: a call failed past its retries, or a worker died or refused. It has no record, so a rerun audits it again."""
+    """A turn the run could not record: a call failed past its retries, or a worker died, timed out or refused. It has no record, so a rerun audits it again."""
 
     model_config = ConfigDict(extra="forbid")
 

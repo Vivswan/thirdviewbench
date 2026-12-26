@@ -48,6 +48,7 @@ from thirdviewbench.contracts.audit import (
     WorkerFailure,
 )
 from thirdviewbench.contracts.classify import Classification
+from thirdviewbench.contracts.failure_line import FailureLine
 from thirdviewbench.contracts.sessions import Turn
 from thirdviewbench.workers import ROOT, WorkerError
 
@@ -354,7 +355,13 @@ def test_a_session_whose_turn_is_refused_loses_that_turn_and_the_others_stand(
                 0,
             ),
             failures=[
-                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1)
+                WorkerFailure(
+                    kind="worker",
+                    call="classify",
+                    failure="refusal",
+                    error=REFUSED,
+                    run=1,
+                )
             ],
         )
     ]
@@ -570,7 +577,15 @@ def test_a_worker_that_dies_runs_again_after_a_doubling_wait_and_then_loses_the_
     assert len(records_of(out)) == recorded
     assert [turn.attempts for turn in counts.run.failed] == [0] * failed
     assert [turn.failures for turn in counts.run.failed] == [
-        [WorkerFailure(kind="worker", call="classify", error=CRASHED, run=3)]
+        [
+            WorkerFailure(
+                kind="worker",
+                call="classify",
+                failure="death",
+                error=CRASHED,
+                run=3,
+            )
+        ]
     ] * failed
 
 
@@ -605,13 +620,25 @@ def test_a_turn_lost_after_a_spent_call_lists_that_failure_beside_the_refusal(
                     status=429,
                     error="POST /v1/decisions: 429 status code (no body)",
                 ),
-                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1),
+                WorkerFailure(
+                    kind="worker",
+                    call="classify",
+                    failure="refusal",
+                    error=REFUSED,
+                    run=1,
+                ),
             ],
         ),
         FailedTurn(
             **lost(SESSION_ONE, log, 3, "0a0a0007-0000-4000-8000-000000000000", 0),
             failures=[
-                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1)
+                WorkerFailure(
+                    kind="worker",
+                    call="classify",
+                    failure="refusal",
+                    error=REFUSED,
+                    run=1,
+                )
             ],
         ),
     ]
@@ -640,6 +667,83 @@ def test_the_calls_a_worker_answered_before_it_died_are_counted_and_the_turn_com
     assert clock.waits == [1.0, 2.0]
     assert (len(records_of(out)), counts.run.failed) == (4, [])
     assert (counts.run.calls, counts.run.attempts) == (13, 13)
+
+
+@pytest.mark.parametrize(
+    ("marker", "waits", "recorded", "lost_on_run"),
+    [
+        ("[timeout x1]", [1.0], ["0a0a0003", "0a0a0005", "0a0a0007", "0a0a0009"], None),
+        ("[timeout]", [1.0, 2.0], ["0a0a0005", "0a0a0007", "0a0a0009"], 3),
+    ],
+    ids=["times out once, then renders", "times out on every run"],
+)
+def test_a_reply_whose_screenshot_times_out_is_rendered_again_and_lost_only_past_the_retries(
+    marker: str,
+    waits: list[float],
+    recorded: list[str],
+    lost_on_run: int | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A reply whose screenshot times out is asked again after the doubling wait, recorded whole once it renders, and lost on the run past --retries with the other turns standing.
+
+    The incident: one 30 s screenshot timeout ended the calibration run, the pre-parallel audit from
+    its pinned worktree. The landed code read that line as a refusal and lost the reply at once,
+    though it rendered on the next try.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = marked(marker, tmp_path, after=b"Here is the folder, file by file.")
+    reply = f"Here is the folder, file by file. {marker}\n\n- a.txt\n- b.txt"
+    text_hash = sha256(reply.encode("utf-8")).hexdigest()
+    timed_out = (
+        f"render.mts exited 1: reply {text_hash}: "
+        "page.screenshot: Timeout 30000ms exceeded."
+    )
+    clock = FakeClock()
+
+    counts = audit(options(out, paths=(log,), clock=clock))
+
+    records = records_of(out)
+    rendered = [
+        record.third_view.rendered.text_hash
+        for record in records
+        if record.uuid[:8] == "0a0a0003" and record.third_view is not None
+    ]
+    kept = [text_hash]
+    failed = []
+    if lost_on_run is not None:
+        kept = []
+        failed = [
+            FailedTurn(
+                **lost(SESSION_ONE, log, 1, "0a0a0003-0000-4000-8000-000000000000", 0),
+                failures=[
+                    WorkerFailure(
+                        kind="worker",
+                        call="render",
+                        failure="timeout",
+                        error=timed_out,
+                        run=lost_on_run,
+                    )
+                ],
+            )
+        ]
+    notices = [
+        line for line in capsys.readouterr().err.splitlines() if "timed out" in line
+    ]
+
+    assert clock.waits == waits
+    assert [record.uuid[:8] for record in records] == recorded
+    assert rendered == kept
+    assert counts.run.failed == failed
+    assert notices == [
+        f"render.mts timed out ({timed_out}), run {run} in {wait:.1f} s"
+        for run, wait in enumerate(waits, 2)
+    ]
 
 
 def test_a_worker_that_fails_outside_any_request_ends_the_run(tmp_path: Path) -> None:
@@ -918,7 +1022,9 @@ def test_a_turn_lost_after_a_restart_keeps_the_failures_and_cost_of_the_earlier_
         failure={"kind": "status", "status": 429, "message": "POST /v1/decisions: 429"},
     )
     refusal = WorkerError(
-        Path("classify.mts"), 1, '{"error": "line 1: refused", "path": "-", "line": 1}'
+        Path("classify.mts"),
+        1,
+        '{"error": "line 1: refused", "path": "-", "kind": "refused", "line": 1}',
     )
 
     turn = lost_turn(
@@ -947,6 +1053,7 @@ def test_a_turn_lost_after_a_restart_keeps_the_failures_and_cost_of_the_earlier_
                 WorkerFailure(
                     kind="worker",
                     call="classify",
+                    failure="refusal",
                     error="classify.mts exited 1: line 1: refused",
                     run=2,
                 ),
@@ -1587,11 +1694,12 @@ def test_a_log_that_cannot_be_read_ends_the_run_naming_it(tmp_path: Path) -> Non
     ) as failure:
         plan(options(tmp_path / "out", paths=(LOGS / "one.jsonl", missing)))
 
-    assert failure.value.report == {
-        "error": "ENOENT: cannot read the log",
-        "path": str(missing),
-        "request": 2,
-    }
+    assert failure.value.report == FailureLine(
+        error="ENOENT: cannot read the log",
+        path=str(missing),
+        kind="refused",
+        request=2,
+    )
 
 
 def test_a_sessions_folder_that_cannot_be_listed_is_refused(tmp_path: Path) -> None:

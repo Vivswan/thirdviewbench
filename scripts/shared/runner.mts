@@ -6,7 +6,7 @@
 import type { Command } from "commander";
 import type OpenAI from "openai";
 
-import { EXIT_FAILED, refuse } from "./cli.mts";
+import { EXIT_FAILED, type FailureLine, refuse } from "./cli.mts";
 import { gatewayClient, PROFILE_EVAL, UsageError } from "./gateway.ts";
 import {
   errorCode,
@@ -28,8 +28,8 @@ export interface Worker<Request, Written, Failure extends Error> {
   /** The worker's failure for a line that is not JSON or an input that cannot be read, `line` the 1-based line when there is one. */
   readonly failure: (message: string, line: number | null) => Failure;
 
-  /** The stderr line's fields beyond error and path: the line, and whatever else the worker names. */
-  readonly fields: (failure: Failure) => Readonly<Record<string, unknown>>;
+  /** The stderr line's fields naming the request: the line, and whatever else the worker names. */
+  readonly fields: (failure: Failure) => Omit<FailureLine, "error" | "path" | "kind">;
 
   /** The records for the requests, in order, until `signal` aborts. */
   readonly records: (
@@ -109,7 +109,14 @@ export async function runWorker<Request, Written, Failure extends Error>(
     }
 
     if (!worker.failed(error)) throw error;
-    console.error(JSON.stringify({ error: error.message, path, ...worker.fields(error) }));
+    // Final for its request: a route timeout is retried inside the call and lands in the record, never here.
+    const line: FailureLine = {
+      error: error.message,
+      path,
+      kind: "refused",
+      ...worker.fields(error),
+    };
+    console.error(JSON.stringify(line));
     process.exitCode = EXIT_FAILED;
   }
 }
