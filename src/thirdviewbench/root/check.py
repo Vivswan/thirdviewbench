@@ -1,49 +1,59 @@
-"""The root check: one data tier against the layout, git's ignore rules, its sibling tiers, and its release file."""
+"""The root check: one data tier against the layout, its sessions' names and their lines, its trajectory pointers, git's ignore rules, its sibling tiers, and its release file."""
 
+import json
+import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import batched
+from operator import attrgetter
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
-from thirdviewbench.contracts.root import Profile, Release, Source, Task
+from thirdviewbench.contracts.root import (
+    SESSION_ID,
+    SOURCE_NAME,
+    AgenticSource,
+    ChatSource,
+    Profile,
+    Release,
+    SessionMeta,
+    Source,
+    Trajectory,
+)
 from thirdviewbench.git import first_line, git, outside_any_repository
-from thirdviewbench.root.hashes import file_hash, folder_hash
+from thirdviewbench.root.hashes import file_hash, folder_hash, session_id
 from thirdviewbench.root.listing import Listing, listing_of
 
+# Where each kind of file sits under a tier, as globs over the path relative to the root.
 SOURCE_FOLDERS = "sources/*"
-TRAJECTORY_FOLDERS = "sources/*/trajectories/*"
-SESSION = "session.jsonl"
-TASK = "task.json"
-LINKED = "sources/*/trajectories/*/linked/*.jsonl"
-HAYSTACK = "haystack/*.jsonl"
+SESSION_LOGS = "sources/*/sessions/*.jsonl"
+SESSION_INDEX = "sources/*/sessions.jsonl"
+POINTERS = "sources/*/trajectories/*.yaml"
 RELEASES = "releases/*.yaml"
 PROFILES = "profiles/*/*.yaml"
 PROFILES_FOLDER = Path("profiles")
 CALIBRATION = Path("calibration")
 
-# Only the private tier may hold the calibration, its replies and labels: data/private/.
-CALIBRATION_TIER = "private"
+# The one tier that never holds the calibration, its replies and labels: the public one git tracks.
+PUBLIC_TIER = "public"
 
-# What may sit under a tier, as globs over the path relative to the root, each with the contract that reads it.
-# calibration/ is opaque, so anything under it fits.
+# What may sit under a tier, each glob with the contract that reads it as one document. sessions.jsonl is read line by
+# line in read_index, and calibration/ is opaque, so anything under it fits.
 LAYOUT: dict[str, type[BaseModel] | None] = {
     f"{SOURCE_FOLDERS}/source.yaml": Source,
     f"{SOURCE_FOLDERS}/LICENSE.md": None,
-    f"{TRAJECTORY_FOLDERS}/{SESSION}": None,
-    f"{TRAJECTORY_FOLDERS}/{TASK}": Task,
-    LINKED: None,
-    HAYSTACK: None,
+    SESSION_LOGS: None,
+    SESSION_INDEX: None,
+    POINTERS: Trajectory,
     RELEASES: Release,
     PROFILES: Profile,
     "calibration/**": None,
 }
 
-# The whole sessions of a tier: each trajectory's own, the ones linked before it, and the haystack's.
-SESSIONS = (f"{TRAJECTORY_FOLDERS}/{SESSION}", LINKED, HAYSTACK)
 
 # A merge key folds other mappings into this one before any key is checked, so no release file may hold one.
 MERGE_TAG = "tag:yaml.org,2002:merge"
@@ -130,6 +140,15 @@ class Outcome:
     problems: list[str]
 
 
+@dataclass(frozen=True)
+class Index:
+    """Every source's sessions.jsonl read line by line: the records that parsed, by source and session id with their line number, the first line naming each id whether it parsed or not, and one problem per line refused or repeated."""
+
+    metas: dict[tuple[str, str], tuple[int, SessionMeta]]
+    named: dict[tuple[str, str], int]
+    problems: list[str]
+
+
 def pattern_of(relative: Path) -> str | None:
     """The LAYOUT pattern the path sits under, None for a path the layout does not name."""
 
@@ -175,18 +194,14 @@ def loaded_yaml(data: bytes) -> object:
 
 
 def parsed[Record: BaseModel](path: Path, model: type[Record]) -> Record:
-    """The file under its contract: a .json file through pydantic's own parser, any other as YAML through StrictLoader.
+    """The file under its contract, as YAML through StrictLoader.
 
     Raises:
         ValidationError: the contract refuses the file.
         yaml.YAMLError: the file does not load as YAML.
     """
 
-    data = path.read_bytes()
-    if path.suffix == ".json":
-        return model.model_validate_json(data)
-
-    return model.model_validate(loaded_yaml(data))
+    return model.model_validate(loaded_yaml(path.read_bytes()))
 
 
 def refusal(error: Exception) -> str:
@@ -232,36 +247,147 @@ def parsed_files(
     return records, problems
 
 
-def trajectory_problems(listing: Listing) -> list[str]:
-    """One line per trajectory folder without session.jsonl or task.json, and per id a second source holds too."""
+def source_of(relative: Path) -> Path:
+    """The source folder a path under sources/<source>/ sits in, relative to the root."""
 
-    files = set(listing.files)
+    return Path(*relative.parts[:2])
+
+
+def name_problems(
+    entries: list[Path], what: str, name_of: Callable[[Path], str]
+) -> list[str]:
+    """One line per entry whose name, as name_of reads it, sits outside SOURCE_NAME: a source folder, or a trajectory id in a release map and a file name."""
+
+    return [
+        f"{relative}: a {what} matches {SOURCE_NAME}"
+        for relative in entries
+        if re.fullmatch(SOURCE_NAME, name_of(relative)) is None
+    ]
+
+
+def repeated_name_problems(files: list[Path], what: str) -> list[str]:
+    """One line per file whose stem an earlier source's file already carries: a trajectory id or a session id under two sources of one tier."""
+
     problems = []
     first_seen: dict[str, Path] = {}
-    for relative in listing.folders_matching(TRAJECTORY_FOLDERS):
-        missing = [name for name in (SESSION, TASK) if relative / name not in files]
-        problems.extend(f"{relative}: no {name}" for name in missing)
-
-        first = first_seen.setdefault(relative.name, relative)
+    for relative in files:
+        first = first_seen.setdefault(relative.stem, relative)
         if first != relative:
             problems.append(
-                f"{relative}: id {relative.name} also under {first.parents[1]}"
+                f"{relative}: {what} {relative.stem} also under {source_of(first)}"
+            )
+
+    return problems
+
+
+def session_named(line: bytes) -> str | None:
+    """The session id a line names, read without the contract, so a line the contract refuses still pairs with its log."""
+
+    try:
+        document = json.loads(line)
+    except ValueError:
+        return None
+
+    if not isinstance(document, dict) or not isinstance(document.get("session"), str):
+        return None
+
+    if re.fullmatch(SESSION_ID, document["session"]) is None:
+        return None
+
+    return document["session"]
+
+
+def read_index(root: Path, listing: Listing) -> Index:
+    """Every sessions.jsonl under the sources, one SessionMeta per line, a line that is not JSON, no object, or refused named by file and line."""
+
+    metas: dict[tuple[str, str], tuple[int, SessionMeta]] = {}
+    named: dict[tuple[str, str], int] = {}
+    problems = []
+    for relative in listing.files_matching(SESSION_INDEX):
+        source = source_of(relative).name
+        lines = (root / relative).read_bytes().split(b"\n")
+        if lines and lines[-1] == b"":
+            lines.pop()
+
+        # Split on newlines alone, as an editor counts lines: splitlines would break on a bare CR and shift the numbers.
+        for number, line in enumerate(lines, 1):
+            session = session_named(line)
+            if session is not None and (source, session) in named:
+                problems.append(f"{relative}:{number}: session {session} given twice")
+                continue
+
+            if session is not None:
+                named[(source, session)] = number
+
+            try:
+                record = SessionMeta.model_validate_json(line)
+            except ValidationError as error:
+                problems.append(f"{relative}:{number}: {refusal(error)}")
+                continue
+
+            metas[(source, record.session)] = (number, record)
+
+    return Index(metas, named, problems)
+
+
+def index_problems(listing: Listing, index: Index) -> list[str]:
+    """One line per session log without its line in its source's sessions.jsonl, and per line naming a session with no log."""
+
+    logs = {
+        (source_of(relative).name, relative.stem): relative
+        for relative in listing.files_matching(SESSION_LOGS)
+    }
+    problems = [
+        f"{log}: no line for it in sessions.jsonl"
+        for key, log in logs.items()
+        if key not in index.named
+    ]
+    problems.extend(
+        f"sources/{source}/sessions.jsonl:{number}: session {session} has no log sessions/{session}.jsonl"
+        for (source, session), number in index.named.items()
+        if (source, session) not in logs
+    )
+
+    return problems
+
+
+def own_source_problems(records: dict[Path, BaseModel]) -> list[str]:
+    """One line per pointer whose session sits under another source than the pointer's own folder."""
+
+    problems = []
+    for relative, record in records.items():
+        if not isinstance(record, Trajectory):
+            continue
+
+        if record.session.split("/")[0] != source_of(relative).name:
+            problems.append(
+                f"{relative}: its session {record.session} is not under {source_of(relative)}"
             )
 
     return problems
 
 
 def layout(
-    root: Path, listing: Listing, records: dict[Path, BaseModel], refusals: list[str]
+    root: Path,
+    listing: Listing,
+    records: dict[Path, BaseModel],
+    refusals: list[str],
+    index: Index,
 ) -> Outcome:
-    """Every entry against LAYOUT: a symlink, a file the layout does not name, a file refused, a release named unlike its file, a trajectory folder short of its two files, a calibration/ outside the private tier."""
+    """Every entry against LAYOUT, and the shape the layout implies.
+
+    Named: a symlink, a file the layout does not name, a file refused, a source or a trajectory id named
+    outside the rule, a session log without its line in sessions.jsonl or a line without its log or given
+    twice, a trajectory id under two sources, a pointer whose session is another source's, and a calibration/
+    in the public tier.
+    """
 
     problems = [
         f"{relative}: a symlink, which a tier never holds"
         for relative in listing.symlinks
     ]
-    if CALIBRATION in listing.folders and root.resolve().name != CALIBRATION_TIER:
-        problems.append(f"{CALIBRATION}/: belongs to data/{CALIBRATION_TIER}/ alone")
+    if CALIBRATION in listing.folders and root.resolve().name == PUBLIC_TIER:
+        problems.append(f"{CALIBRATION}/: not in the {PUBLIC_TIER} tier")
 
     problems.extend(
         f"{relative}: not in the layout"
@@ -270,11 +396,19 @@ def layout(
     )
     problems.extend(refusals)
     problems.extend(
-        f"{relative}: name {record.name} differs from the file name"
-        for relative, record in records.items()
-        if isinstance(record, Release) and record.name != relative.stem
+        name_problems(
+            listing.folders_matching(SOURCE_FOLDERS), "source name", attrgetter("name")
+        )
     )
-    problems.extend(trajectory_problems(listing))
+    problems.extend(
+        name_problems(
+            listing.files_matching(POINTERS), "trajectory id", attrgetter("stem")
+        )
+    )
+    problems.extend(index.problems)
+    problems.extend(index_problems(listing, index))
+    problems.extend(repeated_name_problems(listing.files_matching(POINTERS), "id"))
+    problems.extend(own_source_problems(records))
 
     calibration = "absent"
     if CALIBRATION in listing.folders:
@@ -282,15 +416,196 @@ def layout(
 
     covered = (
         f"sources {len(listing.folders_matching(SOURCE_FOLDERS))}, "
-        f"trajectories {len(listing.folders_matching(TRAJECTORY_FOLDERS))}, "
-        f"linked {len(listing.files_matching(LINKED))}, "
-        f"haystack {len(listing.files_matching(HAYSTACK))}, "
+        f"sessions {len(listing.files_matching(SESSION_LOGS))}, "
+        f"trajectories {len(listing.files_matching(POINTERS))}, "
         f"profiles {len(listing.files_matching(PROFILES))}, "
         f"releases {len(listing.files_matching(RELEASES))}, "
         f"calibration {calibration}"
     )
 
     return Outcome("layout", covered, problems)
+
+
+def source_record(
+    records: dict[Path, BaseModel], source: str
+) -> ChatSource | AgenticSource | None:
+    """The named source's source.yaml record, None when it is missing or refused."""
+
+    record = records.get(Path("sources") / source / "source.yaml")
+    if isinstance(record, Source):
+        return record.root
+
+    return None
+
+
+def meta_record(index: Index, reference: str) -> SessionMeta | None:
+    """The referenced session's line in its source's sessions.jsonl, None when it is missing or refused."""
+
+    source, session = reference.split("/")
+    found = index.metas.get((source, session))
+    if found is None:
+        return None
+
+    return found[1]
+
+
+def agent_model_problems(records: dict[Path, BaseModel], index: Index) -> list[str]:
+    """One line per sessions.jsonl line whose agent_model disagrees with its source's setting: missing or null under an agentic source, the key present at all under a chat one. A source whose source.yaml is missing or refused sets no rule."""
+
+    problems = []
+    for (source, session), (number, meta) in index.metas.items():
+        record = source_record(records, source)
+        if record is None:
+            continue
+
+        where = f"sources/{source}/sessions.jsonl:{number}"
+        if record.setting == "agentic" and meta.agent_model is None:
+            problems.append(f"{where}: agent_model missing, the source is agentic")
+
+        if record.setting == "chat" and "agent_model" in meta.model_fields_set:
+            problems.append(f"{where}: agent_model present, the source is chat")
+
+    return problems
+
+
+def sessions(
+    root: Path, listing: Listing, records: dict[Path, BaseModel], index: Index
+) -> Outcome:
+    """Every session log against its name, the first hex digits of the sha256 over its bytes, against the other sources of the tier, which may not hold the same id, and its line's agent_model against the source's setting."""
+
+    logs = listing.files_matching(SESSION_LOGS)
+    problems = []
+    for relative in logs:
+        digest = session_id(root / relative)
+        if relative.stem != digest:
+            problems.append(
+                f"{relative}: named {relative.stem}, its content hashes to {digest}"
+            )
+
+    problems.extend(repeated_name_problems(logs, "id"))
+    problems.extend(agent_model_problems(records, index))
+
+    sources = {source_of(relative) for relative in logs}
+    return Outcome(
+        "sessions", f"{len(logs)} session(s) under {len(sources)} source(s)", problems
+    )
+
+
+def reference_problems(
+    relative: Path, record: Trajectory, sources: set[str], held: set[str]
+) -> list[str]:
+    """What is wrong with one pointer's references: a source this tier lacks, or a session its source holds no log for.
+
+    A log without its line in sessions.jsonl is the layout's line, and a repeated ref, or the pointer's own
+    session among them, is the contract's refusal.
+    """
+
+    references = [("session", record.session)]
+    references.extend(("haystack", entry.ref) for entry in record.haystack)
+
+    problems = []
+    for field, reference in references:
+        source = reference.split("/")[0]
+        if source not in sources:
+            problems.append(
+                f"{relative}: {field} {reference} names a source this tier lacks"
+            )
+        elif reference not in held:
+            problems.append(
+                f"{relative}: {field} {reference} names a session its source lacks"
+            )
+
+    return problems
+
+
+def kinship_problems(
+    relative: Path,
+    record: Trajectory,
+    records: dict[Path, BaseModel],
+    index: Index,
+    held: set[str],
+) -> list[str]:
+    """One line per haystack entry that is no kin of the task session: another setting, another family, or under agentic sources another agent model.
+
+    An entry whose log the tier lacks compares nothing, its dangling line being enough. A source or a line
+    missing or refused compares nothing either, being the layout's line, and an agent_model missing under an
+    agentic source is the sessions check's.
+    """
+
+    own = source_record(records, record.session.split("/")[0])
+    if own is None:
+        return []
+
+    own_meta = meta_record(index, record.session)
+    problems = []
+    for entry in record.haystack:
+        if entry.ref not in held:
+            continue
+
+        theirs = source_record(records, entry.ref.split("/")[0])
+        if theirs is None:
+            continue
+
+        if theirs.setting != own.setting:
+            problems.append(
+                f"{relative}: haystack {entry.ref} differs in setting: {theirs.setting}, the task's is {own.setting}"
+            )
+            continue
+
+        if theirs.family != own.family:
+            problems.append(
+                f"{relative}: haystack {entry.ref} differs in family: {theirs.family}, the task's is {own.family}"
+            )
+            continue
+
+        if own.setting != "agentic" or own_meta is None or own_meta.agent_model is None:
+            continue
+
+        their_meta = meta_record(index, entry.ref)
+        if their_meta is None or their_meta.agent_model is None:
+            continue
+
+        if their_meta.agent_model != own_meta.agent_model:
+            problems.append(
+                f"{relative}: haystack {entry.ref} differs in agent_model: {their_meta.agent_model}, the task's is {own_meta.agent_model}"
+            )
+
+    return problems
+
+
+def trajectories(
+    listing: Listing, records: dict[Path, BaseModel], index: Index
+) -> Outcome:
+    """Every pointer's references against the tier: its session and each haystack entry name a log stored here, and each entry keeps the task session's setting, family and agent model."""
+
+    sources = {relative.name for relative in listing.folders_matching(SOURCE_FOLDERS)}
+    held = {
+        f"{source_of(relative).name}/{relative.stem}"
+        for relative in listing.files_matching(SESSION_LOGS)
+    }
+    pointers = [
+        (relative, record)
+        for relative, record in records.items()
+        if isinstance(record, Trajectory)
+    ]
+
+    problems = [
+        problem
+        for relative, record in pointers
+        for problem in reference_problems(relative, record, sources, held)
+    ]
+    problems.extend(
+        problem
+        for relative, record in pointers
+        for problem in kinship_problems(relative, record, records, index, held)
+    )
+    references = sum(1 + len(record.haystack) for _, record in pointers)
+
+    return Outcome(
+        "trajectories",
+        f"{len(pointers)} pointer(s) with {references} reference(s)",
+        problems,
+    )
 
 
 def unanswered(result: subprocess.CompletedProcess[str]) -> Outcome:
@@ -350,20 +665,21 @@ def ignored(root: Path, listing: Listing) -> Outcome:
     )
 
 
-def sessions_of(listing: Listing) -> list[Path]:
-    """Every whole session the listing holds, the files SESSIONS names, in listing order."""
+def ids_of(listing: Listing) -> dict[str, list[Path]]:
+    """Every session id the listing holds, with the files carrying it, in listing order."""
 
-    return [
-        relative
-        for relative in listing.files
-        if any(relative.full_match(pattern) for pattern in SESSIONS)
-    ]
+    ids: dict[str, list[Path]] = {}
+    for relative in listing.files_matching(SESSION_LOGS):
+        ids.setdefault(relative.stem, []).append(relative)
+
+    return ids
 
 
 def overlap(root: Path, listing: Listing) -> Outcome:
-    """A session this root holds that a tier beside it holds too, by hash: public must never hold a private session.
+    """A session id this root holds that a tier beside it holds too: public must never hold a private session.
 
-    Skipped, and said, when no folder sits beside the root.
+    Names are content hashes, so the name says what the bytes would. Skipped, and said, when no folder
+    sits beside the root.
     """
 
     resolved = root.resolve()
@@ -375,18 +691,15 @@ def overlap(root: Path, listing: Listing) -> Outcome:
     if not siblings:
         return Outcome("overlap", f"skipped, no tier beside {root}", [])
 
-    mine = {relative: file_hash(root / relative) for relative in sessions_of(listing)}
+    mine = listing.files_matching(SESSION_LOGS)
     problems = []
     for sibling in siblings:
-        theirs: dict[str, list[Path]] = {}
-        for relative in sessions_of(listing_of(sibling)):
-            theirs.setdefault(file_hash(sibling / relative), []).append(relative)
-
-        for relative, digest in mine.items():
-            if digest not in theirs:
+        theirs = ids_of(listing_of(sibling))
+        for relative in mine:
+            if relative.stem not in theirs:
                 continue
 
-            where = ", ".join(str(path) for path in theirs[digest])
+            where = ", ".join(str(path) for path in theirs[relative.stem])
             problems.append(f"{relative}: also in {sibling.name} at {where}")
 
     names = ", ".join(sibling.name for sibling in siblings)
@@ -423,34 +736,33 @@ def chosen_release(root: Path, listing: Listing, name: str | None) -> Path | Non
 def trajectory_hash_problems(
     root: Path, listing: Listing, release: Release, stem: str
 ) -> list[str]:
-    """One line per trajectory the release file names that the root lacks, or whose session.jsonl hashes to something else.
+    """One line per trajectory the release file names that the root lacks, or whose pointer file hashes to something else.
 
-    A trajectory folder without session.jsonl, or an id two sources hold, is the layout check's problem,
-    and gets no second line here.
+    A trajectory id two sources hold is the layout check's problem, and gets no second line here.
     """
 
-    files = set(listing.files)
-    sessions: dict[str, Path] = {}
+    pointers: dict[str, Path] = {}
     duplicated: set[str] = set()
-    for folder in listing.folders_matching(TRAJECTORY_FOLDERS):
-        if folder.name in sessions:
-            duplicated.add(folder.name)
+    for relative in listing.files_matching(POINTERS):
+        if relative.stem in pointers:
+            duplicated.add(relative.stem)
 
-        sessions.setdefault(folder.name, folder / SESSION)
+        pointers.setdefault(relative.stem, relative)
 
     problems = []
     for trajectory, recorded in release.trajectories.items():
-        session = sessions.get(trajectory)
-        if session is None:
+        pointer = pointers.get(trajectory)
+        if pointer is None:
             problems.append(f"{stem}: trajectory {trajectory} is not in this root")
             continue
 
-        if trajectory in duplicated or session not in files:
+        if trajectory in duplicated:
             continue
 
-        if file_hash(root / session) != recorded:
+        if file_hash(root / pointer) != recorded:
+            within_source = pointer.relative_to(source_of(pointer))
             problems.append(
-                f"{stem}: trajectory {trajectory} hash differs from its {SESSION}"
+                f"{stem}: trajectory {trajectory} hash differs from {within_source}"
             )
 
     return problems
@@ -512,7 +824,7 @@ def calibration_standing(
     if release.calibration_hash is None:
         return "no calibration hash", []
 
-    if root.resolve().name != CALIBRATION_TIER or CALIBRATION not in listing.folders:
+    if root.resolve().name == PUBLIC_TIER or CALIBRATION not in listing.folders:
         return "calibration not present here", []
 
     files = [
@@ -533,7 +845,7 @@ def release_file(
     records: dict[Path, BaseModel],
     relative: Path | None,
 ) -> Outcome:
-    """The release file against the root: its trajectories by hash, its profile hash and its rewordings' profile names under profiles/, its calibration hash against calibration/.
+    """The release file against the root: its trajectories by their pointer files' hashes, its profile hash and its rewordings' profile names under profiles/, its calibration hash against calibration/.
 
     Skipped, and said, with no release file to check. A release file the loader or the contract refused is the
     layout check's problem, said here and not counted again.
@@ -578,7 +890,7 @@ def on_one_line(outcome: Outcome) -> Outcome:
 
 
 def check(root: Path, release: str | None) -> list[Outcome]:
-    """Every check over the root, in order: layout, ignored, overlap, release.
+    """Every check over the root, in order: layout, sessions, trajectories, ignored, overlap, release.
 
     The release file is chosen from the listing before any file is parsed, so a wrong --release is a usage
     error whatever the files hold.
@@ -598,9 +910,12 @@ def check(root: Path, release: str | None) -> list[Outcome]:
     listing = listing_of(root)
     chosen = chosen_release(root, listing, release)
     records, refusals = parsed_files(root, listing)
+    index = read_index(root, listing)
 
     outcomes = [
-        layout(root, listing, records, refusals),
+        layout(root, listing, records, refusals, index),
+        sessions(root, listing, records, index),
+        trajectories(listing, records, index),
         ignored(root, listing),
         overlap(root, listing),
         release_file(root, listing, records, chosen),

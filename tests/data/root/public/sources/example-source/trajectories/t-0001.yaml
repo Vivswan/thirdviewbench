@@ -1,0 +1,57 @@
+session: example-source/f52e94cb7408
+haystack:
+  - ref: example-source/8dc712019011
+    kind: subagent
+  - ref: example-source/52a5980122ae
+    kind: similar
+queries:
+  - prompt: Now the docs folder.
+    author:
+      kind: dataset
+    rubric:
+      facts:
+        - text: One file per line.
+          author:
+            kind: human
+        - text: No prose around the list.
+          author:
+            kind: human
+  - prompt: And the scripts folder.
+    author:
+      kind: model
+      id: example-model
+      reasoning: medium
+    score: 0.91
+    rubric:
+      facts:
+        - text: One file per line.
+          author:
+            kind: model
+            id: example-model
+            reasoning: medium
+          score: 0.88
+        - text: Names each file alone.
+          author:
+            kind: model
+            id: other-model
+            reasoning: medium
+          score: 0.84
+        - text: No prose around the list.
+          author:
+            kind: model
+            id: other-model
+            reasoning: medium
+          score: 0.8
+drafting:
+  drafters:
+    - id: example-model
+      reasoning: medium
+    - id: other-model
+      reasoning: medium
+    - id: third-model
+      reasoning: medium
+  scorer: decider-model
+  embedder: embedder-model
+  thresholds:
+    score: 0.75
+    similarity: 0.9

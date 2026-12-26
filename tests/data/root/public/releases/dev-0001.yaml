@@ -1,8 +1,7 @@
-name: dev-0001
 seed: 7
 tokenizer: o200k_base
 trajectories:
-  t-0001: f52e94cb74089eda8cc54e964bcbe80d689e63df3c4a3c8834de94e28a8b9ff1
+  t-0001: fa0f739e5055fb7cc0ed330d3b1db8df2caac88314ed55b7f4ce0e9713051ca3
 rewordings:
   plain:
     - Answer with file names only, one per line.

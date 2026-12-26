@@ -11,28 +11,34 @@ data/
 `-- <tier>/      any other tier, ignored until a rule in .gitignore says otherwise
 ```
 
-The private tier holds the paid test split, the single copy of the calibration data, and the paid and surprise profiles. The personal tier holds reader 1's own scrubbed sessions and personal profile.
+The private tier holds the paid test split, the project's own copy of the calibration data, and the paid and surprise profiles. Only the public tier may not hold a calibration/ folder: the private tier, and any future partner or custom tier, may carry its own. The personal tier holds reader 1's own scrubbed sessions and personal profile.
 
 The hand-written test data under `tests/data/` is no tier and stays tracked.
 
-Inside a tier, every child is optional, and calibration/ sits in the private tier alone:
+Inside a tier, every child is optional, and calibration/ is never in the public tier:
 
 ```text
 data/<tier>/
 |-- sources/<source>/
-|   |-- source.yaml
+|   |-- source.yaml               setting, family, upstream url, license
 |   |-- LICENSE.md
-|   `-- trajectories/<id>/
-|       |-- session.jsonl
-|       |-- task.json
-|       `-- linked/               optional
-|-- haystack/                     a swappable pool of whole sessions
+|   |-- sessions/<id>.jsonl       one whole session, byte for byte, hash-named
+|   |-- sessions.jsonl             one line per session: upstream id, model, counts
+|   `-- trajectories/<id>.yaml    a task's pointer: session, haystack, queries
 |-- releases/<name>.yaml
 |-- profiles/<kind>/<name>.yaml
-`-- calibration/                  data/private/ alone, stored once
+`-- calibration/                  never in the public tier
 ```
 
-A whole session stays untouched on disk. The tail slice, the stacking (linked sessions first, then the haystack), the truncation and the rule injection happen at run time.
+A whole session stays untouched on disk, stored once whatever its role and byte for byte, line endings included, under the first 12 hex digits of its sha256.
+
+A pointer names it as `<source>/<id>`, so a reference is unambiguous across the sources of one tier, and the pointer file is stored byte for byte too, since a release pins its sha256.
+
+A query, and each fact of its rubric, names its author: the dataset, a human, or one model with its reasoning effort. A model's text carries the score that kept it, and the dataset's or a human's carries no score key.
+
+A trajectory with a model-drafted text carries the pipeline's drafting record once, and one without carries no drafting key. The record holds the drafters, the decision model that scored each candidate, the embedding model that de-duplicated them, and the two thresholds, and every model author is one of its drafters, every score at or above its score threshold.
+
+The tail slice, the stacking (the pointer's haystack entries in order, then random eligible sessions of the same family), the truncation and the rule injection happen at run time.
 
 Two checks keep the other tiers out of git:
 

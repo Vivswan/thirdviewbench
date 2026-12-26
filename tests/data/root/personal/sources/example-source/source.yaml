@@ -1,0 +1,4 @@
+setting: agentic
+family: cli
+upstream_url: https://example.com/sessions
+license: CC-BY-4.0

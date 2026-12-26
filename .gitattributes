@@ -25,3 +25,13 @@ CLAUDE.md -text
 # below the END marker; they stay yours across every sync, and the
 # LAST matching line wins, so entries there override the managed ones.
 # END REPO-PLATFORM MANAGED
+
+# A session log is named by the sha256 of its bytes, and a release file pins the sha256 of a pointer file, so
+# git must store both byte for byte, line endings included: text=auto above would convert CRLF to LF as a file
+# is added to the index, the name would stay, and a clone would read the log as misnamed and fail the pin. A
+# source's sessions.jsonl stays text, since nothing hashes it, and the globs name the tier layout alone, so a source
+# named sessions or trajectories gets no exemption for its other files.
+data/*/sources/*/sessions/*.jsonl -text
+data/*/sources/*/trajectories/*.yaml -text
+tests/data/root/*/sources/*/sessions/*.jsonl -text
+tests/data/root/*/sources/*/trajectories/*.yaml -text

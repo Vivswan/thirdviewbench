@@ -1,0 +1,10 @@
+session: example-source/52a5980122ae
+queries:
+  - prompt: Rename it back.
+    author:
+      kind: human
+    rubric:
+      facts:
+        - text: Names the branch.
+          author:
+            kind: dataset

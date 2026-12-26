@@ -14,11 +14,32 @@ from thirdviewbench.contracts.classify import (
     PredicateQuestion,
 )
 from thirdviewbench.contracts.render import Render
-from thirdviewbench.contracts.root import Release, Source, Task
+from thirdviewbench.contracts.root import Release, SessionMeta, Source, Trajectory
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 
 DATA = Path(__file__).parent / "data"
 TIER = DATA / "root" / "public"
+# A pointer the contract accepts, which each refusal case below changes in one place.
+HUMAN_FACT = {"text": "f", "author": {"kind": "human"}}
+MODEL = {"kind": "model", "id": "m", "reasoning": "low"}
+DRAFTING = {
+    "drafters": [{"id": "m", "reasoning": "low"}],
+    "scorer": "s",
+    "embedder": "e",
+    "thresholds": {"score": 0.5, "similarity": 0.5},
+}
+POINTER = {
+    "session": "a/aaaaaaaaaaaa",
+    "queries": [
+        {
+            "prompt": "p",
+            "author": {"kind": "dataset"},
+            "rubric": {"facts": [HUMAN_FACT]},
+        }
+    ],
+}
+QUERY = POINTER["queries"][0]
+MODEL_FACT = {"text": "f", "author": MODEL, "score": 0.5}
 CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]
 
 
@@ -45,14 +66,21 @@ def documents(path: Path) -> list[object]:
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
         (Source, TIER / "sources" / "example-source" / "source.yaml"),
+        (SessionMeta, TIER / "sources" / "example-source" / "sessions.jsonl"),
+        (SessionMeta, TIER / "sources" / "chat-source" / "sessions.jsonl"),
         (
-            Task,
-            TIER
+            Trajectory,
+            TIER / "sources" / "example-source" / "trajectories" / "t-0001.yaml",
+        ),
+        (
+            Trajectory,
+            DATA
+            / "root"
+            / "personal"
             / "sources"
             / "example-source"
             / "trajectories"
-            / "t-0001"
-            / "task.json",
+            / "t-0002.yaml",
         ),
         (Release, TIER / "releases" / "dev-0001.yaml"),
     ],
@@ -64,7 +92,10 @@ def documents(path: Path) -> list[object]:
         "render",
         "audit-records",
         "source",
-        "task",
+        "session-meta",
+        "session-meta-chat",
+        "trajectory",
+        "trajectory-personal",
         "release",
     ],
 )
@@ -178,3 +209,233 @@ def test_name_pattern_reads_the_same_in_python_as_in_ajv() -> None:
 
     with pytest.raises(ValidationError):
         PredicateQuestion(type="predicate", name="__proto__", instructions="is it")
+
+
+@pytest.mark.parametrize(
+    ("change", "where", "message"),
+    [
+        ({"tokens": -1}, ("tokens",), "Input should be greater than or equal to 0"),
+        ({"user_turns": 3}, (), "Value error, user_turns 3 exceeds turns 2"),
+    ],
+    ids=["a negative count", "more user turns than turns"],
+)
+def test_the_session_line_contract_refuses_at_construction(
+    change: dict[str, object], where: tuple[object, ...], message: str
+) -> None:
+    """A session line with a negative count, or more user turns than turns, cannot be built, so no later reader meets one."""
+
+    line = {
+        "session": "aaaaaaaaaaaa",
+        "upstream_id": "s",
+        "tokens": 1,
+        "turns": 2,
+        "user_turns": 1,
+    }
+
+    with pytest.raises(ValidationError) as refusal:
+        SessionMeta.model_validate({**line, **change})
+
+    first = refusal.value.errors()[0]
+    assert (first["loc"], first["msg"]) == (where, message)
+
+
+@pytest.mark.parametrize(
+    ("change", "where", "message"),
+    [
+        (
+            {"haystack": [{"ref": "a/aaaaaaaaaaaa", "kind": "similar"}]},
+            (),
+            "Value error, haystack a/aaaaaaaaaaaa is the trajectory's own session",
+        ),
+        (
+            {
+                "haystack": [
+                    {"ref": "a/bbbbbbbbbbbb", "kind": "similar"},
+                    {"ref": "a/bbbbbbbbbbbb", "kind": "subagent"},
+                ]
+            },
+            (),
+            "Value error, haystack a/bbbbbbbbbbbb is listed twice",
+        ),
+        (
+            {"queries": [{**QUERY, "author": "dataset"}]},
+            ("queries", 0, "author"),
+            "Input should be a valid dictionary or object to extract fields from",
+        ),
+        (
+            {"queries": [{**QUERY, "author": {"kind": "model", "id": "m"}}]},
+            ("queries", 0, "author", "model", "reasoning"),
+            "Field required",
+        ),
+        (
+            {"queries": []},
+            ("queries",),
+            "List should have at least 1 item after validation, not 0",
+        ),
+        (
+            {"queries": [{**QUERY, "score": 0.5}]},
+            ("queries", 0),
+            "Value error, a query from the dataset or a human has no score",
+        ),
+        (
+            {"queries": [{**QUERY, "score": None}]},
+            ("queries", 0),
+            "Value error, a query from the dataset or a human has no score",
+        ),
+        (
+            {"queries": [{**QUERY, "author": MODEL}], "drafting": DRAFTING},
+            ("queries", 0),
+            "Value error, a query a model drafted carries its score",
+        ),
+        (
+            {
+                "queries": [{**QUERY, "author": MODEL, "score": None}],
+                "drafting": DRAFTING,
+            },
+            ("queries", 0),
+            "Value error, a query a model drafted carries its score",
+        ),
+        (
+            {
+                "queries": [
+                    {**QUERY, "rubric": {"facts": [{**HUMAN_FACT, "score": 0.5}]}}
+                ]
+            },
+            ("queries", 0, "rubric", "facts", 0),
+            "Value error, a fact from the dataset or a human has no score",
+        ),
+        (
+            {
+                "queries": [
+                    {**QUERY, "rubric": {"facts": [{**HUMAN_FACT, "score": None}]}}
+                ]
+            },
+            ("queries", 0, "rubric", "facts", 0),
+            "Value error, a fact from the dataset or a human has no score",
+        ),
+        (
+            {
+                "queries": [
+                    {**QUERY, "rubric": {"facts": [{"text": "f", "author": MODEL}]}}
+                ],
+                "drafting": DRAFTING,
+            },
+            ("queries", 0, "rubric", "facts", 0),
+            "Value error, a fact a model drafted carries its score",
+        ),
+        (
+            {
+                "queries": [
+                    {**QUERY, "rubric": {"facts": [{**MODEL_FACT, "score": None}]}}
+                ],
+                "drafting": DRAFTING,
+            },
+            ("queries", 0, "rubric", "facts", 0),
+            "Value error, a fact a model drafted carries its score",
+        ),
+        (
+            {"queries": [{**QUERY, "author": MODEL, "score": 0.5}]},
+            (),
+            "Value error, a trajectory with a model-drafted query or fact carries its drafting record",
+        ),
+        (
+            {"queries": [{**QUERY, "author": MODEL, "score": 0.5}], "drafting": None},
+            (),
+            "Value error, a trajectory with a model-drafted query or fact carries its drafting record",
+        ),
+        (
+            {"queries": [{**QUERY, "rubric": {"facts": [MODEL_FACT]}}]},
+            (),
+            "Value error, a trajectory with a model-drafted query or fact carries its drafting record",
+        ),
+        (
+            {"drafting": DRAFTING},
+            (),
+            "Value error, a trajectory with no model-drafted text has no drafting record",
+        ),
+        (
+            {"drafting": None},
+            (),
+            "Value error, a trajectory with no model-drafted text has no drafting record",
+        ),
+        (
+            {
+                "queries": [{**QUERY, "author": {**MODEL, "id": "x"}, "score": 0.5}],
+                "drafting": DRAFTING,
+            },
+            (),
+            "Value error, queries[0] names the drafter x, which the drafting record lacks",
+        ),
+        (
+            {
+                "queries": [
+                    {**QUERY, "rubric": {"facts": [{**MODEL_FACT, "score": 0.2}]}}
+                ],
+                "drafting": DRAFTING,
+            },
+            (),
+            "Value error, queries[0].rubric.facts[0] scores 0.2 under the drafting threshold 0.5",
+        ),
+        (
+            {
+                "queries": [{**QUERY, "author": MODEL, "score": 0.5}],
+                "drafting": {**DRAFTING, "drafters": []},
+            },
+            ("drafting", "drafters"),
+            "List should have at least 1 item after validation, not 0",
+        ),
+    ],
+    ids=[
+        "its own session in the haystack",
+        "a session listed twice",
+        "an author as a bare string",
+        "a model author without a reasoning effort",
+        "no query",
+        "a dataset query with a score",
+        "a dataset query with a null score",
+        "a model query without a score key",
+        "a model query with a null score",
+        "a human fact with a score",
+        "a human fact with a null score",
+        "a model fact without a score key",
+        "a model fact with a null score",
+        "a drafted query without a drafting record",
+        "a drafted query with a null drafting record",
+        "a human query with a drafted fact and no record",
+        "an undrafted pointer with a drafting record",
+        "an undrafted pointer with a null drafting record",
+        "a drafter the record lacks",
+        "a fact scored under the threshold",
+        "a drafting record with no drafter",
+    ],
+)
+def test_the_pointer_contract_refuses_at_construction(
+    change: dict[str, object], where: tuple[object, ...], message: str
+) -> None:
+    """A pointer outside the contract cannot be built at all, so no later reader meets one.
+
+    Outside it: its own session or a repeat in the haystack, an author as a magic string, a score or a
+    drafting key where none belongs or none where one is due, a drafter the record lacks, a score under the
+    record's floor, or no query.
+    """
+
+    with pytest.raises(ValidationError) as refusal:
+        Trajectory.model_validate({**POINTER, **change})
+
+    first = refusal.value.errors()[0]
+    assert (first["loc"], first["msg"]) == (where, message)
+
+
+def test_a_pointer_written_back_omits_the_keys_it_never_had() -> None:
+    """The score and drafting keys are present exactly where they apply, so a dump must leave them out where the file did, or a round trip would add null keys the contract refuses."""
+
+    assert Trajectory.model_validate(POINTER).model_dump() == POINTER
+
+
+def test_the_release_schema_closes_its_trajectory_map() -> None:
+    """Ajv reads patternProperties as a shape for the keys that match and lets any other key through, so the emitted map says additionalProperties false beside the key pattern, as the contract refuses a key outside it here."""
+
+    trajectories = Release.model_json_schema()["properties"]["trajectories"]
+
+    assert trajectories["additionalProperties"] is False
+    assert list(trajectories["patternProperties"]) == ["^[a-z0-9][a-z0-9._-]*$"]

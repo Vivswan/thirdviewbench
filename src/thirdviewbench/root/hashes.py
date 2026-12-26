@@ -1,13 +1,16 @@
-"""The hashes a release file records, lowercase hex as hexdigest writes them.
+"""The hashes a tier is named and pinned by, lowercase hex as hexdigest writes them.
 
-A file's hash, for a session or a profile, is sha256 over its bytes, what sha256sum prints. A folder's hash,
-for the calibration, is sha256 over its files in sorted relative-path order, each fed as its POSIX path, a
-NUL, its byte length in decimal, a NUL, then its bytes, so no two folders feed the digest one stream.
+A file's hash, for a pointer file or a profile, is sha256 over its bytes, what sha256sum prints. A session's
+id is the first 12 hex digits of that hash, the name its file is stored under. A folder's hash, for the
+calibration, is sha256 over its files in sorted relative-path order, each fed as its POSIX path, a NUL, its
+byte length in decimal, a NUL, then its bytes, so no two folders feed the digest one stream.
 """
 
 import hashlib
 from collections.abc import Iterable
 from pathlib import Path
+
+from thirdviewbench.contracts.root import SESSION_ID_HEX
 
 
 def file_hash(path: Path) -> str:
@@ -15,6 +18,12 @@ def file_hash(path: Path) -> str:
 
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def session_id(path: Path) -> str:
+    """The first SESSION_ID_HEX hex digits of sha256 over the file's bytes: the name a session is stored under."""
+
+    return file_hash(path)[:SESSION_ID_HEX]
 
 
 def folder_hash(folder: Path, files: Iterable[Path]) -> str:

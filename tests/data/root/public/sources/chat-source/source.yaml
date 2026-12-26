@@ -1,0 +1,4 @@
+setting: chat
+family: chat
+upstream_url: https://example.com/chats
+license: CC-BY-4.0

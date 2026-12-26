@@ -22,7 +22,7 @@ const SCRIPT = ".githooks/pre-commit.mts";
 const ALLOWED = [
   "data/README.md",
   "data/public/one.jsonl",
-  "data/public/sources/s/trajectories/t/session.jsonl",
+  "data/public/sources/s/sessions/0123456789ab.jsonl",
   "data/public/caf\u00e9.jsonl",
   "data/public/two\nlines.jsonl",
 ];

@@ -38,5 +38,11 @@ The Python command, `uv run thirdviewbench`, drives them:
 - **`thirdviewbench contracts emit`:** the schema modules, what `bun run bootstrap` runs first.
 - **`thirdviewbench root check <root> [--release <name>]`:** one data tier, `data/<tier>`, against the layout and the contracts of `src/thirdviewbench/contracts/root.py`, git's ignore rules, the tiers beside it, and its release file.
   - **In:** the tier's folder. `--release` names the release file under `releases/`, implied when the folder holds one release file, skipped when it holds none.
-  - **Out:** one line per check on stdout. A problem is one line on stderr, the count last, exit 1: a child outside the layout or a symlink, a `calibration/` outside the private tier, a trajectory without `session.jsonl` or `task.json`, a file a contract refuses, a file git ignores in a tracked tier, a session a sibling tier holds too, a hash the release file records that the files here do not match.
+  - **Out:** one line per check on stdout, one line per problem on stderr with the count last, exit 1. What each check names:
+    - `layout`: a child outside the layout or a symlink, a `calibration/` in the public tier, a source or a trajectory id named outside the rule, a log without its line in `sessions.jsonl` or a line without its log, a file or a line a contract refuses.
+    - `sessions`: a log named unlike its content, an id under two sources, a line whose agent model key disagrees with the source's setting.
+    - `trajectories`: a reference to a session the tier lacks, a stacked session of another setting, family or agent model than the task's.
+    - `ignored`: a file git ignores in a tracked tier.
+    - `overlap`: a session id a sibling tier holds.
+    - `release`: a trajectory missing or hashed unlike its pointer file, a profile hash no file carries, a calibration hash the folder does not match.
   - **`--help`** lists the flags.

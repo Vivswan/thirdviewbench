@@ -1,0 +1,2 @@
+{"role":"user","content":"How do I rename a git branch?"}
+{"role":"assistant","content":"git branch -m new-name"}
