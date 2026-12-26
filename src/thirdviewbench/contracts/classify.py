@@ -2,9 +2,9 @@
 
 from collections import Counter
 from collections.abc import Iterable
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Python's re and JavaScript read this alike: (?![\s\S]) is the end of input, [\s\S] any character.
 NAME_PATTERN = r"^(?!__proto__(?![\s\S]))[\s\S]+(?![\s\S])"
@@ -143,13 +143,42 @@ Answer = Annotated[
 ]
 
 
+class Failure(BaseModel):
+    """Why a request failed: the last error, as the route or the connection reported it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["status", "connection", "timeout"] = Field(
+        description="An HTTP status the policy retries, a connection error, or a timeout."
+    )
+    status: int | None = Field(
+        description="The HTTP status, None for a connection error or a timeout."
+    )
+    message: str = Field(
+        description="The route's one-line message on the last attempt."
+    )
+
+    @model_validator(mode="after")
+    def status_with_its_kind(self) -> Self:
+        """Refuse a status failure without its status, or a connection or timeout failure with one, which the schema cannot say."""
+
+        if (self.status is None) == (self.kind == "status"):
+            raise ValueError(
+                "a status failure carries its status, a connection or timeout failure none"
+            )
+
+        return self
+
+
 class Classification(BaseModel):
-    """One record per request: the route that answered and one answer per question."""
+    """One record per request: the route that answered and one answer per question, or the error that failed every attempt."""
 
     model_config = ConfigDict(extra="forbid")
 
     requested_model: str = Field(description="The --model flag as given.")
-    model: str = Field(description="The model as the response reports it.")
+    model: str | None = Field(
+        description="The model as the response reports it, None when no attempt was answered."
+    )
     backend: Literal["decisions", "chat"] = Field(
         description="The route that answered."
     )
@@ -162,9 +191,35 @@ class Classification(BaseModel):
     output_tokens: int | None = Field(
         description="The response's output token count, None when it reports none."
     )
-    answers: dict[str, Answer] = Field(
-        description="One answer per question, keyed by the question's name."
+    attempts: int = Field(
+        ge=1,
+        description="The calls made to the route for this request, 1 when the first was answered.",
     )
+    failure: Failure | None = Field(
+        description="The last error when every attempt failed, None when answered."
+    )
+    answers: dict[str, Answer] = Field(
+        description="One answer per question, keyed by the question's name, empty when the request failed."
+    )
+
+    @model_validator(mode="after")
+    def answered_or_failed(self) -> Self:
+        """Refuse a record between the two shapes, which the schema cannot say."""
+
+        answered = self.model is not None and len(self.answers) > 0
+        if self.failure is None and not answered:
+            raise ValueError(
+                "an answered request names its model and answers its questions"
+            )
+
+        if self.failure is not None and len(self.answers) > 0:
+            raise ValueError("a failed request answers no question")
+
+        counted = self.input_tokens is not None or self.output_tokens is not None
+        if self.failure is not None and (self.model is not None or counted):
+            raise ValueError("a failed request names no model and counts no tokens")
+
+        return self
 
 
 def repeated(values: Iterable[str]) -> list[str]:

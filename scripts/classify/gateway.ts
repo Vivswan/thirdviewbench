@@ -18,9 +18,6 @@ export const ENV_URL = "AGY_LLM_GATEWAY_URL";
 /** The variable holding the request headers, a JSON object sent as given. */
 export const ENV_HEADERS = "AGY_LLM_GATEWAY_HEADERS";
 
-/** The SDK's retries of 408, 409, 429, 5xx and connection errors: 0.5 s, doubled, 8 s cap. */
-const MAX_RETRIES = 3;
-
 /** The fetch the client calls; a test's stands in for the global one. */
 export type Fetch = NonNullable<ClientOptions["fetch"]>;
 
@@ -67,7 +64,7 @@ function headersOf(text: string): Record<string, string> {
 /**
  * The client for the host the environment names, sending its bearer token and its headers on every
  * request and nothing read from an OPENAI_* variable. A backend's route is posted by its path from
- * the host's root. The SDK's own retries cover 429 and 5xx (MAX_RETRIES).
+ * the host's root. The SDK's own retries are off: the one policy is retry.ts's, around each call.
  *
  * @param fetch - stands in for the global fetch; the tests answer through it without a network
  * @throws {UsageError} a variable is missing, AGY_LLM_GATEWAY_URL is not an http or https URL, or
@@ -91,7 +88,7 @@ export function gatewayClient(env: NodeJS.ProcessEnv, fetch?: Fetch): OpenAI {
     adminAPIKey: null,
     webhookSecret: null,
     logLevel: "off",
-    maxRetries: MAX_RETRIES,
+    maxRetries: 0,
     fetch,
   });
 }

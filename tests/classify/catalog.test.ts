@@ -59,6 +59,8 @@ test("a backend a catalog holds under a made-up id is reached by that id with no
         calibrated: true,
         input_tokens: null,
         output_tokens: null,
+        attempts: 1,
+        failure: null,
         answers: Object.fromEntries(
           names.map((name) => [
             name,

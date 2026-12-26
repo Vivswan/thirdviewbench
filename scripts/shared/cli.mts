@@ -21,6 +21,9 @@ const STDIN = 'stdin, recorded as path "-"';
 /** The line after a usage error of commander's own. */
 const NEXT_HELP = "next: rerun with --help";
 
+/** What commander puts before the usage, which its first line shares the width with. */
+const USAGE_PREFIX = "Usage: ";
+
 /** A section's items, each term to its description. JavaScript lists an integer key such as an exit code in numeric order, so the exits stay sorted. */
 type Items = Readonly<Record<string, string>>;
 
@@ -79,6 +82,25 @@ function itemLines(helper: Help, items: Items): string[] {
   );
 }
 
+/** The usage's parts joined by spaces over lines within the help's width, broken at a part, each line after the first aligned under the first, since commander never wraps the usage itself. */
+function wrappedUsage(parts: readonly string[]): string {
+  const budget = HELP_WIDTH - USAGE_PREFIX.length;
+  const lines: string[] = [];
+  let line = "";
+  for (const part of parts) {
+    if (line !== "" && `${line} ${part}`.length > budget) {
+      lines.push(line);
+      line = part;
+      continue;
+    }
+
+    line = line === "" ? part : `${line} ${part}`;
+  }
+  lines.push(line);
+
+  return lines.join(`\n${" ".repeat(USAGE_PREFIX.length)}`);
+}
+
 /** Commander's help with the flags spelled out in the usage line, and the footer after its own sections, through the same helper and so at the same width. */
 class ScriptHelp extends Help {
   readonly footer: Footer;
@@ -94,7 +116,7 @@ class ScriptHelp extends Help {
       arg.required ? `<${arg.name()}>` : `[${arg.name()}]`,
     );
 
-    return [cmd.name(), ...flags, ...args].filter((part) => part !== "").join(" ");
+    return wrappedUsage([cmd.name(), ...flags, ...args].filter((part) => part !== ""));
   }
 
   override formatHelp(cmd: Command, helper: Help): string {

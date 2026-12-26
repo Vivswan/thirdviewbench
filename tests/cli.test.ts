@@ -74,9 +74,13 @@ const SCRIPTS: readonly Script[] = [
   },
   {
     script: "scripts/classify.mts",
-    usage: "Usage: classify --model <id> [requests.jsonl]",
+    usage:
+      "Usage: classify --model <id> [--retries <n>] [--backoff <seconds>] [--backoff-cap <seconds>]",
     terms: [
       "--model <id>",
+      "--retries <n>",
+      "--backoff <seconds>",
+      "--backoff-cap <seconds>",
       "AGY_LLM_GATEWAY_API_KEY",
       "AGY_LLM_GATEWAY_URL",
       "AGY_LLM_GATEWAY_HEADERS",
@@ -166,6 +170,20 @@ test("a short alias would reach the usage line verbatim: each flag shows by its 
   );
 
   expect(help.split("\n")[0]).toBe("Usage: [--alpha <v>] --req <v> [input.jsonl]");
+});
+
+test("a usage line past the width would pass silently where the body is wrapped: it breaks at a flag, each line within the width and the rest aligned under the first", () => {
+  let program = command(BARE_HELP);
+  for (const letter of ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]) {
+    program = program.option(`--${letter}-is-a-long-flag <value>`, "");
+  }
+
+  expect(helpOf(program).split("\n").slice(0, 4)).toEqual([
+    "Usage: [--alpha-is-a-long-flag <value>] [--beta-is-a-long-flag <value>]",
+    "       [--gamma-is-a-long-flag <value>] [--delta-is-a-long-flag <value>]",
+    "       [--epsilon-is-a-long-flag <value>] [--zeta-is-a-long-flag <value>] [input.jsonl]",
+    "",
+  ]);
 });
 
 test("a declared parser would lose the dash refusal, or the refusal a negative number: --count <n> with Number refuses --bogus, parses 5 and keeps -5", () => {

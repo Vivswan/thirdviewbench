@@ -130,6 +130,44 @@ def test_request_refuses_what_no_route_can_answer(
         )
 
 
+@pytest.mark.parametrize(
+    ("base", "changes"),
+    [
+        (0, {"failure": {"kind": "status", "status": 503, "message": "503 down"}}),
+        (0, {"model": None}),
+        (0, {"attempts": 0}),
+        (0, {"answers": {}}),
+        (4, {"answers": {"kind": {"type": "refusal"}}}),
+        (4, {"model": "gpt-6-luna"}),
+        (4, {"input_tokens": 150}),
+        (4, {"failure": {"kind": "status", "status": None, "message": "503 down"}}),
+        (4, {"failure": {"kind": "connection", "status": 503, "message": "down"}}),
+    ],
+    ids=[
+        "a failure beside the answers",
+        "no model and no failure",
+        "no call counted",
+        "an answered request answering nothing",
+        "a failed request answering a question and nothing else restored",
+        "a failed request naming a model",
+        "a failed request counting tokens",
+        "a status failure without its status",
+        "a connection failure with a status",
+    ],
+)
+def test_a_record_between_answered_and_failed_is_refused(
+    base: int, changes: dict[str, object]
+) -> None:
+    """The schema says each field's type and no more, so a record carrying both a failure and answers, a model or tokens beside a failure, or a status without its kind would pass the worker's Ajv check and confuse every reader."""
+
+    records = (
+        (DATA / "classify" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+
+    with pytest.raises(ValidationError):
+        Classification.model_validate({**json.loads(records[base]), **changes})
+
+
 def test_name_pattern_reads_the_same_in_python_as_in_ajv() -> None:
     """Two engines read one pattern: a name ending in a newline passes here as it does in Ajv, and __proto__ fails in both."""
 

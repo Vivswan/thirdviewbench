@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl-example",
+  "object": "chat.completion",
+  "created": 1767225600,
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"is_length\":{\"probability\":0.95},\"is_structure\":{\"probability\":0.05},\"is_example_first\":{\"probability\":0.02},\"is_wording\":{\"probability\":0.03},\"is_repetition\":{\"probability\":0.01},\"is_questions\":{\"probability\":0.01},\"is_not_presentation\":{\"probability\":0.04},\"kind\":{\"choice\":\"length\",\"probabilities\":{\"length\":1,\"structure\":0.5,\"example_first\":0.25,\"wording\":0.125,\"repetition\":0.0625,\"questions\":0.03125,\"not_presentation\":0.03125}}}",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 200,
+    "completion_tokens": 40,
+    "total_tokens": 240
+  }
+}

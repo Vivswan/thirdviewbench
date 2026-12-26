@@ -51,6 +51,8 @@ function recordOf(request: ClassifyRequest, text: string, model: string): Classi
     calibrated: true,
     input_tokens: text.length + IMAGE_TOKENS * images.length,
     output_tokens: request.questions.length,
+    attempts: 1,
+    failure: null,
     answers: Object.fromEntries(request.questions.map((q) => [q.name, answerOf(q, text)])),
   };
 }

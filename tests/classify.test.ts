@@ -14,18 +14,20 @@ import type { Classification } from "../scripts/classify/backend.ts";
 import { type Fetch, gatewayClient } from "../scripts/classify/gateway.ts";
 import { classify } from "../scripts/classify.mts";
 import {
-  answerOf,
   type Canned,
   CHAT,
   DATA,
   DECISIONS,
   DECISIONS_400,
   EXPECTED,
+  exchanged,
   fakeRoutes,
   GATEWAY_ENV,
   HOST,
   KIND,
+  loopbackEnv,
   rejection,
+  serve,
   TEXT_LINE,
   TEXT_REQUEST,
   withQuestions,
@@ -232,12 +234,6 @@ interface OpenStdinCase {
   readonly stderr: string;
 }
 
-/** A loopback route answering its calls in order, counting them, stopped when disposed. */
-interface Loopback extends Disposable {
-  readonly port: number;
-  readonly calls: () => number;
-}
-
 /** One run of the command against a loopback route answering its calls in order, and the whole of what comes back. */
 interface LoopbackCase extends Run {
   readonly name: string;
@@ -247,31 +243,9 @@ interface LoopbackCase extends Run {
   readonly env?: Env;
 }
 
-function loopbackEnv(server: Loopback): Env {
-  return { AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${server.port}/chat/completions#` };
-}
-
-/** The script's whole environment: PATH and HOME, the gateway's three variables, then `env`; nothing else of the test's own reaches it. */
+/** The script's whole environment with no loopback: PATH and HOME, the gateway's three variables, then `env`; nothing else of the test's own reaches it. */
 function envOf(env?: Env): Env {
   return { PATH: process.env.PATH, HOME: process.env.HOME, ...GATEWAY_ENV, ...env };
-}
-
-/** A loopback route answering its calls in order from the canned replies, each after `delayMs`; a call past the last is a 404. */
-function serve(answers: readonly Canned[], delayMs = 0): Loopback {
-  let calls = 0;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch() {
-      const canned = answers[calls];
-      calls += 1;
-      await Bun.sleep(delayMs);
-      if (canned === undefined) return new Response("no canned answer", { status: 404 });
-      return answerOf(canned);
-    },
-  });
-
-  return { port: server.port ?? 0, calls: () => calls, [Symbol.dispose]: () => server.stop(true) };
 }
 
 /** A client whose decisions route answers from the canned reply. */
@@ -302,7 +276,7 @@ for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
     expect(
       await run(SCRIPT, ["--model", model], {
         stdin,
-        env: envOf({ ...loopbackEnv(server), ...env }),
+        env: loopbackEnv(server, env),
       }),
     ).toEqual(expected);
   });
@@ -313,7 +287,7 @@ test("a 200 outside the route's shape after a good request 1 leaves that record 
 
   const { stderr, ...rest } = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
-    env: envOf(loopbackEnv(server)),
+    env: loopbackEnv(server),
   });
 
   expect(rest).toEqual({ exitCode: 1, stdout: DECISIONS_RECORD });
@@ -398,6 +372,22 @@ test("a base URL the SDK normalises to the host alone is accepted and posts the 
   );
 });
 
+test("a 200 without a model name is outside the route's shape for either backend, refused at exit 1: the contract's answered record names its model, which the schema alone cannot hold", async () => {
+  const cases = [
+    { model: DECISIONS, route: "/v1/decisions", file: "decisions-no-model.json" },
+    { model: CHAT, route: "/chat/completions", file: "chat-no-model.json" },
+  ];
+
+  const failures = [];
+  for (const { model, route, file } of cases) {
+    failures.push(await rejection(exchanged(model, route, { file })));
+  }
+
+  expect(failures).toEqual(
+    cases.map(() => ({ message: "the route answered outside its shape: no model name", line: 1 })),
+  );
+});
+
 test("a probability outside [0, 1] from any route fails the record's schema, since the contract bounds it", async () => {
   const fake = fakeRoutes({ "/v1/decisions": { file: "decisions-out-of-range.json" } });
   const client = gatewayClient(GATEWAY_ENV, fake.fetch);
@@ -422,7 +412,7 @@ test("a reader that cancels the pipe after the first record, stdin still open: e
     Array.from({ length: 3 }, () => ({ file: "decisions.json" })),
     150,
   );
-  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
+  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: loopbackEnv(server) });
   child.stdin.write(`${TEXT_LINE}\n`.repeat(3));
   child.stdin.flush();
   const stdout = child.stdout.getReader();
@@ -445,7 +435,7 @@ for (const { name, stdin, answers } of HEAD) {
 
     const result = await run(SCRIPT, ["--model", DECISIONS], {
       stdin,
-      env: envOf(loopbackEnv(server)),
+      env: loopbackEnv(server),
       pipe: "head -n 1",
     });
 
@@ -539,7 +529,7 @@ test("every record written before a failure reaches a slow reader whole, with th
 
   const result = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${`${TEXT_LINE}\n`.repeat(count)}{}\n`,
-    env: envOf(loopbackEnv(server)),
+    env: loopbackEnv(server),
     pipe: "{ sleep 1.5; cat; }",
   });
 
@@ -552,7 +542,7 @@ test("every record written before a failure reaches a slow reader whole, with th
 
 test("stdin is read as it arrives: a record comes back while stdin stays open for the next request", async () => {
   using server = serve([{ file: "decisions.json" }, { file: "decisions.json" }]);
-  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
+  const child = spawn(SCRIPT, ["--model", DECISIONS], { env: loopbackEnv(server) });
   const stdout = child.stdout.getReader();
 
   child.stdin.write(`${TEXT_LINE}\n`);
@@ -573,7 +563,7 @@ test("stdin is read as it arrives: a record comes back while stdin stays open fo
 for (const { name, line, answers, stderr } of OPEN_STDIN) {
   test(`a failure while the caller holds stdin open still ends the process, exit 1 with the stderr line: ${name}`, async () => {
     using server = serve(answers);
-    const child = spawn(SCRIPT, ["--model", DECISIONS], { env: envOf(loopbackEnv(server)) });
+    const child = spawn(SCRIPT, ["--model", DECISIONS], { env: loopbackEnv(server) });
     child.stdin.write(`${line}\n`);
     child.stdin.flush();
 

@@ -92,6 +92,8 @@ test("numeric class names reach the route in the order offered, which an object 
       calibrated: true,
       input_tokens: 150,
       output_tokens: 0,
+      attempts: 1,
+      failure: null,
       answers: {
         kind: {
           type: "choice",
@@ -120,6 +122,8 @@ test("a question and a class named _proto pass the contract and come back whole"
       calibrated: true,
       input_tokens: 150,
       output_tokens: 0,
+      attempts: 1,
+      failure: null,
       answers: { _proto: { ...UNDERSCORE_ANSWER, confidence: 0.8 } },
     },
   ]);

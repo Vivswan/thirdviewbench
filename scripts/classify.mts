@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
-import type { Command } from "commander";
+import { type Command, InvalidArgumentError, Option } from "commander";
 import { APIError, type default as OpenAI } from "openai";
 
 import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
@@ -29,6 +29,15 @@ import {
   rooted,
   UsageError,
 } from "./classify/gateway.ts";
+import {
+  type Clock,
+  DEFAULT_POLICY,
+  type Failure,
+  type Outcome,
+  type Policy,
+  REAL_CLOCK,
+  withRetries,
+} from "./classify/retry.ts";
 import { command, EXIT_FAILED, type HelpText, refuse } from "./shared/cli.mts";
 import {
   errorCode,
@@ -44,6 +53,12 @@ export type { Classification, ClassifyRequest } from "./classify/backend.ts";
 /** The flag as commander spells it, in the help and in its errors. */
 const MODEL_FLAG = "--model <id>";
 
+/** A flag's whole number, as digits alone, since Number() would take a sign, an exponent or a hex form. Digits enough to read as Infinity are refused after Number(). */
+const WHOLE_NUMBER = /^\d+$/;
+
+/** A flag's seconds, as digits with an optional decimal part, for the same reason. */
+const SECONDS = /^\d+(?:\.\d+)?$/;
+
 /** The decision models as the --model help lists them, each by its id and route, from the catalog alone. */
 const DECISION_MODEL_HELP = [...DECISION_MODELS]
   .map(([id, backend]) => `${id} (POST ${backend.route})`)
@@ -53,7 +68,10 @@ const DECISION_MODEL_HELP = [...DECISION_MODELS]
 const HELP: HelpText = {
   description:
     "answers every question of each request line in one call, a choice with a probability per " +
-    "class and a yes-or-no with the probability of yes; one JSON line per request, in order",
+    "class and a yes-or-no with the probability of yes; one JSON line per request, in order. A " +
+    "429, 408, 5xx, connection or timeout failure is tried again with exponential backoff and " +
+    "full jitter, the route's Retry-After honoured, and a request whose attempts are spent is " +
+    "recorded with failure set, not fatal",
   input: ["requests.jsonl", "the requests to answer"],
   footer: {
     [`Credentials: the environment alone, set by ${PROFILE_EVAL}`]: {
@@ -65,16 +83,16 @@ const HELP: HelpText = {
       request:
         "the ClassifyRequest of src/thirdviewbench/contracts/classify.py: a state, its questions",
       record:
-        "its Classification, one answer per question, checked against " +
-        "generated/classify.schema.ts",
+        "its Classification, one answer per question, or with failure set and no answers once a " +
+        "request's attempts are spent, checked against generated/classify.schema.ts",
     },
     "Exits:": {
-      0: "every request answered",
+      0: "every request answered, or recorded with failure set once its attempts were spent",
       1:
         'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>}, ' +
         "when the requests could not be read, a line is not a request, an image cannot be read, " +
-        "the route answers with an error, or a record fails the schema, with every record " +
-        "answered before the failure already on stdout",
+        "the route refuses the request with a status the policy does not retry, or a record " +
+        "fails the schema, with every record answered before the failure already on stdout",
       2: "usage, a missing --model or environment variable included",
     },
   },
@@ -85,8 +103,15 @@ const AJV = new Ajv2020({ discriminator: true });
 const validateRequest = AJV.compile<ClassifyRequest>(classifyRequestSchema);
 const validateClassification = AJV.compile<Classification>(classificationSchema);
 
+/** The three flags of the retry policy, as commander hands them to `main`: the calls after the first, and the base and the cap of the sleeps in seconds. */
+export interface RetryFlags {
+  readonly retries: number;
+  readonly backoff: number;
+  readonly backoffCap: number;
+}
+
 /** The flags, as commander hands them to `main`. */
-interface Flags {
+interface Flags extends RetryFlags {
   readonly model: string;
 }
 
@@ -103,6 +128,12 @@ export interface ClassifyOptions {
 
   /** Aborted, the run ends: no further question is asked and the one in flight is abandoned. */
   readonly signal?: AbortSignal;
+
+  /** How a failed call is tried again; the owner's numbers, DEFAULT_POLICY, when absent. */
+  readonly policy?: Policy;
+
+  /** The sleep, the random number and the wall clock the retries use; the real ones when absent. */
+  readonly clock?: Clock;
 }
 
 /** The PNG at `path` as a data URL. A path that cannot be read is refused by its code. */
@@ -114,20 +145,35 @@ function dataUrl(path: string): string {
   }
 }
 
-/** The backend's answers for one request: the body it builds, posted to its route, and its reading of the reply. */
+/** The backend's answers for one request: the body it builds, posted to its route under the retry policy, and its reading of the reply, or the last failure once the attempts were spent. */
 async function asked(
   request: ClassifyRequest,
   backend: Backend,
   options: ClassifyOptions,
-): Promise<Answered> {
+): Promise<Outcome<Answered>> {
   const images = (request.images ?? []).map(dataUrl);
   const body = backend.body(request, options.model, images);
-  const reply = await options.client.post<unknown>(backend.route, {
-    body,
-    signal: options.signal,
-  });
+  // maxRetries 0 on the request itself: a client built elsewhere would otherwise retry under the policy.
+  const outcome = await withRetries(
+    () =>
+      options.client.post<unknown>(backend.route, {
+        body,
+        signal: options.signal,
+        maxRetries: 0,
+      }),
+    options.policy ?? DEFAULT_POLICY,
+    options.clock ?? REAL_CLOCK,
+    options.signal,
+  );
+  if ("failure" in outcome) return outcome;
 
-  return backend.answers(reply, request);
+  // An answered record names its model, which the contract holds and the schema cannot: a 200 without one is outside the route's shape.
+  const answered = backend.answers(outcome.value, request);
+  if (typeof answered.model !== "string" || answered.model === "") {
+    throw new ClassifyError("the route answered outside its shape: no model name");
+  }
+
+  return { value: answered, attempts: outcome.attempts };
 }
 
 /** The route's error as one message: the backend's own reading of it where it has one, else the message as sent. */
@@ -147,16 +193,8 @@ function failedAt(error: unknown, line: number, backend: Backend): ClassifyError
   return new ClassifyError(`the route answered outside its shape: ${first}`, line);
 }
 
-function recordOf(answered: Answered, backend: Backend, model: string): Classification {
-  const record: Classification = {
-    requested_model: model,
-    model: answered.model,
-    backend: backend.name,
-    calibrated: backend.calibrated,
-    input_tokens: answered.input_tokens,
-    output_tokens: answered.output_tokens,
-    answers: answered.answers,
-  };
+/** The record as the contract has it, refused as a schema failure otherwise. */
+function checkedRecord(record: Classification): Classification {
   if (!validateClassification(record)) {
     throw new ClassifyError(
       `the record fails the schema: ${AJV.errorsText(validateClassification.errors)}`,
@@ -164,6 +202,46 @@ function recordOf(answered: Answered, backend: Backend, model: string): Classifi
   }
 
   return record;
+}
+
+/** The record of a request the route answered, after `attempts` calls. */
+function answeredRecord(
+  answered: Answered,
+  attempts: number,
+  backend: Backend,
+  model: string,
+): Classification {
+  return checkedRecord({
+    requested_model: model,
+    model: answered.model,
+    backend: backend.name,
+    calibrated: backend.calibrated,
+    input_tokens: answered.input_tokens,
+    output_tokens: answered.output_tokens,
+    attempts,
+    failure: null,
+    answers: answered.answers,
+  });
+}
+
+/** The record of a request whose attempts were spent: the last failure, with no model, tokens or answers. */
+function exhaustedRecord(
+  failure: Failure,
+  attempts: number,
+  backend: Backend,
+  model: string,
+): Classification {
+  return checkedRecord({
+    requested_model: model,
+    model: null,
+    backend: backend.name,
+    calibrated: backend.calibrated,
+    input_tokens: null,
+    output_tokens: null,
+    attempts,
+    failure,
+    answers: {},
+  });
 }
 
 /** The first value `values` holds twice, or undefined. */
@@ -214,7 +292,12 @@ async function answered(
   checked(request, line);
 
   try {
-    return recordOf(await asked(request, backend, options), backend, options.model);
+    const outcome = await asked(request, backend, options);
+    if ("failure" in outcome) {
+      return exhaustedRecord(outcome.failure, outcome.attempts, backend, options.model);
+    }
+
+    return answeredRecord(outcome.value, outcome.attempts, backend, options.model);
   } catch (error) {
     if (options.signal?.aborted) return undefined;
     throw failedAt(error, line, backend);
@@ -226,13 +309,14 @@ async function answered(
  * gives its id, the repository's own catalog when none is given. One call per request answers all
  * of its questions.
  *
- * @yields one record per request, in request order, each as soon as its route answers, until the
- *   requests end or `options.signal` aborts
+ * @yields one record per request, in request order, each as soon as its route answers or its
+ *   attempts are spent, then with failure set and no answers, until the requests end or
+ *   `options.signal` aborts
  * @throws {UsageError} the client would not post the backend's route from the host's root, before
  *   any request is read
- * @throws {ClassifyError} an image cannot be read, the route answers with an error, or a record
- *   fails the schema; `line` is the request's 1-based position, and every record before it was
- *   already yielded
+ * @throws {ClassifyError} an image cannot be read, the route refuses with a status the policy does
+ *   not retry or answers outside its shape, or a record fails the schema; `line` is the request's
+ *   1-based position, and every record before it was already yielded
  */
 export async function* classify(
   requests: Iterable<ClassifyRequest> | AsyncIterable<ClassifyRequest>,
@@ -270,6 +354,35 @@ async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<
   }
 }
 
+/** A whole number, zero or more, for a flag; anything else is refused as commander refuses an invalid argument. */
+function wholeNumber(text: string): number {
+  const digits = text.trim();
+  if (!WHOLE_NUMBER.test(digits) || !Number.isFinite(Number(digits))) {
+    throw new InvalidArgumentError("a whole number, zero or more");
+  }
+
+  return Number(digits);
+}
+
+/** A number of seconds, zero or more, decimals allowed, for a flag; anything else is refused as commander refuses an invalid argument. */
+function seconds(text: string): number {
+  const figure = text.trim();
+  if (!SECONDS.test(figure) || !Number.isFinite(Number(figure))) {
+    throw new InvalidArgumentError("a number of seconds, zero or more");
+  }
+
+  return Number(figure);
+}
+
+/** The policy the three flags name, the seconds made milliseconds. */
+export function policyOf(flags: RetryFlags): Policy {
+  return {
+    retries: flags.retries,
+    backoffMs: flags.backoff * 1000,
+    capMs: flags.backoffCap * 1000,
+  };
+}
+
 /** The gateway client, or the refusal naming the eval line that sets what is missing. */
 function clientOrRefusal(program: Command, env: NodeJS.ProcessEnv): OpenAI {
   try {
@@ -294,7 +407,7 @@ async function main(path: string, flags: Flags, program: Command): Promise<void>
   // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {
     const requests = readRequests(path, reader.signal);
-    const options = { model: flags.model, client, signal: reader.signal };
+    const options = { model: flags.model, client, signal: reader.signal, policy: policyOf(flags) };
     for await (const record of classify(requests, options)) {
       if (reader.signal.aborted) break;
       await writeRecord(record);
@@ -317,6 +430,28 @@ if (import.meta.main) {
       MODEL_FLAG,
       `${DECISION_MODEL_HELP}, or a chat model that supports Structured Outputs (a JSON schema ` +
         "response format) and, when images are given, vision (POST /chat/completions)",
+    )
+    .addOption(
+      new Option(
+        "--retries <n>",
+        "the calls after the first on a 429, 408, 5xx, connection or timeout failure",
+      )
+        .argParser(wholeNumber)
+        .default(DEFAULT_POLICY.retries),
+    )
+    .addOption(
+      new Option(
+        "--backoff <seconds>",
+        "the first sleep's window, doubled per attempt, each sleep a random share of it unless the " +
+          "route sends Retry-After",
+      )
+        .argParser(seconds)
+        .default(DEFAULT_POLICY.backoffMs / 1000),
+    )
+    .addOption(
+      new Option("--backoff-cap <seconds>", "the cap on any one sleep, Retry-After included")
+        .argParser(seconds)
+        .default(DEFAULT_POLICY.capMs / 1000),
     )
     .action(main)
     .parseAsync();
