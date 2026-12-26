@@ -1,4 +1,4 @@
-"""The root check: one data tier against the layout, git's ignore rules, its sibling tiers, and its release manifest."""
+"""The root check: one data tier against the layout, git's ignore rules, its sibling tiers, and its release file."""
 
 import os
 import subprocess
@@ -25,8 +25,7 @@ PROFILES = "profiles/*/*.yaml"
 PROFILES_FOLDER = Path("profiles")
 CALIBRATION = Path("calibration")
 
-# The one tier that holds the calibration, replies and labels, once: data/private/. Any other tier's calibration/
-# is a layout problem, and its manifest reads the calibration as not present here.
+# Only the private tier may hold the calibration, its replies and labels: data/private/.
 CALIBRATION_TIER = "private"
 
 # What may sit under a tier, as globs over the path relative to the root, each with the contract that reads it.
@@ -50,7 +49,7 @@ SESSIONS = (f"{TRAJECTORY_FOLDERS}/{SESSION}", LINKED, HAYSTACK)
 # names no repository fails with another wording, and any other failure is a problem, never a skip.
 NOT_A_REPOSITORY = "fatal: not a git repository (or any"
 
-# A merge key folds other mappings into this one before any key is checked, so no manifest may hold one.
+# A merge key folds other mappings into this one before any key is checked, so no release file may hold one.
 MERGE_TAG = "tag:yaml.org,2002:merge"
 
 # The tag a mapping key's own text must resolve to: these files have plain string keys and nothing else.
@@ -58,7 +57,7 @@ STR_TAG = "tag:yaml.org,2002:str"
 
 
 class UsageError(Exception):
-    """--release does not pick one manifest: a usage error, exit 2, with no check reported."""
+    """--release does not pick one release file: a usage error, exit 2, with no check reported."""
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -431,7 +430,7 @@ def overlap(root: Path, listing: Listing) -> Outcome:
 
 
 def chosen_release(root: Path, listing: Listing, name: str | None) -> Path | None:
-    """The manifest to check, relative to the root: --release's file under releases/, else the one file there, else None when it holds none.
+    """The release file to check, relative to the root: --release's file under releases/, else the one file there, else None when it holds none.
 
     Raises:
         UsageError: --release names no file there, or is missing while releases/ holds several.
@@ -460,7 +459,7 @@ def chosen_release(root: Path, listing: Listing, name: str | None) -> Path | Non
 def trajectory_hash_problems(
     root: Path, listing: Listing, release: Release, stem: str
 ) -> list[str]:
-    """One line per trajectory the manifest names that the root lacks, or whose session.jsonl hashes to something else.
+    """One line per trajectory the release file names that the root lacks, or whose session.jsonl hashes to something else.
 
     A trajectory folder without session.jsonl, or an id two sources hold, is the layout check's problem,
     and gets no second line here.
@@ -496,7 +495,7 @@ def trajectory_hash_problems(
 def profile_standing(
     root: Path, listing: Listing, release: Release, stem: str
 ) -> tuple[str, list[str]]:
-    """How the manifest's profile hash stands against profiles/, as a note for the covered line and the problem when no file there has it."""
+    """How the release file's profile hash stands against profiles/, as a note for the covered line and the problem when no file there has it."""
 
     if release.profile_hash is None:
         return "no profile hash", []
@@ -544,7 +543,7 @@ def rewording_problems(listing: Listing, release: Release, stem: str) -> list[st
 def calibration_standing(
     root: Path, listing: Listing, release: Release, stem: str
 ) -> tuple[str, list[str]]:
-    """How the manifest's calibration hash stands against calibration/, as a note for the covered line and the problem when the folder hashes to something else."""
+    """How the release file's calibration hash stands against calibration/, as a note for the covered line and the problem when the folder hashes to something else."""
 
     if release.calibration_hash is None:
         return "no calibration hash", []
@@ -564,20 +563,20 @@ def calibration_standing(
     ]
 
 
-def manifest(
+def release_file(
     root: Path,
     listing: Listing,
     records: dict[Path, BaseModel],
     relative: Path | None,
 ) -> Outcome:
-    """The release manifest against the root: its trajectories by hash, its profile hash and its rewordings' profile names under profiles/, its calibration hash against calibration/.
+    """The release file against the root: its trajectories by hash, its profile hash and its rewordings' profile names under profiles/, its calibration hash against calibration/.
 
-    Skipped, and said, with no manifest to check. A manifest the loader or the contract refused is the
+    Skipped, and said, with no release file to check. A release file the loader or the contract refused is the
     layout check's problem, said here and not counted again.
     """
 
     if relative is None:
-        return Outcome("release", "skipped, no manifest under releases/", [])
+        return Outcome("release", "skipped, no release file under releases/", [])
 
     release = records.get(relative)
     if not isinstance(release, Release):
@@ -617,18 +616,18 @@ def on_one_line(outcome: Outcome) -> Outcome:
 def check(root: Path, release: str | None) -> list[Outcome]:
     """Every check over the root, in order: layout, ignored, overlap, release.
 
-    The manifest is chosen from the listing before any file is parsed, so a wrong --release is a usage
+    The release file is chosen from the listing before any file is parsed, so a wrong --release is a usage
     error whatever the files hold.
 
     Args:
         root: the tier, data/<tier>.
-        release: --release as given, None to take the one manifest under releases/.
+        release: --release as given, None to take the one release file under releases/.
 
     Returns:
         One Outcome per check, each with the problems it found, every line one line.
 
     Raises:
-        UsageError: --release does not pick one manifest.
+        UsageError: --release does not pick one release file.
         OSError: a folder under the root or beside it cannot be listed, or a file cannot be read.
     """
 
@@ -640,7 +639,7 @@ def check(root: Path, release: str | None) -> list[Outcome]:
         layout(root, listing, records, refusals),
         ignored(root, listing),
         overlap(root, listing),
-        manifest(root, listing, records, chosen),
+        release_file(root, listing, records, chosen),
     ]
 
     return [on_one_line(outcome) for outcome in outcomes]

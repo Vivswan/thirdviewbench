@@ -54,7 +54,7 @@ CLEAN = [
     "release: dev-0001 over trajectories 1, rewordings 2 for 1 profile(s), profile matched, calibration not present here",
 ]
 
-# The same run with a second manifest, dev-0002, named by --release.
+# The same run with a second release file, dev-0002, named by --release.
 TWO_RELEASES = [
     CLEAN[0].replace("releases 1", "releases 2"),
     *CLEAN[1:3],
@@ -97,7 +97,7 @@ def scratch_tiers(tmp_path: Path) -> Path:
 
 
 def private_tier(tiers: Path) -> Path:
-    """The personal tier moved to private, since a tests/data/root/private could never be committed, with a manifest over its trajectory and the calibration the public release records."""
+    """The personal tier moved to private, since a tests/data/root/private could never be committed, with a release file over its trajectory and the calibration the public release records."""
 
     private = tiers / "private"
     (tiers / "personal").rename(private)
@@ -448,7 +448,7 @@ def test_each_problem_is_one_stderr_line_and_the_count_closes(
 def test_every_symlink_is_a_layout_problem_and_none_is_followed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A symlinked releases/ holding a malformed manifest, a link to a session, and a link to nothing are each named, and the manifest behind the link is neither chosen nor read."""
+    """A symlinked releases/ holding a malformed release file, a link to a session, and a link to nothing are each named, and the release file behind the link is neither chosen nor read."""
 
     root = scratch_tiers(tmp_path) / "public"
     elsewhere = tmp_path / "elsewhere"
@@ -460,7 +460,7 @@ def test_every_symlink_is_a_layout_problem_and_none_is_followed(
 
     expected = clean_lines(root)
     expected[0] = expected[0].replace("releases 1", "releases 0")
-    expected[3] = "release: skipped, no manifest under releases/"
+    expected[3] = "release: skipped, no release file under releases/"
 
     assert run([str(root)], capsys) == (
         1,
@@ -604,7 +604,7 @@ def test_in_the_private_tier_the_calibration_hash_is_compared(
             [
                 CLEAN[0].replace("releases 1", "releases 0"),
                 *CLEAN[1:3],
-                "release: skipped, no manifest under releases/",
+                "release: skipped, no release file under releases/",
             ],
         ),
         (
@@ -666,7 +666,7 @@ def test_the_release_is_implied_by_one_file_and_asked_for_among_several(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A tier with one manifest needs no flag, two need --release, and a name with no file is a usage error: exit 2 with no check reported. The second manifest reworded nothing, the empty mapping."""
+    """A tier with one release file needs no flag, two need --release, and a name with no file is a usage error: exit 2 with no check reported. The second release file reworded nothing, the empty mapping."""
 
     root = scratch_tiers(tmp_path) / "public"
     if second:
@@ -796,10 +796,10 @@ def test_a_git_that_cannot_answer_is_a_problem_never_a_skip(
     )
 
 
-def test_a_wrong_release_is_a_usage_error_before_any_manifest_is_read(
+def test_a_wrong_release_is_a_usage_error_before_any_release_file_is_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The manifest is chosen from the listing before any file is parsed, so --release nope exits 2 with the files unreadable. The same files without the flag show the refusal bites: exit 1 on the first contract file."""
+    """The release file is chosen from the listing before any file is parsed, so --release nope exits 2 with the files unreadable. The same files without the flag show the refusal bites: exit 1 on the first contract file."""
 
     root = scratch_tiers(tmp_path) / "public"
 

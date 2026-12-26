@@ -1,4 +1,4 @@
-"""The hashes a release manifest records, lowercase hex as hexdigest writes them.
+"""The hashes a release file records, lowercase hex as hexdigest writes them.
 
 A file's hash, for a session or a profile, is sha256 over its bytes, what sha256sum prints. A folder's hash,
 for the calibration, is sha256 over its files in sorted relative-path order, each fed as its POSIX path, a

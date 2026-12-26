@@ -221,13 +221,13 @@ def add_root(commands: Commands) -> None:
 
     check_action = actions.add_parser(
         "check",
-        help="the tier against the layout and its contracts, git's ignore rules, the tiers beside it, and its release manifest",
+        help="the tier against the layout and its contracts, git's ignore rules, the tiers beside it, and its release file",
     )
     check_action.add_argument("root", type=folder, help="the tier, data/<tier>")
     check_action.add_argument(
         "--release",
         metavar="NAME",
-        help="the manifest under releases/ to check, implied when the folder holds one manifest",
+        help="the release file under releases/ to check, implied when the folder holds one release file",
     )
     check_action.set_defaults(run=run_root_check)
 

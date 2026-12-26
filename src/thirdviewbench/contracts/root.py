@@ -1,10 +1,10 @@
-"""The files of one data tier, data/<tier>: a source's source.yaml, a trajectory's task.json, a release manifest, and a profile."""
+"""The files of one data tier, data/<tier>: a source's source.yaml, a trajectory's task.json, a release file, and a profile."""
 
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, Strict, StrictStr
 
-# 64 lowercase hex digits, as hexdigest writes them: the one spelling of a hash a manifest may hold.
+# 64 lowercase hex digits, as hexdigest writes them: the one spelling of a hash a release file may hold.
 Hash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 RowKind = Literal["dev", "ranked", "unranked"]
