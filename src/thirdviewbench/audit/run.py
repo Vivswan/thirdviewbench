@@ -1,26 +1,36 @@
-"""The audit pass: the sessions under the paths, each turn's calls through the classify and render workers, one record per turn appended as it completes."""
+"""The audit pass: the sessions under the paths, several in flight at once, each turn's calls through the classify and render workers, one record per turn appended as it completes."""
 
+import contextlib
 import hashlib
 import json
-import sys
-from collections.abc import Iterator, Sequence
+import threading
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from itertools import batched
+from functools import partial
+from http import HTTPStatus
 from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from thirdviewbench.audit.known import KnownPair
-from thirdviewbench.audit.questions import QUESTION_VERSION, View, positive, questions
+from thirdviewbench.audit.parallel import Ended, Pressure, Ramp, in_flight, say
+from thirdviewbench.audit.questions import QUESTION_VERSION, positive, questions
 from thirdviewbench.audit.records import counts_of, done_turns, read_records
+from thirdviewbench.audit.retry import Answered, Clock, Death, Notice, Retry, resumed
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
 from thirdviewbench.audit.walk import Session, Unit, walk
 from thirdviewbench.contracts.audit import (
     AuditRecord,
     Call,
+    CallFailure,
     Counts,
+    FailedTurn,
     Plan,
     Rendered,
+    RouteFailure,
+    Run,
     ThirdView,
+    View,
+    WorkerFailure,
 )
 from thirdviewbench.contracts.classify import (
     Answer,
@@ -29,13 +39,19 @@ from thirdviewbench.contracts.classify import (
     PredicateAnswer,
 )
 from thirdviewbench.contracts.render import Render, RenderRequest
-from thirdviewbench.workers import SCRIPTS, run_worker
+from thirdviewbench.workers import SCRIPTS, WorkerError
 
 # The Copilot gateway's id for GPT-6 Luna Decisions. OpenAI's own API names the model gpt-6-luna.
 DEFAULT_MODEL = "gpt-6-luna-decisions"
 
 # Kept low: the reader confirms every positive, and a miss costs more than an extra.
 DEFAULT_THRESHOLD = 0.5
+
+# The sessions in flight at the start: a first guess, pending the ramp's measurement.
+DEFAULT_PARALLEL = 4
+
+# The most sessions the ramp reaches: generous, pending the same measurement.
+DEFAULT_PARALLEL_CAP = 16
 
 # The page height up to which the full page goes with the first screen: a cutoff chosen pending the first real run.
 FULL_PAGE_LIMIT = 2048
@@ -46,7 +62,29 @@ VIEWS: dict[str, tuple[View, ...]] = {
     "both": ("find", "second_view", "third_view"),
 }
 
+# The --views values, as the command line spells them.
 Views = Literal["text", "both"]
+
+
+@dataclass(frozen=True)
+class Audited:
+    """What the worker's runs said of a turn, with what its calls cost and said of the route.
+
+    Attributes:
+        result: the turn's record, or the turn as failed.
+        calls: the classify requests answered, an earlier run's that died on the turn included.
+        attempts: the route calls the worker reported for them, a failed call's included.
+        pressure: what the calls said of the route.
+    """
+
+    result: AuditRecord | FailedTurn
+    calls: int
+    attempts: int
+    pressure: Pressure
+
+
+# What a session's work hands back: its turns, and the notices from inside it.
+Outcome = Audited | Notice
 
 
 @dataclass(frozen=True)
@@ -60,7 +98,7 @@ class Workers:
 
 @dataclass(frozen=True)
 class Options:
-    """One run's command line, with the two dependencies a test replaces."""
+    """One run's command line, with the dependencies a test replaces: the workers, the tokenizer, the jitter's draw, the clock."""
 
     paths: Sequence[Path]
     out: Path
@@ -69,14 +107,82 @@ class Options:
     threshold: float = DEFAULT_THRESHOLD
     limit: int | None = None
     views: Views = "both"
+    parallel: int = DEFAULT_PARALLEL
+    parallel_cap: int = DEFAULT_PARALLEL_CAP
+    retry: Retry = field(default_factory=Retry)
+    clock: Clock = field(default_factory=Clock)
     workers: Workers = Workers()
     tokenizer: Tokenizer = field(default_factory=reference_tokenizer)
+
+    def __post_init__(self) -> None:
+        """Refuse a parallel below one or above its cap, the ramp's own invariant, so no run starts outside it."""
+
+        if not 1 <= self.parallel <= self.parallel_cap:
+            raise ValueError(
+                "--parallel runs from 1 to --parallel-cap, "
+                f"not {self.parallel} to {self.parallel_cap}"
+            )
+
+
+@dataclass
+class Tally:
+    """What the run wrote and lost so far, kept by the one thread that writes records.jsonl.
+
+    Attributes:
+        calls: the classify requests answered.
+        attempts: the route calls made for them, the failed turns' included.
+        failed: the turns lost, in order.
+        positives: per session id and log, the positive turns.
+        failures: per session id and log, the turns lost.
+    """
+
+    calls: int = 0
+    attempts: int = 0
+    failed: list[FailedTurn] = field(default_factory=list)
+    positives: dict[tuple[str, Path], int] = field(default_factory=dict)
+    failures: dict[tuple[str, Path], int] = field(default_factory=dict)
+
+    def take(self, session: Session, outcome: Outcome | Ended, sink: IO[str]) -> None:
+        """Count a turn's calls and write its record or keep its failure, say a notice, or say a session's end."""
+
+        key = (session.id, session.path)
+        match outcome:
+            case Audited(result=AuditRecord() as record):
+                sink.write(record.model_dump_json() + "\n")
+                sink.flush()
+                self.positives[key] = self.positives.get(key, 0) + record.positive
+            case Audited(result=FailedTurn() as failed):
+                self.failed.append(failed)
+                self.failures[key] = self.failures.get(key, 0) + 1
+                reasons = ", ".join(f"{f.call}: {f.error}" for f in failed.failures)
+                say(
+                    f"turn {failed.turn_index} of session {failed.session_id[:8]} failed, {reasons}"
+                )
+            case Notice():
+                say(outcome.text)
+            case Ended():
+                say(
+                    f"session {session.id[:8]}: {len(session.units)} turns, "
+                    f"{self.positives.get(key, 0)} positive, {self.failures.get(key, 0)} failed"
+                )
+
+        if isinstance(outcome, Audited):
+            self.calls += outcome.calls
+            self.attempts += outcome.attempts
 
 
 def records_path(out: Path) -> Path:
     """Where the records go under --out."""
 
     return out / "records.jsonl"
+
+
+def renders_folder(session: Session, out: Path) -> Path:
+    """Where one log's replies render under --out: a folder per log, so two sessions in flight never write one PNG at once."""
+
+    path_hash = hashlib.sha256(str(session.path).encode("utf-8")).hexdigest()[:8]
+
+    return out / "renders" / f"{session.id}-{path_hash}"
 
 
 def existing(options: Options) -> list[AuditRecord]:
@@ -123,6 +229,22 @@ def pending(
         yield session
 
 
+def claimed(
+    sessions: Iterator[Session], done: dict[str, set[str]]
+) -> Iterator[Session]:
+    """Each session, its units' turns added to `done` as it is handed out, so a later copy of the session in the walk audits none of them again.
+
+    A turn the session then loses stays claimed for the rest of the run, so a later copy in the same
+    walk skips it too. It has no record, so the rerun audits it from whichever copy comes first.
+    """
+
+    for session in sessions:
+        done.setdefault(session.id, set()).update(
+            unit.turn.uuid for unit in session.units
+        )
+        yield session
+
+
 def images_of(render: Render) -> list[str]:
     """The first screen, and the full page when it is taller and within the cutoff."""
 
@@ -163,25 +285,6 @@ def request_of(unit: Unit, render: Render | None, view: View) -> ClassifyRequest
     )
 
 
-def requests_of(
-    units: Sequence[Unit], renders: Sequence[Render | None], views: Sequence[View]
-) -> Iterator[ClassifyRequest]:
-    """Every call of the session in order: each unit's views, one after the other."""
-
-    for unit, render in zip(units, renders, strict=True):
-        for view in views:
-            yield request_of(unit, render, view)
-
-
-def rendered(units: Sequence[Unit], options: Options) -> list[Render]:
-    """Every unit's reply through the render worker, which serves a reply already under renders/ from there."""
-
-    out = str(options.out / "renders")
-    requests = (RenderRequest(text=unit.reply) for unit in units)
-
-    return list(run_worker(options.workers.render, ["--out", out], requests, Render))
-
-
 def probability_of(answer: Answer) -> float | None:
     """The probability of yes, None for a refusal. A choice answer never comes back for a yes-or-no question."""
 
@@ -192,7 +295,7 @@ def probability_of(answer: Answer) -> float | None:
 
 
 def call_of(classification: Classification) -> Call:
-    """The record's view of one classification: its route, its usage, its probabilities."""
+    """The record's view of one answered classification: its route, its usage, its attempts, its probabilities."""
 
     return Call(
         requested_model=classification.requested_model,
@@ -201,6 +304,7 @@ def call_of(classification: Classification) -> Call:
         question_version=QUESTION_VERSION,
         input_tokens=classification.input_tokens,
         output_tokens=classification.output_tokens,
+        attempts=classification.attempts,
         answers={
             name: probability_of(answer)
             for name, answer in classification.answers.items()
@@ -254,24 +358,209 @@ def record_of(
     )
 
 
-def audit_session(session: Session, options: Options) -> Iterator[AuditRecord]:
-    """The session's records, one per unit as its calls complete: rendered first, then classified in one worker run."""
+def failed_turn(unit: Unit, attempts: int, failures: list[CallFailure]) -> FailedTurn:
+    """The turn as lost: what it cost and every call that failed."""
+
+    return FailedTurn(
+        session_id=unit.turn.session_id,
+        path=unit.turn.path,
+        turn_index=unit.turn.turn_index,
+        uuid=unit.turn.uuid,
+        attempts=attempts,
+        failures=failures,
+    )
+
+
+def by_view(
+    views: Sequence[View], records: Sequence[Classification]
+) -> dict[View, Classification]:
+    """The records of one run for a group under their views, a run that died partway having the first views alone."""
+
+    return dict(zip(views, records, strict=False))
+
+
+def route_failures(calls: Mapping[View, Classification]) -> list[CallFailure]:
+    """Every call of the turn the route never answered, in the order asked."""
+
+    return [
+        RouteFailure(
+            kind="route",
+            call=view,
+            status=call.failure.status,
+            error=call.failure.message,
+        )
+        for view, call in calls.items()
+        if call.failure is not None
+    ]
+
+
+def answered_of(calls: Iterable[Classification]) -> int:
+    """The calls the route answered."""
+
+    return sum(call.failure is None for call in calls)
+
+
+def attempts_of(calls: Iterable[Classification]) -> int:
+    """The route calls the worker reported for the calls, retries included."""
+
+    return sum(call.attempts for call in calls)
+
+
+def route_pressure(calls: Iterable[Classification]) -> Pressure:
+    """What the calls said of the route: a rate limit once any failed on 429, else a retry once any failed or took more than one attempt."""
+
+    pressure: Pressure = "none"
+    for call in calls:
+        failed = call.failure is not None
+        if failed and call.failure.status == HTTPStatus.TOO_MANY_REQUESTS:
+            return "rate_limited"
+
+        if failed or call.attempts > 1:
+            pressure = "retried"
+
+    return pressure
+
+
+def lost_turn(
+    unit: Unit,
+    worker: Literal["classify", "render"],
+    runs: Sequence[Sequence[Classification]],
+    run: int,
+    error: WorkerError,
+    views: Sequence[View],
+) -> Audited:
+    """The turn as lost to a worker that died on it or refused it on its run number `run`, with every call any run answered for it first.
+
+    Their failures are listed before the worker's own, the answered ones and every reported attempt
+    counted once, and the ramp hears a retry at least. A render worker's death brings no calls.
+    """
+
+    calls = [call for answered in runs for call in answered]
+    worker_failure = WorkerFailure(
+        kind="worker", call=worker, error=str(error), run=run
+    )
+    failures = [
+        *(
+            failure
+            for answered in runs
+            for failure in route_failures(by_view(views, answered))
+        ),
+        worker_failure,
+    ]
+    pressure = route_pressure(calls)
+    if pressure == "none":
+        pressure = "retried"
+
+    return Audited(
+        failed_turn(unit, attempts_of(calls), failures),
+        answered_of(calls),
+        attempts_of(calls),
+        pressure,
+    )
+
+
+def turn_of(
+    unit: Unit,
+    render: Render | None,
+    answered: Answered[Classification],
+    views: Sequence[View],
+    options: Options,
+) -> Audited:
+    """The turn's record, or the turn as failed on every call the route never answered in any run, with the calls answered and every reported attempt counted, the earlier runs' that died on the turn included, and what they all said of the route.
+
+    A turn whose last run answered every call is recorded from that run alone, the earlier runs'
+    calls counted and heard and nothing more. One whose last run has a failed call is lost with
+    every failure any run reported and the turn's whole cost.
+    """
+
+    runs = [*answered.earlier, answered.records]
+    every = [call for run in runs for call in run]
+    calls = by_view(views, answered.records)
+    failures = [
+        failure for run in runs for failure in route_failures(by_view(views, run))
+    ]
+
+    if route_failures(calls):
+        result = failed_turn(unit, attempts_of(every), failures)
+    else:
+        result = record_of(unit, render, calls, options)
+
+    return Audited(
+        result, answered_of(every), attempts_of(every), route_pressure(every)
+    )
+
+
+def audit_session(
+    session: Session, stop: threading.Event, options: Options
+) -> Iterator[Outcome]:
+    """The session's outcomes, one per unit in order: its record, or the turn as failed, and a notice for each worker run that died, until `stop` is set.
+
+    The replies are rendered first, in a folder of this log's own under renders/, then classified in
+    one worker run, each run resumed past a worker that dies or a request it refuses.
+    """
 
     views = VIEWS[options.views]
-    renders: Sequence[Render | None] = [None] * len(session.units)
+    units = session.units
+    renders: dict[int, Render | None] = dict.fromkeys(range(len(units)))
+
     if "third_view" in views:
-        renders = rendered(session.units, options)
+        requests = [[RenderRequest(text=unit.reply)] for unit in units]
+        args = ["--out", str(renders_folder(session, options.out))]
+        for outcome in resumed(
+            options.workers.render,
+            args,
+            requests,
+            Render,
+            options.retry,
+            options.clock,
+            stop,
+        ):
+            if isinstance(outcome, Notice):
+                yield outcome
+            elif isinstance(outcome, Death):
+                del renders[outcome.index]
+                unit = units[outcome.index]
+                yield lost_turn(unit, "render", [], outcome.runs, outcome.error, views)
+            else:
+                (render,) = outcome.records
+                renders[outcome.index] = render
 
-    classifications = run_worker(
+    if stop.is_set():
+        return
+
+    kept = list(renders)
+    groups = [
+        [request_of(units[index], renders[index], view) for view in views]
+        for index in kept
+    ]
+    args = ["--model", options.model, *options.retry.args()]
+    for outcome in resumed(
         options.workers.classify,
-        ["--model", options.model],
-        requests_of(session.units, renders, views),
+        args,
+        groups,
         Classification,
-    )
-    per_unit = batched(classifications, len(views), strict=True)
+        options.retry,
+        options.clock,
+        stop,
+    ):
+        if isinstance(outcome, Notice):
+            yield outcome
+        elif isinstance(outcome, Death):
+            unit = units[kept[outcome.index]]
+            runs = [*outcome.earlier, outcome.answered]
+            yield lost_turn(unit, "classify", runs, outcome.runs, outcome.error, views)
+        else:
+            unit = units[kept[outcome.index]]
+            yield turn_of(unit, renders[kept[outcome.index]], outcome, views, options)
 
-    for unit, render, calls in zip(session.units, renders, per_unit, strict=True):
-        yield record_of(unit, render, dict(zip(views, calls, strict=True)), options)
+
+def pressure_of(outcome: Outcome) -> Pressure:
+    """What the outcome says of the route: a turn's calls' own word, and a worker run that died a retry."""
+
+    if isinstance(outcome, Notice):
+        return "retried"
+
+    return outcome.pressure
 
 
 def copy_name(session_id: str, content: bytes) -> str:
@@ -293,12 +582,12 @@ def ensure_copy(path: Path, session_id: str, out: Path) -> Path:
         return destination
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    partial = destination.with_suffix(".part")
+    partial_copy = destination.with_suffix(".part")
     try:
-        partial.write_bytes(content)
-        partial.replace(destination)
+        partial_copy.write_bytes(content)
+        partial_copy.replace(destination)
     except BaseException:
-        partial.unlink(missing_ok=True)
+        partial_copy.unlink(missing_ok=True)
         raise
 
     return destination
@@ -367,7 +656,7 @@ def plan(options: Options) -> Plan:
     done = done_turns(existing(options))
     turn_ids: dict[str, set[str]] = {}
     unit_counts: dict[str, int] = {}
-    for session in walk(options.paths, options.workers.sessions, done):
+    for session in claimed(walk(options.paths, options.workers.sessions, done), done):
         turn_ids.setdefault(session.id, set()).update(
             turn.uuid for turn in session.turns
         )
@@ -375,9 +664,6 @@ def plan(options: Options) -> Plan:
             continue
 
         unit_counts[session.id] = unit_counts.get(session.id, 0) + len(session.units)
-        done.setdefault(session.id, set()).update(
-            unit.turn.uuid for unit in session.units
-        )
 
     selected = list(unit_counts)[: options.limit]
     units = sum(unit_counts[session_id] for session_id in selected)
@@ -392,17 +678,42 @@ def plan(options: Options) -> Plan:
     )
 
 
-def audit(options: Options) -> Counts:
-    """Audit the pending sessions, appending each turn's record as it completes, then write and return the counts over every record.
+def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
+    """The run's record for counts.json: its settings, where the ramp went, its throughput, the turns it lost."""
 
-    When the run ends, every positive turn's uuid is held by a saved copy under sessions/: a positive no
-    copy holds yet is copied from a log of this run's walk that holds it, and one no log holds either
-    is listed in the counts and on stderr. counts.json is gone while the records are being extended, so
-    a failed run leaves no stale counts beside them.
+    rate = 0.0
+    if seconds > 0:
+        rate = tally.calls * 60 / seconds
+
+    return Run(
+        parallel=options.parallel,
+        parallel_cap=options.parallel_cap,
+        parallel_peak=ramp.peak,
+        parallel_end=ramp.target,
+        retries=options.retry.retries,
+        backoff=options.retry.backoff,
+        backoff_cap=options.retry.cap,
+        calls=tally.calls,
+        attempts=tally.attempts,
+        seconds=seconds,
+        calls_per_minute=rate,
+        failed=list(tally.failed),
+    )
+
+
+def audit(options: Options) -> Counts:
+    """Audit the pending sessions, --parallel at a time, appending each turn's record as it completes, one log's turns of one session id in order, then write and return the counts over every record.
+
+    A turn whose call failed past classify's retries, or whose worker died past the audit's, gets no
+    record: it is listed in the counts and on stderr, and a rerun audits it again. When the run ends,
+    every positive turn's uuid is held by a saved copy under sessions/: a positive no copy holds yet
+    is copied from a log of this run's walk that holds it, and one no log holds either is listed in
+    the counts and on stderr. counts.json is gone while the records are being extended, so a failed
+    run leaves no stale counts beside them.
 
     Raises:
         ValueError: records.jsonl was written under another tokenizer or threshold.
-        WorkerError: a worker failed, with the records appended before it standing for a rerun to resume after.
+        WorkerError: a worker exited on its usage, or the sessions worker failed, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
     """
 
     records = existing(options)
@@ -412,33 +723,48 @@ def audit(options: Options) -> Counts:
     options.out.mkdir(parents=True, exist_ok=True)
     (options.out / "counts.json").unlink(missing_ok=True)
     path = records_path(options.out)
+    started = options.clock.now()
 
     sources: dict[str, Path] = {}
-    with path.open("a", encoding="utf-8") as sink:
-        for number, session in enumerate(pending(options, done, sources), 1):
-            positives = 0
-            for record in audit_session(session, options):
-                sink.write(record.model_dump_json() + "\n")
-                sink.flush()
-                done.setdefault(record.session_id, set()).add(record.uuid)
-                if record.positive:
-                    positives += 1
+    sessions = claimed(pending(options, done, sources), done)
+    ramp = Ramp(target=options.parallel, cap=options.parallel_cap)
+    tally = Tally()
+    flight = in_flight(
+        sessions, partial(audit_session, options=options), pressure_of, ramp
+    )
 
-            print(
-                f"session {number}: {len(session.units)} turns, {positives} positive",
-                file=sys.stderr,
-            )
+    # Left suspended by an early exit, the walk would hold the sessions worker unwaited and its requests
+    # folder in place until garbage collection. The flight closes first, so its walk thread is done with
+    # the walk before the walk is closed.
+    with (
+        path.open("a", encoding="utf-8") as sink,
+        contextlib.closing(sessions),
+        contextlib.closing(flight),
+    ):
+        for session, outcome in flight:
+            tally.take(session, outcome, sink)
+
+    run = run_of(options, ramp, tally, options.clock.now() - started)
+    say(
+        f"run: {run.calls} calls ({run.attempts} route calls) in {run.seconds / 60:.1f} min, "
+        f"{run.calls_per_minute:.1f} calls/min, peak {run.parallel_peak} sessions in flight, "
+        f"{len(run.failed)} turn(s) failed"
+    )
 
     written = read_records(path)
     uncovered = cover_positives(written, sources, options.out)
     if uncovered:
-        print(
-            f"{len(uncovered)} positive turn(s) with no saved copy: {' '.join(uncovered)}",
-            file=sys.stderr,
+        say(
+            f"{len(uncovered)} positive turn(s) with no saved copy: {' '.join(uncovered)}"
         )
 
     counts = counts_of(
-        written, options.threshold, options.known, options.tokenizer.name, uncovered
+        written,
+        options.threshold,
+        options.known,
+        options.tokenizer.name,
+        uncovered,
+        run,
     )
     (options.out / "counts.json").write_text(
         counts.model_dump_json(indent=2) + "\n", encoding="utf-8"

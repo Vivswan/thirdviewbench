@@ -3,7 +3,7 @@
   "turns": 6,
   "calls": 18,
   "input_tokens": 9729,
-  "output_tokens": 198,
+  "output_tokens": 186,
   "positives": 1,
   "leaves": {
     "too_long": 1,
@@ -24,5 +24,19 @@
   },
   "tokenizer": "words",
   "threshold": 0.5,
-  "uncovered": []
+  "uncovered": [],
+  "run": {
+    "parallel": 1,
+    "parallel_cap": 3,
+    "parallel_peak": 1,
+    "parallel_end": 3,
+    "retries": 2,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "calls": 18,
+    "attempts": 18,
+    "seconds": 30.0,
+    "calls_per_minute": 36.0,
+    "failed": []
+  }
 }

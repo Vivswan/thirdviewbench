@@ -6,7 +6,7 @@ from pathlib import Path
 
 from thirdviewbench.audit.known import KnownPair, recall_of
 from thirdviewbench.audit.questions import LEAVES, RESTATED, hits
-from thirdviewbench.contracts.audit import AuditRecord, Call, Counts
+from thirdviewbench.contracts.audit import AuditRecord, Call, Counts, Run
 
 
 def read_records(path: Path) -> list[AuditRecord]:
@@ -47,8 +47,9 @@ def counts_of(
     known: Sequence[KnownPair] | None,
     tokenizer: str,
     uncovered: Sequence[str],
+    run: Run,
 ) -> Counts:
-    """The counts over the records, every one written under `threshold` and `tokenizer`, with the recall check when known pairs were given and the positives no saved copy holds."""
+    """The counts over the records, every one written under `threshold` and `tokenizer`, with the recall check when known pairs were given, the positives no saved copy holds, and the run that wrote the last of them."""
 
     calls = [call for record in records for call in calls_of(record)]
 
@@ -70,4 +71,5 @@ def counts_of(
         tokenizer=tokenizer,
         threshold=threshold,
         uncovered=list(uncovered),
+        run=run,
     )

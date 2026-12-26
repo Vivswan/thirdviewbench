@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 // A stand-in for scripts/render.mts in the Python tests: no browser, no PNG written. Each request is
-// checked against the RenderRequest schema as the real worker checks it. The record names the two
-// PNG paths under --out as the real one would, with the page's height read off the text: 100 px per
-// line, the first screen at least.
+// checked against the RenderRequest schema as the real worker checks it. The --out folder is made
+// as the real worker makes it, refused as the real one refuses it (one JSON line naming no reply,
+// exit 1), and the record names the two PNG paths under it as the real one would, with the page's
+// height read off the text: 100 px per line, the first screen at least.
 
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -53,6 +55,12 @@ const { values } = parseArgs({
   strict: true,
 });
 if (values.out === undefined) fail("--out <dir> is required");
+try {
+  mkdirSync(values.out, { recursive: true });
+} catch (error) {
+  const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
+  fail(`${code}: cannot write under --out`);
+}
 
 let line = 0;
 for await (const { text } of readLines("-", new AbortController().signal)) {

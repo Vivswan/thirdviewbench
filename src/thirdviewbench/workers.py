@@ -13,6 +13,9 @@ from pydantic import BaseModel, ValidationError
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 
+# How each worker's failure line names the request it failed on: classify its line, sessions its request, render the reply's text_hash. A line naming none failed before or outside any request.
+REQUEST_KEYS = ("line", "request", "text_hash")
+
 
 class WorkerError(Exception):
     """A worker exited non-zero, or exited before answering a request.
@@ -43,6 +46,15 @@ class WorkerError(Exception):
             where = f" on {self.report['path']}"
 
         super().__init__(f"{script.name} exited {code}{where}: {reason}")
+
+    @property
+    def on_request(self) -> bool:
+        """Whether the worker's failure line names the request it failed on, which a rerun of the others can get past. A line naming none is the worker's own failure."""
+
+        if self.report is None:
+            return False
+
+        return any(self.report.get(key) is not None for key in REQUEST_KEYS)
 
 
 def report_of(stderr: str) -> dict[str, object] | None:

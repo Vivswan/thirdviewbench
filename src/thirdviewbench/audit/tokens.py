@@ -1,9 +1,10 @@
-"""The reference tokenizer behind reply_tokens: tiktoken's o200k_base when the tokens extra is installed, else whitespace words."""
+"""The reference tokenizer behind reply_tokens: tiktoken's o200k_base, loaded on the first count."""
 
-import importlib.util
 from collections.abc import Callable
 from functools import cache
 from typing import NamedTuple
+
+import tiktoken
 
 
 class Tokenizer(NamedTuple):
@@ -18,17 +19,9 @@ class Tokenizer(NamedTuple):
         self.count("")
 
 
-def word_count(text: str) -> int:
-    """The whitespace-separated words of the text."""
-
-    return len(text.split())
-
-
 @cache
-def o200k_base() -> object:
+def o200k_base() -> tiktoken.Encoding:
     """The o200k_base encoding of tiktoken, loaded once, on the first count and never on a dry run."""
-
-    import tiktoken
 
     return tiktoken.get_encoding("o200k_base")
 
@@ -40,9 +33,6 @@ def o200k_count(text: str) -> int:
 
 
 def reference_tokenizer() -> Tokenizer:
-    """The tokenizer behind reply_tokens: tiktoken's o200k_base when the package is installed (`uv sync --extra tokens`), else words."""
-
-    if importlib.util.find_spec("tiktoken") is None:
-        return Tokenizer("words", word_count)
+    """The tokenizer behind reply_tokens: tiktoken's o200k_base, the one every record of a corpus run is counted with."""
 
     return Tokenizer("tiktoken o200k_base", o200k_count)

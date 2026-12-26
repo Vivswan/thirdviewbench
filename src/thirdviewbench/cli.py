@@ -1,22 +1,35 @@
 """The thirdviewbench command: one argparse tree, one branch per stage of the benchmark."""
 
 import argparse
-import subprocess
+import math
 import sys
 from pathlib import Path
 from typing import Protocol
 
 from thirdviewbench.audit.known import KnownPair, read_known
+from thirdviewbench.audit.retry import Retry
 from thirdviewbench.audit.run import (
     DEFAULT_MODEL,
+    DEFAULT_PARALLEL,
+    DEFAULT_PARALLEL_CAP,
     DEFAULT_THRESHOLD,
     Options,
     audit,
     plan,
 )
 from thirdviewbench.contracts.emit import emit
+from thirdviewbench.git import GitError, git, toplevel
 from thirdviewbench.root.check import UsageError, check
 from thirdviewbench.workers import ROOT, WorkerError
+
+# The retry settings as classify defaults them, the audit's defaults too.
+RETRY = Retry()
+
+# The audit's --out when none is given: the normal run's, under the main checkout's private tier.
+OUT_UNDER_MAIN = Path("private") / "audit"
+
+# The most retries a flag may ask for: past it a call spends hours on one request.
+MOST_RETRIES = 100
 
 
 class Commands(Protocol):
@@ -25,37 +38,66 @@ class Commands(Protocol):
     def add_parser(self, name: str, *, help: str) -> argparse.ArgumentParser: ...
 
 
+def main_checkout() -> Path:
+    """The main checkout's top level, which every worktree of this repository shares, so a run from a pinned worktree writes beside the runs before it. ROOT when git cannot say."""
+
+    asked = git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if asked.returncode != 0:
+        return ROOT
+
+    return Path(asked.stdout.strip()).parent
+
+
+def checkout_holding(path: Path) -> Path | None:
+    """The top level of the git checkout `path` sits in, or None outside any. Asked from the nearest part of the path that exists, since the path may not yet, which must be a folder for anything to be made under it."""
+
+    nearest = next(parent for parent in [path, *path.parents] if parent.exists())
+    if not nearest.is_dir():
+        raise argparse.ArgumentTypeError(
+            f"{nearest} is a file, so nothing can be made under it"
+        )
+
+    try:
+        return toplevel(nearest)
+    except GitError as error:
+        raise argparse.ArgumentTypeError(
+            f"git could not say which checkout holds {path}: {error}"
+        ) from error
+
+
 def output_folder(text: str) -> Path:
-    """The --out folder, resolved. Inside this repository only where git ignores, since measured data must never land where git would track it."""
+    """The --out folder, resolved. Inside a git checkout only where git ignores, since measured data must never land where git would track it, whichever checkout a run is started from."""
 
     path = Path(text).resolve()
     if path.exists() and not path.is_dir():
         raise argparse.ArgumentTypeError(f"{text} is a file, not a folder")
 
-    if not path.is_relative_to(ROOT):
+    checkout = checkout_holding(path)
+    if checkout is None:
         return path
 
     # Asked with a trailing slash, so git reads the path as a folder whether or not it exists yet. A bare name
     # that does not exist matches no folder-only rule, /work/ and !/data/public/ alike, and a file under the
     # folder would be answered by a rule over that one name, not for the rest the run writes.
-    asked = subprocess.run(
-        ["git", "-C", str(ROOT), "check-ignore", "-q", "--", f"{path}/"],
-        check=False,
-        capture_output=True,
-    )
+    asked = git(checkout, "check-ignore", "-q", "--", f"{path}/")
     if asked.returncode == 0:
         return path
 
     if asked.returncode == 1:
         raise argparse.ArgumentTypeError(
-            f"{text} sits inside the repository where git would track it. Pick a folder outside "
-            "the repository, or one git ignores, such as work/audit."
+            f"{text} sits inside the checkout {checkout} where git would track it. Pick a folder "
+            "outside any checkout, or one git ignores, such as work/audit."
         )
 
-    reason = asked.stderr.decode(errors="replace").strip()
     raise argparse.ArgumentTypeError(
-        f"git could not answer whether it ignores {text}: {reason}"
+        f"git could not answer whether it ignores {text}: {asked.stderr.strip()}"
     )
+
+
+def default_out() -> Path:
+    """The --out of a run that names none: OUT_UNDER_MAIN under the main checkout, through the same guard as a named one. Asked only when a run needs it, since it asks git."""
+
+    return output_folder(str(main_checkout() / OUT_UNDER_MAIN))
 
 
 def folder(text: str) -> Path:
@@ -97,6 +139,38 @@ def count(text: str) -> int:
     return value
 
 
+def at_least_one(text: str) -> int:
+    """A whole number, one or more."""
+
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text} is below one")
+
+    return value
+
+
+def retries(text: str) -> int:
+    """A number of retries, from zero to MOST_RETRIES."""
+
+    value = int(text)
+    if not 0 <= value <= MOST_RETRIES:
+        raise argparse.ArgumentTypeError(
+            f"{text} is not from 0 to {MOST_RETRIES} retries"
+        )
+
+    return value
+
+
+def seconds(text: str) -> float:
+    """A finite number of seconds, zero or more, never a negative zero, which the worker's grammar refuses."""
+
+    value = float(text)
+    if not math.isfinite(value) or math.copysign(1.0, value) < 0:
+        raise argparse.ArgumentTypeError(f"{text} is not a number of seconds")
+
+    return value
+
+
 def run_emit(args: argparse.Namespace) -> None:
     """Write the schema modules into args.out and print each path written."""
 
@@ -107,14 +181,29 @@ def run_emit(args: argparse.Namespace) -> None:
 def run_audit(args: argparse.Namespace) -> None:
     """Audit the sessions under args.paths, or under --dry-run count what a run would do, and print the result as JSON."""
 
+    if args.parallel_cap < args.parallel:
+        args.command.error(
+            f"--parallel-cap {args.parallel_cap} is below --parallel {args.parallel}"
+        )
+
+    out = args.out
+    if out is None:
+        try:
+            out = default_out()
+        except argparse.ArgumentTypeError as error:
+            args.command.error(f"--out: {error}")
+
     options = Options(
         paths=args.paths,
-        out=args.out,
+        out=out,
         known=args.known,
         model=args.model,
         threshold=args.threshold,
         limit=args.limit,
         views=args.views,
+        parallel=args.parallel,
+        parallel_cap=args.parallel_cap,
+        retry=Retry(retries=args.retries, backoff=args.backoff, cap=args.backoff_cap),
     )
 
     try:
@@ -155,11 +244,15 @@ def run_root_check(args: argparse.Namespace) -> None:
 
 
 def add_audit(commands: Commands) -> None:
-    """The audit branch: `thirdviewbench audit <path>... --out DIR [flags]`."""
+    """The audit branch: `thirdviewbench audit <path>... [--out DIR] [flags]`."""
 
     parser = commands.add_parser(
         "audit",
         help="one record per human turn of the session logs: eleven yes-or-no questions, three classify calls",
+    )
+    parser.description = (
+        "The defaults are the normal run, so a bare command with the logs resumes it. "
+        "A flag is a deviation from it."
     )
     parser.add_argument(
         "paths",
@@ -171,11 +264,11 @@ def add_audit(commands: Commands) -> None:
     parser.add_argument(
         "--out",
         type=output_folder,
-        required=True,
         help=(
             "where records.jsonl, sessions/ (flagged logs copied whole, named by session id and content "
-            "hash), renders/ and counts.json go: outside the repository, or inside it where git ignores, "
-            "such as work/audit. A rerun resumes after the turns already there."
+            "hash), renders/ (a folder per log) and counts.json go: outside the repository, or inside it "
+            "where git ignores. A rerun resumes after the turns already there "
+            f"(default: {OUT_UNDER_MAIN} under the main checkout, the normal run)"
         ),
     )
     parser.add_argument(
@@ -204,11 +297,56 @@ def add_audit(commands: Commands) -> None:
         help="the prediction calls. text asks the second view alone, both renders the reply for the third too (default: both)",
     )
     parser.add_argument(
+        "--parallel",
+        type=at_least_one,
+        default=DEFAULT_PARALLEL,
+        metavar="N",
+        help=(
+            "sessions in flight at once at the start, each with classify and render workers of its "
+            "own. Raised by one after each session that needed no retry, up to --parallel-cap, halved "
+            f"when a turn fails on a 429 (default: {DEFAULT_PARALLEL})"
+        ),
+    )
+    parser.add_argument(
+        "--parallel-cap",
+        type=at_least_one,
+        default=DEFAULT_PARALLEL_CAP,
+        metavar="N",
+        help=f"the most sessions in flight at once (default: {DEFAULT_PARALLEL_CAP})",
+    )
+    parser.add_argument(
+        "--retries",
+        type=retries,
+        default=RETRY.retries,
+        metavar="N",
+        help=(
+            "classify's retries after the first attempt of a call, on 429, 408, 5xx, a connection "
+            f"error or a timeout, never another 4xx (default: {RETRY.retries}, six calls in all)"
+        ),
+    )
+    parser.add_argument(
+        "--backoff",
+        type=seconds,
+        default=RETRY.backoff,
+        metavar="SECONDS",
+        help=(
+            "the base of classify's wait before a retry, doubled per retry, each wait a uniform draw "
+            f"from zero to the base, decimals allowed (default: {RETRY.backoff:g})"
+        ),
+    )
+    parser.add_argument(
+        "--backoff-cap",
+        type=seconds,
+        default=RETRY.cap,
+        metavar="SECONDS",
+        help=f"the cap on any one wait, Retry-After included (default: {RETRY.cap:g})",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="walk and count sessions and turns, send nothing, write nothing",
     )
-    parser.set_defaults(run=run_audit)
+    parser.set_defaults(run=run_audit, command=parser)
 
 
 def add_root(commands: Commands) -> None:
@@ -233,7 +371,7 @@ def add_root(commands: Commands) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The command tree: `thirdviewbench contracts emit [--out DIR]`, `thirdviewbench audit <path>... --out DIR`, and `thirdviewbench root check <root>`."""
+    """The command tree: `thirdviewbench contracts emit [--out DIR]`, `thirdviewbench audit <path>... [--out DIR]`, and `thirdviewbench root check <root>`."""
 
     root = argparse.ArgumentParser(
         prog="thirdviewbench",

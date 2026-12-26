@@ -474,10 +474,6 @@ source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
-]
-
-[package.optional-dependencies]
-tokens = [
     { name = "tiktoken" },
 ]
 
@@ -490,9 +486,8 @@ dev = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pyyaml", specifier = ">=6.0.5" },
-    { name = "tiktoken", marker = "extra == 'tokens'", specifier = ">=0.12" },
+    { name = "tiktoken", specifier = ">=0.12" },
 ]
-provides-extras = ["tokens"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9" }]

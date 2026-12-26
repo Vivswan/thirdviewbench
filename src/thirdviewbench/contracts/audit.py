@@ -1,6 +1,11 @@
 """The records the audit writes: one per human turn in records.jsonl, the counts over them in counts.json, a dry run's plan."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# The three classify calls of a turn, in the order asked.
+View = Literal["find", "second_view", "third_view"]
 
 
 class Call(BaseModel):
@@ -19,6 +24,10 @@ class Call(BaseModel):
     )
     output_tokens: int | None = Field(
         description="The response's output token count, None when it reports none."
+    )
+    attempts: int = Field(
+        ge=1,
+        description="The calls classify made to the route for this answer: 1 when the first was answered.",
     )
     answers: dict[str, float | None] = Field(
         description="The probability of yes per question name, None where the route refused the question."
@@ -86,8 +95,117 @@ class Recall(BaseModel):
     positive: int = Field(description="Of those, the pairs a positive record matches.")
 
 
+class RouteFailure(BaseModel):
+    """One call of a turn the route never answered, as the worker's record carries it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["route"]
+    call: View = Field(description="The view whose call failed.")
+    status: int | None = Field(
+        description="The HTTP status the route last answered, None for a connection error or a timeout."
+    )
+    error: str = Field(description="The failure as the worker worded it.")
+
+
+class WorkerFailure(BaseModel):
+    """A worker that died on the turn's request group or refused one of its requests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["worker"]
+    call: Literal["classify", "render"] = Field(
+        description="The worker that died or refused."
+    )
+    error: str = Field(description="The failure as the worker's exit worded it.")
+    run: int = Field(
+        ge=1,
+        description="The worker run the death or refusal came on, counted per request group from 1.",
+    )
+
+
+CallFailure = Annotated[RouteFailure | WorkerFailure, Field(discriminator="kind")]
+
+
+class FailedTurn(BaseModel):
+    """A turn the run could not record: a call failed past its retries, or a worker died or refused. It has no record, so a rerun audits it again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(description="The sessions record's session_id.")
+    path: str = Field(description="The session log's absolute path.")
+    turn_index: int = Field(description="The sessions record's turn_index.")
+    uuid: str = Field(description="The sessions record's uuid.")
+    attempts: int = Field(
+        ge=0,
+        description="The route calls the turn cost, as the worker reported them: retries included, none for a request the worker refused outright or died on before answering.",
+    )
+    failures: list[CallFailure] = Field(
+        min_length=1,
+        description="Every call of the turn that failed, in the order asked.",
+    )
+
+
+class Run(BaseModel):
+    """What one run of the audit did: its settings, the sessions in flight, its throughput, and the turns it could not record."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parallel: int = Field(
+        ge=1, description="--parallel: the sessions in flight at the start."
+    )
+    parallel_cap: int = Field(
+        ge=1, description="--parallel-cap: the most sessions in flight at once."
+    )
+    parallel_peak: int = Field(
+        ge=0, description="The most sessions in flight at once, never past the cap."
+    )
+    parallel_end: int = Field(
+        ge=1,
+        description="The sessions the ramp would have in flight when the run ended, from 1 to the cap.",
+    )
+    retries: int = Field(
+        ge=0,
+        description="--retries: classify's retries after the first attempt of a call.",
+    )
+    backoff: float = Field(
+        ge=0,
+        description="--backoff: classify's first wait before a retry, in seconds, doubled per retry.",
+    )
+    backoff_cap: float = Field(
+        ge=0, description="--backoff-cap: the cap on any one wait, in seconds."
+    )
+    calls: int = Field(
+        ge=0,
+        description="The classify requests answered this run, the failed turns' answered calls and those a worker answered before it died included.",
+    )
+    attempts: int = Field(
+        ge=0,
+        description="The route calls the worker reported this run: every recorded call's attempts, retries included, the failed turns' and the spent calls' too. A request the worker refused outright, a 4xx it never retries, reports none.",
+    )
+    seconds: float = Field(ge=0, description="The run's wall time.")
+    calls_per_minute: float = Field(ge=0, description="calls over the run's minutes.")
+    failed: list[FailedTurn] = Field(
+        description="The turns this run could not record, in the order they failed. A rerun audits them again."
+    )
+
+    @model_validator(mode="after")
+    def within_the_cap(self) -> "Run":
+        """Hold the ramp's numbers to its cap, which the schema cannot say across fields: the start, the peak and the end never past it."""
+
+        if (
+            max(self.parallel, self.parallel_peak, self.parallel_end)
+            > self.parallel_cap
+        ):
+            raise ValueError(
+                "parallel, parallel_peak and parallel_end never pass parallel_cap"
+            )
+
+        return self
+
+
 class Counts(BaseModel):
-    """The counts over every record in records.jsonl."""
+    """The counts over every record in records.jsonl, and the run that wrote the last of them."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -113,6 +231,7 @@ class Counts(BaseModel):
     uncovered: list[str] = Field(
         description="The uuids of positive turns no saved copy under sessions/ holds: their log went away before a copy was made. Empty when the run ends sound."
     )
+    run: Run = Field(description="The run that wrote these counts.")
 
 
 class Plan(BaseModel):

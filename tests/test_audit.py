@@ -1,26 +1,53 @@
-"""The audit over the hand-written logs under tests/data/audit, with stand-ins for the classify and render workers: no network, no browser."""
+"""The audit over the hand-written logs under tests/data/audit, with stand-ins for the classify and render workers: no browser, and no network but tiktoken's one fetch of o200k_base into its cache when the cache is cold."""
 
 import argparse
 import contextlib
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 from collections.abc import Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel, ValidationError
 
 import thirdviewbench.audit.walk as walk_module
 from thirdviewbench.audit.known import read_known
-from thirdviewbench.audit.run import Options, Views, Workers, audit, plan
-from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer, word_count
-from thirdviewbench.audit.walk import reply_before, session_files
-from thirdviewbench.cli import build_parser, output_folder
-from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan, Recall
+from thirdviewbench.audit.parallel import Ramp, in_flight
+from thirdviewbench.audit.questions import LEAVES, RESTATED
+from thirdviewbench.audit.retry import Answered, Clock, Death, Retry, resumed
+from thirdviewbench.audit.run import (
+    Audited,
+    Options,
+    Views,
+    Workers,
+    audit,
+    lost_turn,
+    plan,
+    turn_of,
+)
+from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
+from thirdviewbench.audit.walk import Session, Unit, reply_before, session_files
+from thirdviewbench.cli import build_parser, default_out, main_checkout, output_folder
+from thirdviewbench.contracts.audit import (
+    AuditRecord,
+    Counts,
+    FailedTurn,
+    Plan,
+    Recall,
+    RouteFailure,
+    Run,
+    WorkerFailure,
+)
+from thirdviewbench.contracts.classify import Classification
 from thirdviewbench.contracts.sessions import Turn
 from thirdviewbench.workers import ROOT, WorkerError
 
@@ -33,8 +60,28 @@ AGENT_LOG = LOGS / "agent-0a0a0a0a.jsonl"
 STAND_INS = ROOT / "tests" / "helpers" / "workers"
 FORBIDDEN = STAND_INS / "forbidden.mts"
 WORKERS = Workers(classify=STAND_INS / "classify.mts", render=STAND_INS / "render.mts")
-WORDS = Tokenizer("words", word_count)
+
+# A count with no encoding to load, so the tests pin numbers a reader can check by eye.
+WORDS = Tokenizer("words", lambda text: len(text.split()))
 KNOWN = read_known(DATA / "known.tsv")
+SESSION_TWO = "22222222-2222-4222-8222-222222222222"
+SESSION_THREE = "33333333-3333-4333-8333-333333333333"
+FAILING = (DATA / "failing.jsonl").read_bytes()
+CRASHED = "classify.mts exited 3: the stand-in crashed"
+REFUSED = "classify.mts exited 1: POST /v1/decisions: the stand-in was asked to fail"
+ECHO = STAND_INS / "echo.mts"
+
+# Two retries, so a worker that dies loses a turn on its third run, and the jitter's draw at its top, so every wait is its base.
+RETRY = Retry(retries=2, backoff=1.0, cap=60.0, uniform=max)
+
+# What every reading of the test clock moves it on by, so a run's wall time is its readings and its waits.
+TICK = 30.0
+
+# The run's own line, as the expected run under one tick says it.
+RUN_LINE = (
+    "run: 18 calls (18 route calls) in 0.5 min, 36.0 calls/min, peak 1 sessions in flight, "
+    "0 turn(s) failed"
+)
 
 # The expected files name the repository root as <root>, which every comparison fills in.
 EXPECTED_RECORDS = (
@@ -42,6 +89,62 @@ EXPECTED_RECORDS = (
 )
 EXPECTED_COUNTS = (DATA / "counts.json").read_text(encoding="utf-8")
 EXPECTED_LINES = EXPECTED_RECORDS.splitlines(keepends=True)
+EXPECTED_RUN = Counts.model_validate_json(EXPECTED_COUNTS).run
+
+# A copy of session one that shares its first turn and then diverges: another reply, then a positive turn.
+DIVERGENT = ONE.splitlines(keepends=True)[0] + b"".join(
+    json.dumps(record).encode() + b"\n"
+    for record in (
+        {
+            "type": "assistant",
+            "sessionId": SESSION_ONE,
+            "uuid": "0a0a0011-0000-4000-8000-000000000000",
+            "timestamp": "2026-01-03T09:00:06.000Z",
+            "message": {
+                "id": "msg_a9",
+                "role": "assistant",
+                "model": "example-model",
+                "content": [{"type": "text", "text": "Different."}],
+            },
+        },
+        {
+            "type": "user",
+            "sessionId": SESSION_ONE,
+            "uuid": "0a0a0012-0000-4000-8000-000000000000",
+            "timestamp": "2026-01-03T09:01:00.000Z",
+            "message": {"role": "user", "content": "Fine. [pushback]"},
+        },
+    )
+)
+
+
+class FakeClock:
+    """A clock the tests drive: a reading moves it on by TICK and a sleep by its length, so no test waits and every wall time is pinned."""
+
+    def __init__(self) -> None:
+        self.time = 0.0
+        self.waits: list[float] = []
+
+    def now(self) -> float:
+        """The time, moved on by TICK for the next reading."""
+
+        now = self.time
+        self.time += TICK
+        return now
+
+    def sleep(self, seconds: float, stop: threading.Event) -> None:
+        """Keep the wait and move the time on by it, unless the run is stopped."""
+
+        if stop.is_set():
+            return
+
+        self.waits.append(seconds)
+        self.time += seconds
+
+    def clock(self) -> Clock:
+        """This clock as the run takes it."""
+
+        return Clock(now=self.now, sleep=self.sleep)
 
 
 def options(
@@ -51,10 +154,14 @@ def options(
     views: Views = "both",
     threshold: float = 0.5,
     limit: int | None = None,
+    clock: FakeClock | None = None,
     workers: Workers = WORKERS,
     tokenizer: Tokenizer = WORDS,
 ) -> Options:
-    """One run's options over the hand-written logs, every worker but sessions a stand-in."""
+    """One run's options over the hand-written logs, every worker but sessions a stand-in, under RETRY, one session at a time with a cap of three, and a clock of the test's or a fresh one."""
+
+    if clock is None:
+        clock = FakeClock()
 
     return Options(
         paths=paths,
@@ -64,9 +171,60 @@ def options(
         threshold=threshold,
         limit=limit,
         views=views,
+        parallel=1,
+        parallel_cap=3,
+        retry=RETRY,
+        clock=clock.clock(),
         workers=workers,
         tokenizer=tokenizer,
     )
+
+
+def run_under(parallel: int, parallel_cap: int, **changes: object) -> Run:
+    """The expected run's record under another ramp, and any other field changed."""
+
+    return EXPECTED_RUN.model_copy(
+        update={"parallel": parallel, "parallel_cap": parallel_cap, **changes}
+    )
+
+
+def by_session(lines: Sequence[str]) -> dict[str, list[str]]:
+    """The record lines per session id, in file order."""
+
+    grouped: dict[str, list[str]] = {}
+    for line in lines:
+        grouped.setdefault(json.loads(line)["session_id"], []).append(line)
+
+    return grouped
+
+
+def renders(out: Path) -> list[str]:
+    """The folder names under renders/, sorted."""
+
+    return sorted(path.name for path in (out / "renders").iterdir())
+
+
+def marked(marker: str, tmp_path: Path, after: bytes = b'"Thanks.') -> Path:
+    """A copy of the first log with `marker` written after the text `after`, the "Thanks." turn's by default, under tmp_path."""
+
+    log = tmp_path / "logs" / "one.jsonl"
+    log.parent.mkdir(exist_ok=True)
+    log.write_bytes(ONE.replace(after, after + b" " + marker.encode()))
+    return log
+
+
+def lost(
+    session_id: str, path: Path, turn_index: int, uuid: str, attempts: int
+) -> dict[str, object]:
+    """The fields of a lost turn but its failures, for a FailedTurn literal."""
+
+    return {
+        "session_id": session_id,
+        "path": str(path),
+        "turn_index": turn_index,
+        "uuid": uuid,
+        "attempts": attempts,
+    }
 
 
 def records_text(out: Path) -> str:
@@ -93,12 +251,6 @@ def copies(out: Path) -> list[str]:
         return []
 
     return sorted(path.name for path in folder.iterdir())
-
-
-def log_line(record: dict[str, object]) -> bytes:
-    """One record of a hand-built session log."""
-
-    return json.dumps(record).encode() + b"\n"
 
 
 def records_of(out: Path) -> list[AuditRecord]:
@@ -130,12 +282,13 @@ def a_turn(index: int, replies: list[str]) -> Turn:
 
 
 def test_a_run_writes_the_records_the_counts_and_the_flagged_log(
-    tmp_path: Path,
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The record per turn, the counts over them, and the byte-identical copy of a flagged log drift silently without this pin.
+    """The record per turn, the counts over them, the run's own line, and the byte-identical copy of a flagged log drift silently without this pin.
 
-    The refusal turn, the leaf without an overall, the reply one turn back, the full-page rule
-    and the recall check all sit in the expected files.
+    The refusal turn, the leaf without an overall, the reply one turn back, the full-page rule,
+    the recall check, the run's settings and its throughput under the test clock all sit in the
+    expected files. Each log renders in a folder of its own.
     """
 
     out = tmp_path / "out"
@@ -147,6 +300,897 @@ def test_a_run_writes_the_records_the_counts_and_the_flagged_log(
     assert counts == Counts.model_validate_json(EXPECTED_COUNTS)
     assert copies(out) == [copy_name(ONE)]
     assert (out / "sessions" / copy_name(ONE)).read_bytes() == ONE
+    assert [name[:36] for name in renders(out)] == [SESSION_ONE, SESSION_TWO]
+    assert all(re.fullmatch(r".{36}-[0-9a-f]{8}", name) for name in renders(out))
+    assert capsys.readouterr().err.splitlines()[-1] == RUN_LINE
+
+
+def test_sessions_in_flight_together_write_whole_records_in_order_per_session(
+    tmp_path: Path,
+) -> None:
+    """Two sessions audited at once must leave every record whole and each session's turns in order, with the counts the sequential run gives.
+
+    A writer that interleaved partial lines, or reordered a session's turns, would drift silently,
+    since the lines across sessions may come in any order. The end of the ramp pins that the cap
+    held. Whether both were in flight at once depends on the walk's timing, which the flight's own
+    test pins with a barrier.
+    """
+
+    out = tmp_path / "out"
+
+    counts = audit(replace(options(out), parallel=2, parallel_cap=2))
+
+    lines = records_text(out).splitlines(keepends=True)
+    assert sorted(lines) == sorted(EXPECTED_LINES)
+    assert by_session(lines) == by_session(EXPECTED_LINES)
+    assert counts.run.model_dump(exclude={"parallel_peak"}) == run_under(
+        2, 2, parallel_end=2
+    ).model_dump(exclude={"parallel_peak"})
+    assert copies(out) == [copy_name(ONE)]
+
+
+@pytest.mark.parametrize("parallel", [1, 3], ids=["one at a time", "three in flight"])
+def test_a_session_whose_turn_is_refused_loses_that_turn_and_the_others_stand(
+    parallel: int, tmp_path: Path
+) -> None:
+    """A request the worker refuses is one turn lost, listed for the rerun, and never the run's end: the other sessions, in flight beside it or not, finish whole.
+
+    The refusal's text reaches the list, and a dry run afterwards finds the lost turn pending.
+    """
+
+    out = tmp_path / "out"
+    paths = (LOGS, DATA / "failing.jsonl")
+
+    counts = audit(replace(options(out, paths=paths), parallel=parallel))
+
+    assert counts.turns == 7
+    assert counts.run.failed == [
+        FailedTurn(
+            **lost(
+                SESSION_THREE,
+                DATA / "failing.jsonl",
+                2,
+                "0c0c0005-0000-4000-8000-000000000000",
+                0,
+            ),
+            failures=[
+                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1)
+            ],
+        )
+    ]
+    grouped = by_session(records_text(out).splitlines(keepends=True))
+    assert [json.loads(line)["uuid"][:8] for line in grouped.pop(SESSION_THREE)] == [
+        "0c0c0003"
+    ]
+    assert grouped == by_session(EXPECTED_LINES)
+    assert plan(options(out, paths=paths)) == Plan(
+        sessions=3, done=2, selected=1, turns=3, units=1, calls=3
+    )
+
+
+def zombie_children() -> list[int]:
+    """The pids of this process's children that exited and were never waited for, as Linux lists them under /proc. Empty where there is no /proc."""
+
+    zombies = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            state, ppid = stat.read_text().rsplit(")", 1)[1].split()[:2]
+        except (OSError, ValueError):
+            continue
+
+        if state == "Z" and int(ppid) == os.getpid():
+            zombies.append(int(stat.parent.name))
+
+    return zombies
+
+
+def test_an_early_exit_closes_the_walk_with_its_worker_reaped_and_its_requests_folder_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run that ends early, on a usage exit here, must close the walk it left suspended, so the sessions worker is waited for and its requests folder removed at once, not at garbage collection.
+
+    The exception keeps the run's frame alive, as a caller's handler would, so a walk left to the
+    collector still holds both here. The requests folder is read off the worker's own command line.
+    """
+
+    folders: list[Path] = []
+    run = walk_module.run_worker
+
+    def noted(
+        script: Path,
+        args: Sequence[str],
+        requests: Iterable[BaseModel],
+        record: type[Turn],
+    ) -> Iterator[Turn]:
+        folders.append(Path(args[0]).parent)
+        return run(script, args, requests, record)
+
+    monkeypatch.setattr(walk_module, "run_worker", noted)
+    log = tmp_path / "usage.jsonl"
+    log.write_bytes(FAILING.replace(b"[fail]", b"[usage]"))
+
+    with pytest.raises(WorkerError, match=re.escape("classify.mts exited 2: usage")):
+        audit(options(tmp_path / "out", paths=(log, LOGS)))
+
+    assert ([folder.exists() for folder in folders], zombie_children()) == ([False], [])
+
+
+@pytest.mark.parametrize(
+    ("parallel", "failing_first", "whole", "left"),
+    [(3, False, [SESSION_ONE, SESSION_TWO], 1), (1, True, [], 7)],
+    ids=["three in flight", "one at a time, the failing log first"],
+)
+def test_a_worker_that_exits_on_its_usage_ends_the_run_after_the_sessions_in_flight(
+    parallel: int, failing_first: bool, whole: list[str], left: int, tmp_path: Path
+) -> None:
+    """A usage exit is nothing a rerun of the worker mends, so the run ends on it: no session starts after it, the ones in flight beside it write their records, and the error is raised last.
+
+    The error is the worker's, the failed session's records before the exit stand, no counts.json
+    is left, and once the log is mended a rerun resumes with what is left.
+    """
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "counts.json").write_text("{}", encoding="utf-8")
+    log = tmp_path / "usage.jsonl"
+    log.write_bytes(FAILING.replace(b"[fail]", b"[usage]"))
+    paths = (log, LOGS) if failing_first else (LOGS, log)
+
+    with pytest.raises(WorkerError, match=re.escape("classify.mts exited 2: usage")):
+        audit(replace(options(out, paths=paths), parallel=parallel))
+
+    grouped = by_session(records_text(out).splitlines(keepends=True))
+    assert [json.loads(line)["uuid"][:8] for line in grouped.pop(SESSION_THREE)] == [
+        "0c0c0003"
+    ]
+    assert grouped == {
+        session_id: lines
+        for session_id, lines in by_session(EXPECTED_LINES).items()
+        if session_id in whole
+    }
+    assert not (out / "counts.json").exists()
+
+    log.write_bytes(FAILING.replace(b" [fail]", b""))
+
+    assert plan(options(out, paths=paths)).units == left
+    assert audit(replace(options(out, paths=paths), parallel=3)).turns == 8
+
+
+def test_a_turn_failed_past_the_retries_is_listed_and_audited_again_on_the_rerun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call the route failed past classify's retries loses its turn alone: listed with its status and the turn's whole cost, it halves the ramp, the session's other turns stand, and the rerun audits it.
+
+    The failed call's three attempts beside the turn's two answered calls pin the pass-through of
+    --retries to the worker and the count of answered calls, the empty waits that the audit itself
+    never slept for it, and the second run, answered, pins the per-turn resume.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = marked("[429 x1]", tmp_path)
+    clock = FakeClock()
+
+    counts = audit(
+        replace(options(out, paths=(log,), clock=clock), parallel=2, parallel_cap=4)
+    )
+
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0a0a0003",
+        "0a0a0007",
+        "0a0a0009",
+    ]
+    assert counts.run == run_under(
+        2,
+        4,
+        parallel_peak=1,
+        parallel_end=1,
+        calls=11,
+        attempts=14,
+        calls_per_minute=22.0,
+        failed=[
+            FailedTurn(
+                **lost(SESSION_ONE, log, 2, "0a0a0005-0000-4000-8000-000000000000", 5),
+                failures=[
+                    RouteFailure(
+                        kind="route",
+                        call="find",
+                        status=429,
+                        error="POST /v1/decisions: 429 status code (no body)",
+                    )
+                ],
+            )
+        ],
+    )
+    assert clock.waits == []
+    assert plan(options(out, paths=(log,))) == Plan(
+        sessions=1, done=0, selected=1, turns=5, units=1, calls=3
+    )
+
+    rerun = audit(options(out, paths=(log,)))
+
+    assert rerun.run.failed == []
+    assert sorted(record.uuid[:8] for record in records_of(out)) == [
+        "0a0a0003",
+        "0a0a0005",
+        "0a0a0007",
+        "0a0a0009",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("markers", "waits", "recorded", "failed"),
+    [
+        ([("[crash x2]", b'"Thanks.')], [1.0, 2.0], 4, 0),
+        ([("[crash]", b'"Thanks.')], [1.0, 2.0], 3, 1),
+        (
+            [("[crash x2]", b'"Thanks.'), ("[crash x1]", b'"Try again.')],
+            [1.0, 2.0, 1.0],
+            4,
+            0,
+        ),
+    ],
+    ids=[
+        "dies twice, then answers",
+        "dies on every run",
+        "dies twice on one turn, once on the next, and answers both",
+    ],
+)
+def test_a_worker_that_dies_runs_again_after_a_doubling_wait_and_then_loses_the_turn(
+    markers: list[tuple[str, bytes]],
+    waits: list[float],
+    recorded: int,
+    failed: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A worker that dies is run again from the turn it died on, after a wait that doubles from --backoff, and past --retries runs in a row on one turn that turn is lost and the next one audited.
+
+    A fixed wait, a wait that did not double, a run that started over from the session's first
+    turn, a death that ended the session, or a turn's deaths charged to the next turn's budget
+    would drift silently. The clock is the test's, so nothing sleeps.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = ONE
+    for marker, after in markers:
+        log = log.replace(after, after + b" " + marker.encode())
+    path = tmp_path / "one.jsonl"
+    path.write_bytes(log)
+    clock = FakeClock()
+
+    counts = audit(options(out, paths=(path,), clock=clock))
+
+    assert clock.waits == waits
+    assert len(records_of(out)) == recorded
+    assert [turn.attempts for turn in counts.run.failed] == [0] * failed
+    assert [turn.failures for turn in counts.run.failed] == [
+        [WorkerFailure(kind="worker", call="classify", error=CRASHED, run=3)]
+    ] * failed
+
+
+def test_a_turn_lost_after_a_spent_call_lists_that_failure_beside_the_refusal(
+    tmp_path: Path,
+) -> None:
+    """A turn whose find call spent its retries and whose second view the worker then refused is lost with both failures listed, the spent call's attempts counted, and the rate limit heard.
+
+    A run that kept the refusal alone would hide the 429, and one that counted the spent call as
+    answered would overstate the calls. The reply's marker reaches the next turn too, whose find
+    call is refused outright.
+    """
+
+    out = tmp_path / "out"
+    log = tmp_path / "one.jsonl"
+    log.write_bytes(
+        ONE.replace(b'"Thanks.', b'"Thanks. [429]').replace(
+            b'"a.txt, b.txt."', b'"a.txt, b.txt. [fail]"'
+        )
+    )
+
+    counts = audit(replace(options(out, paths=(log,)), parallel=2, parallel_cap=4))
+
+    assert [record.uuid[:8] for record in records_of(out)] == ["0a0a0003", "0a0a0009"]
+    assert counts.run.failed == [
+        FailedTurn(
+            **lost(SESSION_ONE, log, 2, "0a0a0005-0000-4000-8000-000000000000", 3),
+            failures=[
+                RouteFailure(
+                    kind="route",
+                    call="find",
+                    status=429,
+                    error="POST /v1/decisions: 429 status code (no body)",
+                ),
+                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1),
+            ],
+        ),
+        FailedTurn(
+            **lost(SESSION_ONE, log, 3, "0a0a0007-0000-4000-8000-000000000000", 0),
+            failures=[
+                WorkerFailure(kind="worker", call="classify", error=REFUSED, run=1)
+            ],
+        ),
+    ]
+    assert (counts.run.calls, counts.run.attempts, counts.run.parallel_end) == (6, 9, 1)
+
+
+def test_the_calls_a_worker_answered_before_it_died_are_counted_and_the_turn_comes_again_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker that dies between a turn's calls has answered paid calls no record will hold: they count in the run's calls and attempts, and the turn is asked again from its first call.
+
+    The marker sits in the first turn's reply, so the find call dies on the first run and the second
+    view on the next, each answered call before a death a route call the run would otherwise
+    count short.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = marked("[crash x1]", tmp_path, after=b"Here is the folder, file by file.")
+    clock = FakeClock()
+
+    counts = audit(options(out, paths=(log,), clock=clock))
+
+    assert clock.waits == [1.0, 2.0]
+    assert (len(records_of(out)), counts.run.failed) == (4, [])
+    assert (counts.run.calls, counts.run.attempts) == (13, 13)
+
+
+def test_a_worker_that_fails_outside_any_request_ends_the_run(tmp_path: Path) -> None:
+    """A render worker that cannot make its --out folder fails before any reply, which no rerun on the next turn mends: the run ends on it, with no turn marked lost and no counts.json written.
+
+    A run that read it as a refusal of each turn would finish clean with nothing rendered.
+    """
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "renders").write_text("not a folder", encoding="utf-8")
+
+    with pytest.raises(WorkerError, match=re.escape("cannot write under --out")):
+        audit(options(out))
+
+    assert (records_text(out), (out / "counts.json").exists()) == ("", False)
+
+
+@pytest.mark.parametrize(
+    ("second_log", "turns", "positives", "kept", "folders"),
+    [
+        (ONE, 4, 1, [ONE], 1),
+        (DIVERGENT, 5, 2, [ONE, DIVERGENT], 2),
+    ],
+    ids=["identical copies", "divergent copies"],
+)
+def test_two_copies_of_one_log_in_flight_at_once_audit_each_turn_once(
+    second_log: bytes,
+    turns: int,
+    positives: int,
+    kept: list[bytes],
+    folders: int,
+    tmp_path: Path,
+) -> None:
+    """A second copy of a session reached while the first is in flight must audit none of the turns the first holds, and divergent copies in flight together must each render in a folder of their own and each be kept.
+
+    The turns are claimed when the session starts, not when its records land, so the copy sees
+    them taken. Under two sessions in flight both copies would otherwise be sent whole.
+    """
+
+    out = tmp_path / "out"
+    first = tmp_path / "a" / "one.jsonl"
+    second = tmp_path / "b" / "one.jsonl"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first.write_bytes(ONE)
+    second.write_bytes(second_log)
+
+    counts = audit(
+        replace(options(out, paths=(first, second)), parallel=2, parallel_cap=2)
+    )
+
+    assert (counts.turns, counts.positives) == (turns, positives)
+    assert copies(out) == sorted(copy_name(content) for content in kept)
+    assert [name[:36] for name in renders(out)] == [SESSION_ONE] * folders
+
+
+def classification(**fields: object) -> Classification:
+    """One stand-in classification as the real contract takes it: answered under the given fields, or spent when they say so."""
+
+    answered = {
+        "requested_model": "m",
+        "model": "m-1",
+        "backend": "decisions",
+        "calibrated": True,
+        "input_tokens": 10,
+        "output_tokens": 11,
+        "attempts": 1,
+        "failure": None,
+        "answers": {
+            name: {"type": "predicate", "probability": 0.1, "confidence": None}
+            for name in ["pushback", *LEAVES, RESTATED]
+        },
+    }
+
+    return Classification.model_validate({**answered, **fields})
+
+
+def test_a_spent_classification_fails_the_turn_with_every_failure_listed_and_the_rate_limit_heard() -> (
+    None
+):
+    """A spent record of the real contract, model None, tokens None, answers empty, must never reach the record's Call, whose model is a string.
+
+    The turn fails with every failed call listed, its answered calls and every attempt counted,
+    and a 429 anywhere in the turn heard as a rate limit. A path that built the record first would
+    raise on the spent call, and one that read the first failure alone would miss the rate limit
+    behind a 500.
+    """
+
+    unit = Unit(
+        turn=a_turn(1, ["x"]),
+        reply="x",
+        turns_back=0,
+    )
+    spent = {"model": None, "input_tokens": None, "output_tokens": None, "answers": {}}
+    calls = {
+        "find": classification(
+            **spent,
+            attempts=3,
+            failure={
+                "kind": "status",
+                "status": 500,
+                "message": "POST /v1/decisions: 500",
+            },
+        ),
+        "second_view": classification(attempts=2),
+        "third_view": classification(
+            **spent,
+            attempts=6,
+            failure={
+                "kind": "status",
+                "status": 429,
+                "message": "POST /v1/decisions: 429",
+            },
+        ),
+    }
+
+    views = list(calls)
+    turn = turn_of(
+        unit, None, Answered(0, list(calls.values())), views, options(Path("unused"))
+    )
+
+    assert turn == Audited(
+        result=FailedTurn(
+            session_id="s",
+            path="s.jsonl",
+            turn_index=1,
+            uuid="u1",
+            attempts=11,
+            failures=[
+                RouteFailure(
+                    kind="route",
+                    call="find",
+                    status=500,
+                    error="POST /v1/decisions: 500",
+                ),
+                RouteFailure(
+                    kind="route",
+                    call="third_view",
+                    status=429,
+                    error="POST /v1/decisions: 429",
+                ),
+            ],
+        ),
+        calls=1,
+        attempts=11,
+        pressure="rate_limited",
+    )
+
+
+class Echoed(BaseModel):
+    """What the echo worker writes back per request line."""
+
+    line: int
+    request: dict[str, object]
+
+
+class Line(RootModel[dict[str, object]]):
+    """One request line of the echo worker, written as given."""
+
+
+def a_session(name: str) -> Session:
+    """A session with nothing in it but its name, for the flight alone."""
+
+    return Session(id=name, path=Path(f"{name}.jsonl"), turns=[], units=[])
+
+
+def test_a_turn_answered_whole_but_failed_keeps_the_earlier_runs_failures_and_cost() -> (
+    None
+):
+    """A turn whose last run answered every call but with one spent, after an earlier run spent another and died, is lost with both failures listed and every attempt of every run counted.
+
+    The refusal path keeps the earlier runs. This path, the group answered whole, would otherwise
+    read the last run alone: three attempts and the 503, the 429 and its two attempts gone while
+    the run's totals held them.
+    """
+
+    unit = Unit(turn=a_turn(1, ["x"]), reply="x", turns_back=0)
+    spent = {"model": None, "input_tokens": None, "output_tokens": None, "answers": {}}
+    earlier = classification(
+        **spent,
+        attempts=2,
+        failure={"kind": "status", "status": 429, "message": "POST /v1/decisions: 429"},
+    )
+    final = [
+        classification(),
+        classification(
+            **spent,
+            attempts=2,
+            failure={
+                "kind": "status",
+                "status": 503,
+                "message": "POST /v1/decisions: 503",
+            },
+        ),
+        classification(),
+    ]
+    views = ["find", "second_view", "third_view"]
+
+    turn = turn_of(
+        unit, None, Answered(0, final, [[earlier]]), views, options(Path("unused"))
+    )
+
+    assert turn == Audited(
+        result=FailedTurn(
+            session_id="s",
+            path="s.jsonl",
+            turn_index=1,
+            uuid="u1",
+            attempts=6,
+            failures=[
+                RouteFailure(
+                    kind="route",
+                    call="find",
+                    status=429,
+                    error="POST /v1/decisions: 429",
+                ),
+                RouteFailure(
+                    kind="route",
+                    call="second_view",
+                    status=503,
+                    error="POST /v1/decisions: 503",
+                ),
+            ],
+        ),
+        calls=2,
+        attempts=6,
+        pressure="rate_limited",
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"parallel": 5},
+        {"parallel_peak": 4},
+        {"parallel_end": 0},
+        {"calls": -1},
+        {"attempts": -1},
+        {"seconds": -1.0},
+    ],
+    ids=[
+        "a start past the cap",
+        "a peak past the cap",
+        "an end below one",
+        "calls below zero",
+        "attempts below zero",
+        "seconds below zero",
+    ],
+)
+def test_the_run_record_refuses_numbers_outside_its_bounds(
+    changes: dict[str, object],
+) -> None:
+    """counts.json's run must refuse what no run can produce, as the lost turn's record already does, so a writer's slip never lands as a plausible number. Each case breaks one bound of the expected run, whose cap is three."""
+
+    with pytest.raises(ValidationError):
+        Run.model_validate({**EXPECTED_RUN.model_dump(), **changes})
+
+
+def test_a_turn_lost_after_a_restart_keeps_the_failures_and_cost_of_the_earlier_runs() -> (
+    None
+):
+    """A worker that spent a call, died, and on its next run refused the turn's first request loses the turn with the spent call's failure listed and its attempts counted, once, beside the refusal.
+
+    A lost turn that read the last run alone would drop the 429 and cost nothing, while the run's
+    totals had already counted them.
+    """
+
+    unit = Unit(turn=a_turn(1, ["x"]), reply="x", turns_back=0)
+    spent = classification(
+        model=None,
+        input_tokens=None,
+        output_tokens=None,
+        answers={},
+        attempts=2,
+        failure={"kind": "status", "status": 429, "message": "POST /v1/decisions: 429"},
+    )
+    refusal = WorkerError(
+        Path("classify.mts"), 1, '{"error": "line 1: refused", "path": "-", "line": 1}'
+    )
+
+    turn = lost_turn(
+        unit,
+        "classify",
+        [[spent], []],
+        2,
+        refusal,
+        ["find", "second_view", "third_view"],
+    )
+
+    assert turn == Audited(
+        result=FailedTurn(
+            session_id="s",
+            path="s.jsonl",
+            turn_index=1,
+            uuid="u1",
+            attempts=2,
+            failures=[
+                RouteFailure(
+                    kind="route",
+                    call="find",
+                    status=429,
+                    error="POST /v1/decisions: 429",
+                ),
+                WorkerFailure(
+                    kind="worker",
+                    call="classify",
+                    error="classify.mts exited 1: line 1: refused",
+                    run=2,
+                ),
+            ],
+        ),
+        calls=0,
+        attempts=2,
+        pressure="rate_limited",
+    )
+
+
+def test_a_resumed_run_hands_every_earlier_partial_to_the_group_that_loses_them() -> (
+    None
+):
+    """A group a worker dies on run after run must reach its loss with every record each run answered, one list per run, so nothing a run answered is counted twice or lost.
+
+    The echo worker answers the first request and quits on the second, every run alike, so under
+    two retries the group is lost on the third run with two earlier partials and the last run's own.
+    """
+
+    clock = FakeClock()
+    groups = [[Line({"name": "a"}), Line({"quit": True})]]
+
+    handed = [
+        outcome
+        for outcome in resumed(
+            ECHO, [], groups, Echoed, RETRY, clock.clock(), threading.Event()
+        )
+        if isinstance(outcome, Death)
+    ]
+
+    echoed = Echoed(line=1, request={"name": "a"})
+    assert [
+        (death.index, death.runs, death.answered, death.earlier) for death in handed
+    ] == [(0, 3, [echoed], [[echoed], [echoed]])]
+    assert clock.waits == [1.0, 2.0]
+
+
+def test_the_flight_runs_sessions_at_once_up_to_the_target() -> None:
+    """Two sessions under a target of two must run at the same time, which the recorded peak alone cannot prove: each session's work waits at a barrier for the other, and gives up after five seconds."""
+
+    together = threading.Barrier(2, timeout=5)
+
+    def work(session: Session, stop: threading.Event) -> Iterator[str]:
+        together.wait()
+        if not stop.is_set():
+            yield session.id
+
+    ramp = Ramp(target=2, cap=2)
+    outcomes = [
+        outcome
+        for _session, outcome in in_flight(
+            iter([a_session("a"), a_session("b")]), work, lambda _outcome: "none", ramp
+        )
+        if isinstance(outcome, str)
+    ]
+
+    assert (sorted(outcomes), ramp.peak) == (["a", "b"], 2)
+
+
+def test_an_interrupt_lets_every_answered_outcome_through_before_the_run_ends() -> None:
+    """The user's interrupt, wherever it lands, must end the run on KeyboardInterrupt only after every outcome already answered reached the consumer, and must start nothing new.
+
+    One session's work interrupts the process after its second outcome and waits for the stop
+    before its third, which still reaches the consumer. The second session, parked behind a target
+    of one, never starts.
+    """
+
+    outcomes: list[str] = []
+
+    def work(session: Session, stop: threading.Event) -> Iterator[str]:
+        yield f"{session.id}1"
+        yield f"{session.id}2"
+        os.kill(os.getpid(), signal.SIGINT)
+        stop.wait(5)
+        yield f"{session.id}3"
+
+    with pytest.raises(KeyboardInterrupt):
+        for _session, outcome in in_flight(
+            iter([a_session("a"), a_session("b")]),
+            work,
+            lambda _outcome: "none",
+            Ramp(target=1, cap=2),
+        ):
+            if isinstance(outcome, str):
+                outcomes.append(outcome)
+
+    assert outcomes == ["a1", "a2", "a3"]
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_the_flight_hands_back_outcomes_while_the_walk_is_still_reading() -> None:
+    """A session's outcomes must reach the consumer while the walk is still reading the next log, so an interrupt during a long walk loses nothing already answered.
+
+    The walk here blocks after its first session until the consumer has seen three outcomes, and
+    gives up after five seconds. A flight that walked before draining would wait out those five
+    seconds and hand the outcomes back only after the walk failed.
+    """
+
+    seen = threading.Event()
+    walk: list[str] = []
+
+    def sessions() -> Iterator[Session]:
+        yield a_session("a")
+        if not seen.wait(5):
+            raise RuntimeError("the consumer never saw the outcomes")
+        walk.append("released")
+
+    def work(session: Session, stop: threading.Event) -> Iterator[str]:
+        for number in range(3):
+            if stop.is_set():
+                return
+            yield f"{session.id}{number}"
+
+    outcomes: list[str] = []
+    for _session, outcome in in_flight(
+        sessions(), work, lambda _outcome: "none", Ramp(target=2, cap=2)
+    ):
+        if isinstance(outcome, str):
+            outcomes.append(outcome)
+        if len(outcomes) == 3:
+            seen.set()
+
+    assert (outcomes, walk) == (["a0", "a1", "a2"], ["released"])
+
+
+def test_a_resumed_run_sends_no_request_once_stopped() -> None:
+    """Once the consumer is gone no further request may reach the worker, whose answer no one would write. The echo worker answers what it is sent, so a second group echoed would be a request sent after the stop."""
+
+    stop = threading.Event()
+    groups = [
+        [Line({"name": "a"}), Line({"name": "b"})],
+        [Line({"name": "c"}), Line({"name": "d"})],
+    ]
+
+    handed = []
+    for outcome in resumed(ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop):
+        handed.append(outcome)
+        stop.set()
+
+    assert handed == [
+        Answered(
+            0,
+            [
+                Echoed(line=1, request={"name": "a"}),
+                Echoed(line=2, request={"name": "b"}),
+            ],
+            [],
+        )
+    ]
+
+
+def test_the_retry_flags_reach_the_worker_as_plain_decimals() -> None:
+    """The worker's grammar takes plain decimals: a small backoff that Python would print in exponent form must go through with every digit of its shortest spelling and no rounding, and the doubling must stop before a float overflows."""
+
+    retry = Retry(retries=5, backoff=0.00001, cap=60.0, uniform=max)
+
+    assert retry.args() == [
+        "--retries",
+        "5",
+        "--backoff",
+        "0.00001",
+        "--backoff-cap",
+        "60.0",
+    ]
+    assert Retry(backoff=1.23456789).args()[3] == "1.23456789"
+    assert retry.wait(2000) == 60.0
+
+
+@pytest.mark.parametrize(
+    ("parallel", "cap"), [(0, 4), (5, 4)], ids=["below one", "above the cap"]
+)
+def test_a_ramp_outside_one_to_its_cap_is_refused_where_it_is_built(
+    parallel: int, cap: int
+) -> None:
+    """The command line refuses a parallel outside one to its cap, and so must the ramp and the options themselves, or a caller past the command line would start more sessions than the pool has threads for."""
+
+    with pytest.raises(ValueError, match="runs from 1 to"):
+        Ramp(target=parallel, cap=cap)
+
+    with pytest.raises(ValueError, match="runs from 1 to"):
+        replace(options(Path("unused")), parallel=parallel, parallel_cap=cap)
+
+
+def test_the_reference_tokenizer_counts_alike_from_every_thread() -> None:
+    """Every session's thread counts reply tokens through the one encoding the main thread loaded. A count that differed or failed off the main thread would drift silently into the records."""
+
+    tokenizer = reference_tokenizer()
+    tokenizer.load()
+    texts = [
+        "Here is the folder, file by file.",
+        "a.txt, b.txt.",
+        "Done. <|endoftext|>",
+    ] * 20
+    expected = [tokenizer.count(text) for text in texts]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        counted = list(pool.map(tokenizer.count, texts))
+
+    assert counted == expected
+
+
+def test_the_ramp_raises_per_clean_session_holds_on_a_retry_and_halves_on_a_rate_limit() -> (
+    None
+):
+    """The sessions in flight must grow while the route answers first time, stand still at the end of a session that needed a retry while a clean one beside it still raises, and halve when it rate-limits, never past the cap or below one.
+
+    A ramp that grew under pressure, charged one session's retry to another, or never shrank,
+    would drift silently into the route's limit.
+    """
+
+    ramp = Ramp(target=4, cap=6)
+    said = [
+        ramp.pressed_by("d", "retried"),
+        ramp.pressed_by("e", "retried"),
+        ramp.session_ended("f"),
+        ramp.session_ended("d"),
+        ramp.session_ended("e"),
+        ramp.session_ended("a"),
+        ramp.session_ended("b"),
+        ramp.pressed_by("g", "rate_limited"),
+        ramp.pressed_by("g", "rate_limited"),
+        ramp.pressed_by("h", "rate_limited"),
+        ramp.session_ended("g"),
+        ramp.session_ended("h"),
+        ramp.session_ended("i"),
+    ]
+
+    assert said == [
+        None,
+        None,
+        "parallel 5: raised, a session ended with no retry",
+        None,
+        None,
+        "parallel 6: raised, a session ended with no retry",
+        None,
+        "parallel 3: halved, a call failed on a rate limit",
+        "parallel 1: halved, a call failed on a rate limit",
+        None,
+        None,
+        None,
+        "parallel 2: raised, a session ended with no retry",
+    ]
+    assert (ramp.target, ramp.pressed) == (2, set())
 
 
 def test_overlapping_paths_audit_each_turn_once(tmp_path: Path) -> None:
@@ -293,7 +1337,7 @@ def test_the_threshold_gates_the_positives_the_leaves_and_the_copy(
         (0.6, WORDS, "under the threshold 0.5, not words under 0.6"),
         (
             0.5,
-            Tokenizer("other", word_count),
+            Tokenizer("other", WORDS.count),
             "with the tokenizer words under the threshold 0.5, not other under 0.5",
         ),
     ],
@@ -312,32 +1356,6 @@ def test_a_rerun_under_another_threshold_or_tokenizer_is_refused(
 
     with pytest.raises(ValueError, match=reason):
         plan(options(out, threshold=threshold, tokenizer=tokenizer))
-
-
-def test_a_worker_failure_leaves_the_records_before_it_standing(tmp_path: Path) -> None:
-    """A run that buffered a session's records until its end would lose the paid calls before a failure, and a counts.json left from the run before would describe records that no longer match it.
-
-    The failure's line must name the request order find, second view.
-    """
-
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "records.jsonl").write_text(EXPECTED_LINES[0], encoding="utf-8")
-    (out / "counts.json").write_text("{}", encoding="utf-8")
-
-    with pytest.raises(WorkerError) as failure:
-        audit(options(out, paths=(DATA / "failing.jsonl",), views="text"))
-
-    assert failure.value.report == {
-        "error": "POST /v1/decisions: the stand-in was asked to fail",
-        "path": "-",
-        "line": 3,
-    }
-    assert [(record.turn_index, record.uuid[:8]) for record in records_of(out)] == [
-        (1, "0a0a0003"),
-        (1, "0c0c0003"),
-    ]
-    assert not (out / "counts.json").exists()
 
 
 def test_two_copies_of_one_log_are_one_session_counted_and_audited_once(
@@ -477,33 +1495,7 @@ def test_divergent_copies_of_a_session_count_once_and_are_each_kept(
     first.parent.mkdir()
     second.parent.mkdir()
     first.write_bytes(ONE)
-    divergent = (
-        ONE.splitlines(keepends=True)[0]
-        + log_line(
-            {
-                "type": "assistant",
-                "sessionId": SESSION_ONE,
-                "uuid": "0a0a0011-0000-4000-8000-000000000000",
-                "timestamp": "2026-01-03T09:00:06.000Z",
-                "message": {
-                    "id": "msg_a9",
-                    "role": "assistant",
-                    "model": "example-model",
-                    "content": [{"type": "text", "text": "Different."}],
-                },
-            }
-        )
-        + log_line(
-            {
-                "type": "user",
-                "sessionId": SESSION_ONE,
-                "uuid": "0a0a0012-0000-4000-8000-000000000000",
-                "timestamp": "2026-01-03T09:01:00.000Z",
-                "message": {"role": "user", "content": "Fine. [pushback]"},
-            }
-        )
-    )
-    second.write_bytes(divergent)
+    second.write_bytes(DIVERGENT)
 
     assert plan(options(out, paths=(first, second))) == Plan(
         sessions=1, done=0, selected=1, turns=6, units=5, calls=15
@@ -512,9 +1504,9 @@ def test_divergent_copies_of_a_session_count_once_and_are_each_kept(
     counts = audit(options(out, paths=(first, second)))
 
     assert (counts.turns, counts.positives) == (5, 2)
-    assert copies(out) == sorted([copy_name(ONE), copy_name(divergent)])
+    assert copies(out) == sorted([copy_name(ONE), copy_name(DIVERGENT)])
     assert (out / "sessions" / copy_name(ONE)).read_bytes() == ONE
-    assert (out / "sessions" / copy_name(divergent)).read_bytes() == divergent
+    assert (out / "sessions" / copy_name(DIVERGENT)).read_bytes() == DIVERGENT
 
 
 def test_a_copy_with_a_cut_last_line_still_covers_its_positives(tmp_path: Path) -> None:
@@ -696,6 +1688,15 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         ["--limit", "-1"],
         ["--out", str(ROOT / "src" / "audit-out")],
         ["--known", str(DATA / "missing.tsv")],
+        ["--parallel", "0"],
+        ["--parallel-cap", "0"],
+        ["--parallel", "4", "--parallel-cap", "2"],
+        ["--retries", "-1"],
+        ["--backoff", "nan"],
+        ["--backoff", "inf"],
+        ["--backoff", "-0"],
+        ["--backoff-cap", "-1"],
+        ["--retries", "101"],
     ],
     ids=[
         "threshold nan",
@@ -704,38 +1705,42 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         "limit below zero",
         "out inside the repository",
         "known file missing",
+        "parallel zero",
+        "parallel cap zero",
+        "parallel cap below parallel",
+        "retries below zero",
+        "backoff nan",
+        "backoff infinite",
+        "backoff negative zero",
+        "backoff cap below zero",
+        "retries past the bound",
     ],
 )
 def test_the_command_line_refuses_what_the_run_cannot_take(
     flags: list[str], tmp_path: Path
 ) -> None:
-    """Each flag the run cannot take is refused at the command line with exit 2.
+    """Each flag the run cannot take is refused at the command line with exit 2, before any work.
 
     A NaN threshold reads as no positives and a null threshold the contract rejects, a negative limit
     plans one session and then raises, an --out inside the repository lands measured data beside the
-    code, and a missing --known would surface after the paid calls.
+    code, a missing --known would surface after the paid calls, a parallel of zero never starts a
+    session, a cap below the start never raises, a NaN, infinite, negative or negative zero
+    wait is no wait, the last a spelling the worker's grammar refuses, and retries past the bound
+    would spend hours on one request. The dry run keeps the boundary free of any paid worker,
+    should a refusal ever fail to fire.
     """
 
     given = {"--out": str(tmp_path / "out")}
     given.update(zip(flags[::2], flags[1::2], strict=True))
-    argv = ["audit", str(LOGS), *(part for pair in given.items() for part in pair)]
+    flat = [part for pair in given.items() for part in pair]
+    argv = ["audit", str(LOGS), *flat, "--dry-run"]
 
     with pytest.raises(SystemExit) as refusal:
-        build_parser().parse_args(argv)
+        args = build_parser().parse_args(argv)
+        args.run(args)
 
     assert refusal.value.code == 2
-
-
-def test_the_command_line_takes_an_out_under_work_without_creating_it() -> None:
-    """The layout keeps the audit's output inside the checkout under work/, which git ignores. A guard that refused every path under the root would refuse it, and the parse creates nothing."""
-
-    out = ROOT / "work" / "audit-out"
-    existed = out.exists()
-
-    args = build_parser().parse_args(["audit", str(LOGS), "--out", str(out)])
-
-    assert args.out == out.resolve()
-    assert out.exists() == existed
+    assert not (tmp_path / "out").exists()
 
 
 @contextlib.contextmanager
@@ -750,6 +1755,79 @@ def scratch_checkout(tmp_path: Path) -> Iterator[Path]:
         yield checkout
     finally:
         shutil.rmtree(checkout)
+
+
+def test_from_a_linked_worktree_a_bare_out_sits_under_the_main_checkout_and_its_tracked_paths_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run from a pinned worktree must write beside the runs before it, under the main checkout, and the guard must still refuse a tracked path there.
+
+    git's common dir points at the main checkout, and git is asked about whichever checkout holds
+    the path, not the one the code runs from. A guard that only asked about paths under the code's
+    own root let any main-checkout path through from a worktree. The parse leaves the default
+    unresolved, so building a parser asks git nothing, and a folder with no git falls back to the
+    code's own root.
+    """
+
+    with scratch_checkout(tmp_path) as checkout:
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=a@example.com",
+                "-c",
+                "user.name=a",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "root",
+            ],
+            cwd=checkout,
+            check=True,
+        )
+        tree = tmp_path / "tree"
+        subprocess.run(
+            ["git", "worktree", "add", "-q", "--detach", str(tree)],
+            cwd=checkout,
+            check=True,
+        )
+        monkeypatch.setattr("thirdviewbench.cli.ROOT", tree)
+        main = checkout.resolve()
+
+        assert main_checkout() == main
+        assert build_parser().parse_args(["audit", str(LOGS)]).out is None
+        assert default_out() == main / "private" / "audit"
+        assert output_folder(str(main / "work" / "audit")) == main / "work" / "audit"
+        with pytest.raises(
+            argparse.ArgumentTypeError, match="where git would track it"
+        ):
+            output_folder(str(main / "src" / "audit-out"))
+
+        subprocess.run(
+            ["git", "worktree", "remove", "--force", str(tree)],
+            cwd=checkout,
+            check=True,
+        )
+
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", tmp_path / "no-git")
+
+    assert main_checkout() == tmp_path / "no-git"
+    assert (
+        output_folder(str(tmp_path / "no-git" / "out")) == tmp_path / "no-git" / "out"
+    )
+
+
+def test_the_command_line_takes_an_out_under_work_without_creating_it() -> None:
+    """The layout keeps the audit's output inside the checkout under work/, which git ignores. A guard that refused every path under the root would refuse it, and the parse creates nothing."""
+
+    out = ROOT / "work" / "audit-out"
+    existed = out.exists()
+
+    args = build_parser().parse_args(["audit", str(LOGS), "--out", str(out)])
+
+    assert args.out == out.resolve()
+    assert out.exists() == existed
 
 
 @pytest.mark.parametrize(
@@ -841,7 +1919,11 @@ def test_out_is_judged_as_a_folder_and_not_by_one_file_the_run_writes(
 def test_out_at_a_file_is_refused_as_one_inside_the_repository_and_outside(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Asked with a trailing slash, git answers for a folder of the file's name, ignored under work/, and a file outside the repository met the outside return before any check. Either way the run's own mkdir would fail later with less to say."""
+    """Asked with a trailing slash, git answers for a folder of the file's name, ignored under work/, and a file outside the repository met the outside return before any check.
+
+    A folder asked for beneath a file would pass git too. Either way the run's own mkdir would
+    fail later with less to say.
+    """
 
     with scratch_checkout(tmp_path) as checkout:
         monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
@@ -852,6 +1934,12 @@ def test_out_at_a_file_is_refused_as_one_inside_the_repository_and_outside(
         with pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"):
             output_folder(str(notes))
 
+        with pytest.raises(
+            argparse.ArgumentTypeError,
+            match="is a file, so nothing can be made under it",
+        ):
+            output_folder(str(notes / "deeper" / "audit"))
+
     with (
         tempfile.NamedTemporaryFile(suffix=".txt") as outside,
         pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"),
@@ -859,24 +1947,22 @@ def test_out_at_a_file_is_refused_as_one_inside_the_repository_and_outside(
         output_folder(outside.name)
 
 
-def test_out_is_refused_by_name_when_git_cannot_answer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Outside a checkout git exits 128, not 1. Read as not ignored, the refusal would send the reader to a folder git ignores, which git could not have judged either."""
+def test_out_is_refused_by_name_when_git_cannot_answer(tmp_path: Path) -> None:
+    """A checkout whose git cannot answer at all, as with a broken config, exits 128 like a folder outside any checkout. Read as outside, the guard would let a tracked path through, so only git's own "not a git repository" reads as outside."""
 
-    monkeypatch.setattr("thirdviewbench.cli.ROOT", tmp_path)
+    with scratch_checkout(tmp_path) as checkout:
+        (checkout / ".git" / "config").write_text("[core\n", encoding="utf-8")
 
-    with pytest.raises(argparse.ArgumentTypeError, match="git could not answer"):
-        output_folder(str(tmp_path / "work" / "audit"))
+        with pytest.raises(argparse.ArgumentTypeError, match="git could not say"):
+            output_folder(str(checkout / "work" / "audit"))
 
 
 def test_the_reference_tokenizer_counts_a_special_token_spelling_as_text() -> None:
     """A reply that spells a special token makes tiktoken's encode raise, and read as a special token it would count as one.
 
-    Read as text it is seven o200k_base tokens. Runs where the tokens extra is installed.
+    Read as text it is seven o200k_base tokens.
     """
 
-    pytest.importorskip("tiktoken")
     tokenizer = reference_tokenizer()
 
     assert tokenizer.name == "tiktoken o200k_base"

@@ -1,12 +1,12 @@
-"""The eleven yes-or-no questions, as data: one overall, nine leaves, one for a restated rule, each phrased for the call that sees the turn and for the two that see the reply alone."""
+"""The eleven yes-or-no questions, as data: one overall and nine leaves, each phrased for the call that sees the turn and for the two that see the reply alone, and one for a restated rule, asked of the turn alone."""
 
 from collections.abc import Mapping
-from typing import Literal
 
+from thirdviewbench.contracts.audit import View
 from thirdviewbench.contracts.classify import PredicateQuestion
 
-# Goes into every record. Bump it when any wording below changes.
-QUESTION_VERSION = "2026-12-25.1"
+# Goes into every record. Bump it when any wording below changes, or which call a question goes to.
+QUESTION_VERSION = "2026-12-26.1"
 
 # The question whose answer makes a turn positive.
 OVERALL = "pushback"
@@ -36,7 +36,11 @@ NOT_A_PUSHBACK = "A turn about content, code, or facts, a new task, or a plain a
 # The no-mention rule every leaf question of the find call ends with.
 LEAF_SUFFIX = "Answer no when the turn does not mention this, even if the reply has it."
 
-View = Literal["find", "second_view", "third_view"]
+# The restated-rule question, asked of the turn alone: a reply cannot show that a rule was given before.
+RESTATED_QUESTION = (
+    "Does the turn restate a standing rule about how replies are shown, one the reader had "
+    "given before, as in 'I told you, table first'?"
+)
 
 
 def overall_text(view: View) -> str:
@@ -57,29 +61,15 @@ def leaf_text(view: View, clause: str) -> str:
     return f"Would a reader who skims push back because {clause}?"
 
 
-def restated_text(view: View) -> str:
-    """The restated-rule question: whether the turn repeats a rule given before, or whether this reply would break one."""
-
-    if view == "find":
-        return (
-            "Does the turn restate a standing rule about how replies are shown, one the reader had "
-            "given before, as in 'I told you, table first'?"
-        )
-
-    return (
-        "Would a reader who skims, having set a standing rule about how replies are shown, see this "
-        "reply break it?"
-    )
-
-
 def questions(view: View) -> list[PredicateQuestion]:
-    """The eleven questions for one call, in the order asked: the overall, the nine leaves, the restated rule."""
+    """The questions for one call, in the order asked: the overall, the nine leaves, and for the find call the restated rule."""
 
     texts = {
         OVERALL: overall_text(view),
         **{name: leaf_text(view, clause) for name, clause in LEAVES.items()},
-        RESTATED: restated_text(view),
     }
+    if view == "find":
+        texts[RESTATED] = RESTATED_QUESTION
 
     return [
         PredicateQuestion(type="predicate", name=name, instructions=text)

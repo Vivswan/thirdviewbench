@@ -1,6 +1,5 @@
 """The root check: one data tier against the layout, git's ignore rules, its sibling tiers, and its release file."""
 
-import os
 import subprocess
 from dataclasses import dataclass
 from itertools import batched
@@ -11,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
 from thirdviewbench.contracts.root import Profile, Release, Source, Task
+from thirdviewbench.git import first_line, git, outside_any_repository
 from thirdviewbench.root.hashes import file_hash, folder_hash
 from thirdviewbench.root.listing import Listing, listing_of
 
@@ -44,10 +44,6 @@ LAYOUT: dict[str, type[BaseModel] | None] = {
 
 # The whole sessions of a tier: each trajectory's own, the ones linked before it, and the haystack's.
 SESSIONS = (f"{TRAJECTORY_FOLDERS}/{SESSION}", LINKED, HAYSTACK)
-
-# git's discovery failure, the one answer that puts a folder outside every repository. An explicit GIT_DIR that
-# names no repository fails with another wording, and any other failure is a problem, never a skip.
-NOT_A_REPOSITORY = "fatal: not a git repository (or any"
 
 # A merge key folds other mappings into this one before any key is checked, so no release file may hold one.
 MERGE_TAG = "tag:yaml.org,2002:merge"
@@ -295,38 +291,6 @@ def layout(
     )
 
     return Outcome("layout", covered, problems)
-
-
-def git(folder: Path, *args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
-    """One git command inside the folder, under LC_ALL=C so its messages read as documented, its exit code the caller's to read."""
-
-    return subprocess.run(
-        ["git", "-C", str(folder), *args],
-        input=stdin,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-        env={**os.environ, "LC_ALL": "C"},
-    )
-
-
-def first_line(text: str) -> str:
-    """The text's first line, stripped, or nothing."""
-
-    lines = text.strip().splitlines()
-    if not lines:
-        return ""
-
-    return lines[0]
-
-
-def outside_any_repository(result: subprocess.CompletedProcess[str]) -> bool:
-    """Whether git's answer is its discovery failure: no repository above the folder, and no GIT_DIR in the environment naming one."""
-
-    if result.returncode == 0 or "GIT_DIR" in os.environ:
-        return False
-
-    return first_line(result.stderr).startswith(NOT_A_REPOSITORY)
 
 
 def unanswered(result: subprocess.CompletedProcess[str]) -> Outcome:

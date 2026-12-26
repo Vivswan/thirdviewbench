@@ -1,5 +1,6 @@
 """The sessions under the paths: each log's human turns through the sessions worker, grouped by session id, each turn paired with the reply the reader last saw."""
 
+import contextlib
 import tempfile
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -129,7 +130,9 @@ def log_turns(
 
     The worker reads a requests file of every log's path, written here and removed once the run is
     over, whatever ended it. It writes one log's turns before it reads the next request, so each
-    log's turns arrive contiguous, and a log with no human turn yields nothing.
+    log's turns arrive contiguous, and a log with no human turn yields nothing. Closed before its
+    end, the generator closes the worker's run with it, so the process is waited for and its
+    pipes shut the moment the caller lets go, never at garbage collection.
     """
 
     with tempfile.TemporaryDirectory() as folder:
@@ -139,8 +142,9 @@ def log_turns(
                 sink.write(SessionsRequest(path=str(file)).model_dump_json() + "\n")
 
         turns = run_worker(sessions_script, [str(requests)], [], Turn)
-        for path, log in groupby(turns, key=attrgetter("path")):
-            yield Path(path), list(log)
+        with contextlib.closing(turns):
+            for path, log in groupby(turns, key=attrgetter("path")):
+                yield Path(path), list(log)
 
 
 def walk(
