@@ -106,7 +106,7 @@ def add_audit(commands: Commands) -> None:
         nargs="+",
         type=Path,
         metavar="path",
-        help="a session JSONL, or a folder walked for every *.jsonl under it",
+        help="a session JSONL, or a folder walked for every *.jsonl under it but the agent-*.jsonl subagent logs",
     )
     parser.add_argument(
         "--out",

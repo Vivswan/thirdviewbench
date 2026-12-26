@@ -13,7 +13,7 @@ import thirdviewbench.audit.walk as walk_module
 from thirdviewbench.audit.known import read_known
 from thirdviewbench.audit.run import Options, Views, Workers, audit, plan
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer, word_count
-from thirdviewbench.audit.walk import reply_before
+from thirdviewbench.audit.walk import reply_before, session_files
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan, Recall
 from thirdviewbench.contracts.sessions import Turn
@@ -23,6 +23,7 @@ DATA = ROOT / "tests" / "data" / "audit"
 LOGS = DATA / "sessions"
 SESSION_ONE = "11111111-1111-4111-8111-111111111111"
 ONE = (LOGS / "one.jsonl").read_bytes()
+AGENT_LOG = LOGS / "agent-0a0a0a0a.jsonl"
 
 STAND_INS = ROOT / "tests" / "helpers" / "workers"
 FORBIDDEN = STAND_INS / "forbidden.mts"
@@ -531,6 +532,27 @@ def test_a_copy_with_a_cut_last_line_still_covers_its_positives(tmp_path: Path) 
     counts = audit(options(out, paths=(LOGS / "two.jsonl",)))
 
     assert (counts.turns, counts.uncovered) == (6, [])
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        ((LOGS,), [LOGS / "one.jsonl", LOGS / "two.jsonl"]),
+        ((AGENT_LOG,), [AGENT_LOG]),
+        ((LOGS, AGENT_LOG), [LOGS / "one.jsonl", LOGS / "two.jsonl", AGENT_LOG]),
+    ],
+    ids=["a folder walk", "an explicit path", "a folder and the log named outright"],
+)
+def test_a_folder_walk_skips_the_subagent_logs_and_an_explicit_path_reads_one(
+    paths: tuple[Path, ...], expected: list[Path]
+) -> None:
+    """The sessions worker reads a subagent transcript's agent-*.jsonl records as sidechain and yields no turn for them.
+
+    A walk that handed them to the sessions worker would spend the run on them, and one that refused
+    a log named outright would hide what the reader asked for.
+    """
+
+    assert list(session_files(paths)) == expected
 
 
 def test_the_walk_runs_one_sessions_worker_over_every_log(

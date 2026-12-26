@@ -29,7 +29,7 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
 The Python command, `uv run thirdviewbench`, drives them:
 
 - **`thirdviewbench audit <path>... --out <dir>`:** the silver-truth audit, a classifier's pass over Claude Code session logs whose positives the reader confirms later. Every human turn with the reply before it is asked eleven yes-or-no questions in three classify calls (the reply and the turn, the reply alone, the reply rendered), one record per turn under `--out`, a folder outside the repository or under the git-ignored `private/`.
-  - **In:** session logs, or folders walked for them. The credentials classify needs come from the environment alone.
+  - **In:** session logs, or folders walked for them: every `*.jsonl` but the `agent-*.jsonl` subagent logs, whose records the sessions worker reads as sidechain and yields no turn for. A log named outright is read whatever its name.
   - **Out:** `records.jsonl` (the `AuditRecord` of `src/thirdviewbench/contracts/audit.py`: identifiers and numbers, never text), `sessions/` (flagged logs copied whole, named by session id and content hash, so a log that grew keeps its earlier snapshot beside it), `renders/`, `counts.json`.
   - **`--dry-run`** walks and counts, sending nothing. **`--help`** lists the flags.
 - **`thirdviewbench contracts emit`:** the schema modules, what `bun run bootstrap` runs first.

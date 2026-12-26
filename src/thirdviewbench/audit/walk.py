@@ -44,7 +44,12 @@ def refused(error: OSError) -> None:
 
 
 def files_under(path: Path) -> Iterator[Path]:
-    """The path itself, or for a folder every *.jsonl under it, sorted."""
+    """The path itself, or for a folder every *.jsonl under it but the agent-*.jsonl subagent logs, sorted.
+
+    The sessions worker reads a subagent transcript's records as sidechain and yields no turn for
+    them. A walk hands it none of the agent-*.jsonl files, which it would read for nothing with no
+    count changed. A log named outright is read whatever its name.
+    """
 
     if not path.is_dir():
         yield path
@@ -54,7 +59,7 @@ def files_under(path: Path) -> Iterator[Path]:
         folder / name
         for folder, _, names in path.walk(on_error=refused)
         for name in names
-        if name.endswith(".jsonl")
+        if name.endswith(".jsonl") and not name.startswith("agent-")
     )
 
 
