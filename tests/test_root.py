@@ -910,7 +910,11 @@ def write_all(folder: Path, files: dict[str, bytes]) -> Path:
 def test_folder_hash_feeds_path_length_and_bytes_per_file_in_path_order(
     tmp_path: Path,
 ) -> None:
-    """The calibration hash is recomputed by hand: per file in POSIX-path order, the path, NUL, the byte length, NUL, the bytes. Sorting by path parts would put a/c.txt before a.txt, and without the length the two files a: 1, b: 2 and the one file a: 1b, NUL, 2 fed one stream."""
+    """The calibration hash is recomputed by hand: per file in POSIX-path order, the path, NUL, the byte length, NUL, the bytes.
+
+    Sorting by path parts would put a/c.txt before a.txt, and without the length the two files a: 1, b: 2
+    and the one file a: 1b, NUL, 2 fed one stream.
+    """
 
     folder = write_all(
         tmp_path / "calibration",
