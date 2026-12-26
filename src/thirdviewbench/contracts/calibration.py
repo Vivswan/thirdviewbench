@@ -185,7 +185,7 @@ class Agreement(BaseModel):
 
 
 class VersionReport(BaseModel):
-    """The report under one version of the records, a question version and a tokenizer: the records under another are never merged into it."""
+    """The report under one version of the records, a question version, a tokenizer and a reader rule: the records under another are never merged into it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -194,6 +194,9 @@ class VersionReport(BaseModel):
     )
     tokenizer: str = Field(
         description="The tokenizer the records' reply_tokens were counted with."
+    )
+    reader_rule: str = Field(
+        description="The reader rule the records' turns were read under, as their reader_rule."
     )
     recorded: int = Field(ge=0, description="Units with a record under this version.")
     views: list[ViewReport] = Field(

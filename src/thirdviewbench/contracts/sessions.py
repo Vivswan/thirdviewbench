@@ -1,6 +1,13 @@
 """The records of the sessions script: a session log's path in, one record per accepted human turn of it out."""
 
+from typing import Literal, get_args
+
 from pydantic import BaseModel, ConfigDict, Field
+
+# The reader-turn rule's version, bumped when the rule changes: which user records are the reader's
+# own turns, and which assistant texts a reply span holds.
+ReaderRule = Literal["2026-12-26.1"]
+READER_RULE: ReaderRule = get_args(ReaderRule)[0]
 
 
 class SessionsRequest(BaseModel):
@@ -29,5 +36,8 @@ class Turn(BaseModel):
         description="The turn's text, every system-reminder span stripped, trimmed."
     )
     assistant_texts: list[str] = Field(
-        description="Every assistant text reply since the previous human turn, oldest first; empty when none came."
+        description="Every assistant text reply since the previous human turn, oldest first, a text the API failed on left out; empty when none came."
+    )
+    reader_rule: ReaderRule = Field(
+        description="The version of the reader-turn rule the log was read under. One per records.jsonl of the audit, which a run under another refuses to extend."
     )

@@ -31,11 +31,34 @@ const MANY = 300;
 const HUMAN_TURN =
   '{"type":"user","sessionId":"s1","uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","message":{"role":"user","content":"hi"}}';
 const HUMAN_TURN_OUT =
-  '{"session_id":"s1","path":"<log>","turn_index":0,"uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","text":"hi","assistant_texts":[]}\n';
+  '{"session_id":"s1","path":"<log>","turn_index":0,"uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","text":"hi","assistant_texts":[],"reader_rule":"2026-12-26.1"}\n';
 const LONE_REPLY =
   '{"type":"assistant","sessionId":"s1","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"half \\ud83d"}]}}';
 const SECOND_TURN =
   '{"type":"user","sessionId":"s1","uuid":"u2","timestamp":"2026-01-02T10:00:08.000Z","message":{"role":"user","content":"again"}}';
+
+const SECOND_TURN_OUT =
+  '{"session_id":"s1","path":"<log>","turn_index":1,"uuid":"u2","timestamp":"2026-01-02T10:00:08.000Z","text":"again","assistant_texts":[],"reader_rule":"2026-12-26.1"}\n';
+const REPLY =
+  '{"type":"assistant","sessionId":"s1","uuid":"a0","message":{"id":"m0","role":"assistant","content":[{"type":"text","text":"Reading it."}]}}';
+const SECOND_REPLY =
+  '{"type":"assistant","sessionId":"s1","uuid":"a8","message":{"id":"m8","role":"assistant","content":[{"type":"text","text":"Noted."}]}}';
+
+// An assistant record flagged as the API's failure, its text saying nothing of it.
+const FLAGGED_PLAIN =
+  '{"type":"assistant","sessionId":"s1","uuid":"a6","isApiErrorMessage":true,"message":{"id":"m6","role":"assistant","model":"example-model","content":[{"type":"text","text":"The request failed."}]}}';
+
+// An assistant record of the synthetic model, its text saying nothing of it.
+const SYNTHETIC_PLAIN =
+  '{"type":"assistant","sessionId":"s1","uuid":"a7","message":{"id":"m7","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Retrying."}]}}';
+
+// A reply of the model's about API errors, which opens with the words and no colon.
+const ABOUT_API_ERRORS =
+  '{"type":"assistant","sessionId":"s1","uuid":"a5","message":{"id":"m5","role":"assistant","model":"example-model","content":[{"type":"text","text":"API Errors are usually transient."}]}}';
+
+// An assistant record the API failed on, written without the flag newer logs carry: its text alone says so.
+const UNFLAGGED_API_ERROR =
+  '{"type":"assistant","sessionId":"s1","uuid":"a9","message":{"id":"m9","role":"assistant","model":"example-model","content":[{"type":"text","text":"API Error: 529 overloaded"}]}}';
 
 // A valid turn 0, then a reply carrying a lone surrogate gathered into turn 1: nothing of the log may be written.
 const LONE_SECOND_TURN_LOG = `${HUMAN_TURN}\n${LONE_REPLY}\n${SECOND_TURN}\n`;
@@ -65,8 +88,8 @@ const SEVERAL_REPLIES = [
 ].join("\n");
 const SEVERAL_REPLIES_OUT = [
   HUMAN_TURN_OUT,
-  '{"session_id":"s1","path":"<log>","turn_index":1,"uuid":"u4","timestamp":"2026-01-02T10:00:08.000Z","text":"four?","assistant_texts":["Reading it.","The answer is four.","Noted."]}\n',
-  '{"session_id":"s1","path":"<log>","turn_index":2,"uuid":"u5","timestamp":"2026-01-02T10:00:10.000Z","text":"ok","assistant_texts":["Yes."]}\n',
+  '{"session_id":"s1","path":"<log>","turn_index":1,"uuid":"u4","timestamp":"2026-01-02T10:00:08.000Z","text":"four?","assistant_texts":["Reading it.","The answer is four.","Noted."],"reader_rule":"2026-12-26.1"}\n',
+  '{"session_id":"s1","path":"<log>","turn_index":2,"uuid":"u5","timestamp":"2026-01-02T10:00:10.000Z","text":"ok","assistant_texts":["Yes."],"reader_rule":"2026-12-26.1"}\n',
 ].join("");
 
 /** One log read through one request, and what the Python side reads back, the log's path as <log> in stdout. */
@@ -156,6 +179,41 @@ const LOGS: readonly LogCase[] = [
     error: `turn 1 of session s1: ${ILL_FORMED_RECORD}`,
   },
   {
+    name: "an assistant text opening with the API error notice, API Error and a colon, with no flag and a real model, is no reply: the turn after it carries the reply before it alone",
+    log: `${HUMAN_TURN}\n${REPLY}\n${UNFLAGGED_API_ERROR}\n${SECOND_TURN}\n`,
+    exitCode: 0,
+    stdout:
+      HUMAN_TURN_OUT +
+      SECOND_TURN_OUT.replace('"assistant_texts":[]', '"assistant_texts":["Reading it."]'),
+  },
+  {
+    name: "an assistant record flagged isApiErrorMessage is no reply whatever its text says",
+    log: `${HUMAN_TURN}\n${REPLY}\n${FLAGGED_PLAIN}\n${SECOND_TURN}\n`,
+    exitCode: 0,
+    stdout:
+      HUMAN_TURN_OUT +
+      SECOND_TURN_OUT.replace('"assistant_texts":[]', '"assistant_texts":["Reading it."]'),
+  },
+  {
+    name: "an assistant record of the synthetic model is no reply whatever its text says",
+    log: `${HUMAN_TURN}\n${REPLY}\n${SYNTHETIC_PLAIN}\n${SECOND_TURN}\n`,
+    exitCode: 0,
+    stdout:
+      HUMAN_TURN_OUT +
+      SECOND_TURN_OUT.replace('"assistant_texts":[]', '"assistant_texts":["Reading it."]'),
+  },
+  {
+    name: "a reply about API errors, with no colon after the words, stays a reply",
+    log: `${HUMAN_TURN}\n${ABOUT_API_ERRORS}\n${SECOND_TURN}\n`,
+    exitCode: 0,
+    stdout:
+      HUMAN_TURN_OUT +
+      SECOND_TURN_OUT.replace(
+        '"assistant_texts":[]',
+        '"assistant_texts":["API Errors are usually transient."]',
+      ),
+  },
+  {
     name: "a lone surrogate in a key of the log reaches no record, since a turn is built from named fields, so the log is accepted",
     log: `${HUMAN_TURN.replace('"type":"user",', '"type":"user","\\ud83d":true,')}\n`,
     exitCode: 0,
@@ -230,6 +288,112 @@ const CONTRACT: readonly ContractCase[] = [
   },
 ];
 
+// The shapes the orchestrator relays into a user record, which are no turn of the reader's: one hand-written example each, invented text throughout, every marker opening the text.
+const RELAYS = [
+  {
+    name: "a teammate relay carrying an idle notification",
+    text: 'Another Claude session sent a message:\n<teammate-message teammate_id="planner">{"type":"idle_notification","idleReason":"available"}</teammate-message>',
+  },
+  {
+    name: "a teammate relay carrying a report",
+    text: 'Another Claude session sent a message:\n<teammate-message teammate_id="builder">The example batch is written and gated.</teammate-message>',
+  },
+  {
+    name: "a teammate relay's opener with no tag after it",
+    text: "Another Claude session sent a message:\nThe planner says the plan is approved.",
+  },
+  {
+    name: "a delegated task's result",
+    text: "Delegated task node:delegated-task:example-0001 finished: the batch is written.",
+  },
+  {
+    name: "a pull-request watch update",
+    text: "Update on pull request #12: the checks passed.",
+  },
+  {
+    name: "a side chat's opener",
+    text: "You are in a side chat beside the main thread. Answer in one line.",
+  },
+  {
+    name: "a pull-request merged notice, into a branch of its own name",
+    text: "Pull request #12 (https://example.com/example/repo/pull/12) was merged into trunk by example-user.",
+  },
+  {
+    name: "an agent's relay from another thread",
+    text: "[T3 Code: the agent in T3 thread example-thread says] The build is done.",
+  },
+  {
+    name: "a scheduled task's run, the black star first",
+    text: "\u2605 Running scheduled task (09:00): the nightly check.",
+  },
+  {
+    name: "a scheduled task's run, the star emoji with its variation selector first",
+    text: "\u2b50\ufe0f Running scheduled task (09:00): the nightly check.",
+  },
+  {
+    name: "a scheduled task's run, the bare star emoji first",
+    text: "\u2b50 Running scheduled task (09:00): the nightly check.",
+  },
+  {
+    name: "a teammate's message with no opener, its tag first",
+    text: '<teammate-message teammate_id="planner">The plan is approved.</teammate-message>',
+  },
+  {
+    name: "a teammate's message with no opener and a bare tag without attributes",
+    text: "<teammate-message>The plan is approved.</teammate-message>",
+  },
+];
+
+// The reader's own turns that mention a relay's words or tag without being one: each a turn, the span before it ended.
+const READER_TURNS = [
+  {
+    name: "a question about a pull request in the notice's words",
+    text: "Update on pull request #12?",
+  },
+  {
+    name: "a question quoting a scheduled task's words after a dash",
+    text: "- Running scheduled task (example) fails. Why?",
+  },
+  {
+    name: "a question opening with a tag whose name begins like the teammate tag's",
+    text: "<teammate-message-list> is in the log. Can you explain it?",
+  },
+  {
+    name: "a sentence quoting the teammate tag mid-text",
+    text: 'The log shows <teammate-message teammate_id="x"> after the summary. Is that expected?',
+  },
+  {
+    name: "a fenced block quoting a teammate message",
+    text: 'Here is the record:\n```\n<teammate-message teammate_id="x">hi</teammate-message>\n```\nWhat is it?',
+  },
+];
+
+/** A user record carrying `text`, between the first human turn and the second, as a relay or notice sits. */
+function between(text: string): string {
+  return `${HUMAN_TURN}\n${REPLY}\n${JSON.stringify({ type: "user", sessionId: "s1", uuid: "u9", timestamp: "2026-01-02T10:00:04.000Z", message: { role: "user", content: text } })}\n${SECOND_REPLY}\n${SECOND_TURN}\n`;
+}
+
+/** The turn record a reader's own turn in the middle is, the span before it its own, the text as the worker writes it. */
+function middleOut(text: string): string {
+  return `${JSON.stringify({ session_id: "s1", path: "<log>", turn_index: 1, uuid: "u9", timestamp: "2026-01-02T10:00:04.000Z", text, assistant_texts: ["Reading it."], reader_rule: "2026-12-26.1" })}\n`;
+}
+
+/** What one request over the log at `path` must print: three records around `middle`, or two with the span joined when there is none. */
+function threeOrTwo(path: string, middle: string | undefined): string {
+  const last =
+    middle === undefined
+      ? SECOND_TURN_OUT.replace(
+          '"assistant_texts":[]',
+          '"assistant_texts":["Reading it.","Noted."]',
+        )
+      : SECOND_TURN_OUT.replace('"turn_index":1', '"turn_index":2').replace(
+          '"assistant_texts":[]',
+          '"assistant_texts":["Noted."]',
+        );
+
+  return (HUMAN_TURN_OUT + (middle ?? "") + last).replaceAll("<log>", path);
+}
+
 test("the parser and its test data drift apart silently: session.jsonl must still yield every record of turns.jsonl", () => {
   const turns = sessionTurns(SESSION_TEXT.split("\n"), SESSION);
 
@@ -244,6 +408,41 @@ test('the Python side reads the bytes: requests.jsonl names session.jsonl, and t
   expect(await run(SCRIPT, [], { stdin: REQUESTS_TEXT })).toEqual(whole);
   expect(await run(SCRIPT, ["-"], { stdin: REQUESTS_TEXT })).toEqual(whole);
 });
+
+for (const { name, text } of RELAYS) {
+  test(`a relay is no turn of the reader's and does not end the reply's span, where a plain turn in its place is one and does: ${name}`, async () => {
+    using own = scratch("sessions");
+    const relayed = join(own.path, "relayed.jsonl");
+    const plain = join(own.path, "plain.jsonl");
+    writeFileSync(relayed, between(text));
+    writeFileSync(plain, between("Go on."));
+
+    expect(await run(SCRIPT, [], { stdin: `${JSON.stringify({ path: relayed })}\n` })).toEqual({
+      exitCode: 0,
+      stdout: threeOrTwo(relayed, undefined),
+      stderr: "",
+    });
+    expect(await run(SCRIPT, [], { stdin: `${JSON.stringify({ path: plain })}\n` })).toEqual({
+      exitCode: 0,
+      stdout: threeOrTwo(plain, middleOut("Go on.")),
+      stderr: "",
+    });
+  });
+}
+
+for (const { name, text } of READER_TURNS) {
+  test(`the reader's own words are a turn though they mention a relay's: ${name}`, async () => {
+    using own = scratch("sessions");
+    const path = join(own.path, "log.jsonl");
+    writeFileSync(path, between(text));
+
+    expect(await run(SCRIPT, [], { stdin: `${JSON.stringify({ path })}\n` })).toEqual({
+      exitCode: 0,
+      stdout: threeOrTwo(path, middleOut(text)),
+      stderr: "",
+    });
+  });
+}
 
 for (const { name, log, error, ...expected } of LOGS) {
   test(`the line rules and the stderr contract the Python side reads: ${name}`, async () => {

@@ -48,13 +48,25 @@ const HELP: HelpText = {
   },
 };
 
+// The reader-turn rule's version, as the contract declares it, written into every turn.
+const READER_RULE = turnSchema.properties.reader_rule.const;
+
+// The spans stripped from a text before it is read.
 const SYSTEM_REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+
+// How a compaction summary opens, which is no turn of the reader's.
 const CONTINUATION_PREFIX = "This session is being continued from a previous conversation";
+
+// The model name of a record Claude Code wrote itself, which is no reply.
 const SYNTHETIC_MODEL = "<synthetic>";
+
+// The whole text of a record an interrupt leaves, which is no turn of the reader's.
 const INTERRUPT_MARKERS = new Set([
   "[Request interrupted by user]",
   "[Request interrupted by user for tool use]",
 ]);
+
+// How a record Claude Code wrote in the user's place opens: a command, a hook's output, a memory, an editor event.
 const SYNTHETIC_USER_PREFIXES = [
   "<command-name>",
   "<command-message>",
@@ -65,11 +77,40 @@ const SYNTHETIC_USER_PREFIXES = [
   "<bash-stdout>",
   "<bash-stderr>",
   "<task-notification>",
-  "<teammate-message>",
   "<user-memory-input>",
   "<ide_opened_file>",
   "<ide_selection>",
   "<post-tool-use-hook>",
+];
+
+// The notice an older log writes in an assistant text's place when the API failed, with no isApiErrorMessage flag: its own form, colon included, so a reply about API errors stays a reply.
+const API_ERROR_PREFIX = "API Error:";
+
+// How a record the orchestrator relayed from elsewhere opens the text, one entry per shape: no turn of the reader's, and no end to the reply's span.
+const RELAY_OPENINGS: readonly RegExp[] = [
+  // Another session's message, relayed with this opener before the tag that wraps it.
+  /^Another Claude session sent a message:/,
+
+  // A delegated task's result, relayed when the child ends.
+  /^Delegated task node:delegated-task:/,
+
+  // A pull-request watch's update, the number and the colon part of the notice.
+  /^Update on pull request #\d+:/,
+
+  // The opener of a side chat beside the main thread.
+  /^You are in a side chat beside the main thread\./,
+
+  // The pull-request watch's merged notice, the number, the URL and the branch the request's own.
+  /^Pull request #\d+ \(\S+\) was merged into \S+ by /,
+
+  // Another thread's agent speaking through the orchestrator.
+  /^\[T3 Code: the agent in T3 thread/,
+
+  // A scheduled task's run, opened with a star: the black star, or the star emoji with or without its variation selector, read as code points.
+  /^[\u2605\u2b50]\ufe0f? Running scheduled task \(/u,
+
+  // A teammate's message with no opener, the tag first; the name ends at the attributes or the close, so a longer tag name is another tag.
+  /^<teammate-message[\s>]/,
 ];
 
 // The contract's two schemas, compiled once: the request is checked before its log is read, the turn before it is written.
@@ -218,6 +259,7 @@ function humanText(entry: Entry): string | undefined {
   }
 
   if (SYNTHETIC_USER_PREFIXES.some((prefix) => text.startsWith(prefix))) return undefined;
+  if (RELAY_OPENINGS.some((opening) => opening.test(text))) return undefined;
 
   return text;
 }
@@ -230,17 +272,27 @@ function closeReply(session: Session): void {
   session.reply = undefined;
 }
 
-/** Gather an assistant record into the session's reply; a record without a message id is a reply of its own. */
+/** Whether the record is one the API failed on rather than a reply: flagged as such, synthetic, or an unflagged text that begins as those do. */
+function isApiError(record: LogRecord, text: string): boolean {
+  const message = record.message ?? {};
+  return (
+    record.isApiErrorMessage === true ||
+    message.model === SYNTHETIC_MODEL ||
+    text.startsWith(API_ERROR_PREFIX)
+  );
+}
+
+/** Gather an assistant record into the session's reply; a record without a message id is a reply of its own, and one the API failed on is no reply at all. */
 function addAssistant(session: Session, entry: Entry): void {
   const message = entry.record.message ?? {};
-  if (entry.record.isApiErrorMessage === true || message.model === SYNTHETIC_MODEL) return;
+  const text = textOf(blocksOf(entry));
+  if (isApiError(entry.record, text)) return;
 
   if (session.reply === undefined || message.id === undefined || session.reply.id !== message.id) {
     closeReply(session);
     session.reply = { id: message.id, texts: [] };
   }
 
-  const text = textOf(blocksOf(entry));
   if (text !== "") session.reply.texts.push(text);
 }
 
@@ -272,6 +324,7 @@ function turnOf(session: Session, record: LogRecord, text: string, path: string)
     timestamp: record.timestamp,
     text,
     assistant_texts: session.assistantTexts,
+    reader_rule: READER_RULE,
   };
   if (!validateTurn(turn)) {
     const reason = AJV.errorsText(validateTurn.errors);

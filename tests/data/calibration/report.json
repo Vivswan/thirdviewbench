@@ -11,6 +11,7 @@
     {
       "question_version": "2026-12-26.1",
       "tokenizer": "words",
+      "reader_rule": "2026-12-26.1",
       "recorded": 4,
       "views": [
         {
@@ -424,6 +425,7 @@
     {
       "question_version": "2026-12-27.1",
       "tokenizer": "tiktoken o200k_base",
+      "reader_rule": "2026-12-26.1",
       "recorded": 2,
       "views": [
         {
@@ -690,6 +692,7 @@
     {
       "question_version": "2026-12-26.1",
       "tokenizer": "tiktoken o200k_base",
+      "reader_rule": "2026-12-26.1",
       "recorded": 0,
       "views": [],
       "agreement": []

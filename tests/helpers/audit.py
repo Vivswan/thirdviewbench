@@ -24,7 +24,7 @@ from thirdviewbench.contracts.audit import (
     Counts,
     Run,
 )
-from thirdviewbench.contracts.sessions import Turn
+from thirdviewbench.contracts.sessions import READER_RULE, Turn
 from thirdviewbench.workers import ROOT
 
 DATA = ROOT / "tests" / "data" / "audit"
@@ -425,4 +425,5 @@ def a_turn(index: int, replies: list[str]) -> Turn:
         timestamp="t",
         text="hi",
         assistant_texts=replies,
+        reader_rule=READER_RULE,
     )

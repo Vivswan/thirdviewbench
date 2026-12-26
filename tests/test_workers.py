@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, RootModel, ValidationError
 from thirdviewbench.audit.retry import failure_of, fatal
 from thirdviewbench.contracts.audit import WorkerFailureKind
 from thirdviewbench.contracts.failure_line import FailureLine
-from thirdviewbench.contracts.sessions import SessionsRequest, Turn
+from thirdviewbench.contracts.sessions import READER_RULE, SessionsRequest, Turn
 from thirdviewbench.workers import SCRIPTS, WorkerError, run_worker
 
 ROOT = Path(__file__).parent.parent
@@ -103,6 +103,7 @@ def turn(index: int, number: int, clock: str, text: str, replies: list[str]) -> 
         timestamp=f"2026-01-03T{clock}:00.000Z",
         text=text,
         assistant_texts=replies,
+        reader_rule=READER_RULE,
     )
 
 

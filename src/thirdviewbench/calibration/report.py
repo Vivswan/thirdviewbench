@@ -46,8 +46,8 @@ type Covered = tuple[Unit, AuditRecord]
 # One unit with one view's call of its record.
 type Asked = tuple[Unit, Call]
 
-# What the records were written under, which keeps two versions apart: the question version and the tokenizer.
-type Version = tuple[str, str]
+# What the records were written under, which keeps two versions apart: the question version, the tokenizer and the reader rule.
+type Version = tuple[str, str, str]
 
 
 class Columns(NamedTuple):
@@ -175,11 +175,12 @@ def version_report(version: Version, covered: Sequence[Covered]) -> VersionRepor
         for view, call in calls_of(record).items():
             by_view.setdefault(view, []).append((unit, call))
 
-    question_version, tokenizer = version
+    question_version, tokenizer, reader_rule = version
 
     return VersionReport(
         question_version=question_version,
         tokenizer=tokenizer,
+        reader_rule=reader_rule,
         recorded=len(covered),
         views=[view_report(view, asked) for view, asked in by_view.items()],
         agreement=[
@@ -190,13 +191,13 @@ def version_report(version: Version, covered: Sequence[Covered]) -> VersionRepor
 
 
 def version_of(record: AuditRecord) -> Version:
-    """What the record was written under: the question version its calls share, and the tokenizer.
+    """What the record was written under: the question version its calls share, the tokenizer, and the reader rule its turn was read under.
 
     Raises:
         ValueError: the record's calls disagree on their version, which the audit never writes.
     """
 
-    return question_version_of(record), record.tokenizer
+    return question_version_of(record), record.tokenizer, record.reader_rule
 
 
 def report_of(records: Sequence[AuditRecord], units: UnitsFile) -> Report:
@@ -331,11 +332,11 @@ def agreement_lines(
 def version_lines(
     version: VersionReport, thresholds: Sequence[float], columns: Columns
 ) -> list[str]:
-    """One version's block: its header, and when a listed unit has a record under it, the questions table and the agreement table."""
+    """One version's block: its header, and when a listed unit has a record under it, the questions table, and the agreement table when the version has a pair of views."""
 
     header = (
         f"question version {version.question_version}, tokenizer {version.tokenizer}, "
-        f"recorded {version.recorded}"
+        f"reader rule {version.reader_rule}, recorded {version.recorded}"
     )
     lines = [header]
     if version.recorded == 0:
@@ -343,8 +344,10 @@ def version_lines(
 
     lines.append("")
     lines.extend(question_lines(version.views, thresholds, columns))
-    lines.append("")
-    lines.extend(agreement_lines(version.agreement, thresholds, columns))
+    # One view has no pair to agree, so a records file from --views find gets no agreement table, not an empty one.
+    if version.agreement:
+        lines.append("")
+        lines.extend(agreement_lines(version.agreement, thresholds, columns))
 
     return lines
 

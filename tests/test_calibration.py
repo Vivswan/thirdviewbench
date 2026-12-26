@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from thirdviewbench.audit.questions import LEAVES, RESTATED
-from thirdviewbench.calibration.report import table_of
+from thirdviewbench.calibration.report import columns_of, table_of, version_lines
 from thirdviewbench.calibration.units import read_units
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.calibration import Agreement, Leaf, Rates, Report
@@ -87,6 +87,70 @@ def test_the_report_over_the_hand_written_records_is_the_table_computed_by_hand(
     reported([str(beside), "--units", str(UNITS)])
 
     assert beside.with_name("report.json").read_text(encoding="utf-8") == EXPECTED_JSON
+
+
+def test_a_version_whose_records_hold_one_view_ends_at_its_questions_table() -> None:
+    """A records file from --views find has one view per record, so no pair to agree: its block ends at the questions table, with no empty pair header under it, where the same version with a second view gets the table."""
+
+    report = Report.model_validate_json(EXPECTED_JSON)
+    version = report.versions[1]
+    find = next(view for view in version.views if view.view == "find")
+    alone = version.model_copy(update={"views": [find], "agreement": []})
+    columns = columns_of(report)
+
+    paired = version_lines(version, report.thresholds, columns)
+    lines = version_lines(alone, report.thresholds, columns)
+
+    assert paired[-2].startswith("pair")
+    assert lines == paired[: 3 + len(find.questions)]
+    assert lines[-1].startswith("find ")
+
+
+def test_two_records_apart_in_their_reader_rule_alone_are_two_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A reader rule changes what a turn is, so records under two rules are never merged: the first record moved under another rule is a block of its own, and its old block counts one less.
+
+    The table and the JSON name the rule beside the question version and the tokenizer.
+    """
+
+    lines = RECORDS.read_text(encoding="utf-8").split("\n")
+    written = f'"reader_rule": "{json.loads(lines[0])["reader_rule"]}"'
+    assert lines[0].count(written) == 1
+    lines[0] = lines[0].replace(written, '"reader_rule": "2000-01-01.1"')
+    records = tmp_path / "records.jsonl"
+    records.write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "report.json"
+
+    reported([str(records), "--units", str(UNITS), "--out", str(out)])
+
+    head, *rest = Report.model_validate_json(EXPECTED_JSON).versions
+    report = Report.model_validate_json(out.read_text(encoding="utf-8"))
+    assert [
+        (
+            version.question_version,
+            version.tokenizer,
+            version.reader_rule,
+            version.recorded,
+        )
+        for version in report.versions
+    ] == [
+        (head.question_version, head.tokenizer, "2000-01-01.1", 1),
+        (head.question_version, head.tokenizer, head.reader_rule, head.recorded - 1),
+        *(
+            (
+                version.question_version,
+                version.tokenizer,
+                version.reader_rule,
+                version.recorded,
+            )
+            for version in rest
+        ),
+    ]
+    assert (
+        f"question version {head.question_version}, tokenizer {head.tokenizer}, "
+        "reader rule 2000-01-01.1, recorded 1\n"
+    ) in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

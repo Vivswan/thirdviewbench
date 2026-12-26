@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from thirdviewbench.contracts.classify import Hold
+from thirdviewbench.contracts.sessions import ReaderRule
 
 # The three classify calls of a turn, in the order asked.
 View = Literal["find", "second_view", "third_view"]
@@ -73,6 +74,9 @@ class AuditRecord(BaseModel):
     reply_tokens: int = Field(description="The reply's length under `tokenizer`.")
     tokenizer: str = Field(
         description="The tokenizer behind reply_tokens. One per records.jsonl, which a run under another refuses to extend."
+    )
+    reader_rule: str = Field(
+        description="The version of the reader-turn rule the turn was read under, as the sessions record carries it. One per records.jsonl, which a run under another refuses to extend."
     )
     reply_turns_back: int = Field(
         description="How many human turns back the reply sat: 0 when it came right before this turn."
@@ -194,6 +198,9 @@ class Run(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    reader_rule: ReaderRule = Field(
+        description="The version of the reader-turn rule the run read every log under."
+    )
     parallel: int = Field(
         ge=1, description="--parallel: the sessions in flight at the start."
     )

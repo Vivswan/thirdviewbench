@@ -28,6 +28,7 @@ from thirdviewbench.audit.run import Workers, audit, plan
 from thirdviewbench.calibration.units import read_units
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import ListedUnits, Plan, RefusedLog
+from thirdviewbench.contracts.sessions import READER_RULE
 
 # The units file over the hand-written logs: one turn of each session.
 UNITS = DATA / "units.jsonl"
@@ -52,6 +53,10 @@ AGED_CALL_REASON = (
     f"record {SESSION_ONE} 0a0a0003-0000-4000-8000-000000000000 carries the "
     f"question versions {OLD_VERSION}, {QUESTION_VERSION} across its calls"
 )
+
+# The question version field as the records write it and as the aged records write it, so the reader rule, which shares the value today, stays as written.
+CURRENT_VERSION = f'"question_version":"{QUESTION_VERSION}"'
+AGED_VERSION = f'"question_version":"{OLD_VERSION}"'
 
 
 def test_a_run_under_units_covers_the_listed_turns_alone_and_resumes_by_uuid(
@@ -196,15 +201,24 @@ def test_a_unit_the_paths_do_not_hold_is_refused_by_name_before_any_call(
 def every_call_aged(text: str) -> str:
     """The records with every call under OLD_VERSION."""
 
-    return text.replace(QUESTION_VERSION, OLD_VERSION)
+    return text.replace(CURRENT_VERSION, AGED_VERSION)
 
 
 def last_call_aged(text: str) -> str:
     """The records with each one's last call, the third view, under OLD_VERSION and the others as written."""
 
     return "\n".join(
-        OLD_VERSION.join(line.rsplit(QUESTION_VERSION, 1)) for line in text.split("\n")
+        AGED_VERSION.join(line.rsplit(CURRENT_VERSION, 1)) for line in text.split("\n")
     )
+
+
+def last_record_aged(text: str) -> str:
+    """The records with the last one's every call under OLD_VERSION and the first ones as written, so a check that reads the first record alone would pass it."""
+
+    lines = text.rstrip("\n").split("\n")
+    lines[-1] = lines[-1].replace(CURRENT_VERSION, AGED_VERSION)
+
+    return "\n".join(lines) + "\n"
 
 
 @pytest.mark.parametrize(
@@ -212,8 +226,13 @@ def last_call_aged(text: str) -> str:
     [
         (every_call_aged, AGED_FILE_REASON),
         (last_call_aged, AGED_CALL_REASON),
+        (last_record_aged, AGED_FILE_REASON),
     ],
-    ids=["every call under the old version", "the third view alone under it"],
+    ids=[
+        "every call under the old version",
+        "the third view alone under it",
+        "the last record alone under it, the first current",
+    ],
 )
 def test_a_records_file_under_another_question_version_is_refused_and_an_empty_one_starts_fresh(
     aged_by: Callable[[str], str], reason: str, tmp_path: Path
@@ -230,6 +249,7 @@ def test_a_records_file_under_another_question_version_is_refused_and_an_empty_o
     audit(options(out, limit=1))
     path = out / "records.jsonl"
     aged = aged_by(path.read_text(encoding="utf-8"))
+    assert aged.count(f'"reader_rule":"{READER_RULE}"') == aged.count("\n")
     path.write_text(aged, encoding="utf-8")
     reason = reason.format(path=path)
     forbidden = Workers(classify=FORBIDDEN, render=FORBIDDEN)

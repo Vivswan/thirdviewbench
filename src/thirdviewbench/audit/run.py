@@ -59,6 +59,7 @@ from thirdviewbench.contracts.classify import (
     PredicateAnswer,
 )
 from thirdviewbench.contracts.render import Render, RenderRequest
+from thirdviewbench.contracts.sessions import READER_RULE
 from thirdviewbench.workers import SCRIPTS, WorkerError
 
 # The Copilot gateway's id for GPT-6 Luna Decisions. OpenAI's own API names the model gpt-6-luna.
@@ -109,6 +110,9 @@ class Audited:
 
 # What a session's work hands back: its turns, the calls the route held, and the notices from inside it.
 Outcome = Audited | Held | Notice
+
+# Every turn walked, by session id and uuid, with a log that holds it, for the copies the run ends with.
+type Sources = dict[tuple[str, str], Path]
 
 
 @dataclass(frozen=True)
@@ -291,7 +295,11 @@ def views_of(record: AuditRecord) -> Views:
 
 
 def existing(options: Options) -> list[AuditRecord]:
-    """records.jsonl as it stands, refused when written under another tokenizer, threshold, --views or question version, each a new --out where a window is not, or holding a record whose calls disagree on their version, which the audit never writes."""
+    """records.jsonl as it stands, refused when written under another tokenizer, threshold, --views, question version or reader rule, or holding a record whose calls disagree on their version.
+
+    Each of those is a new --out where a window is not, and a record whose calls disagree is one
+    the audit never writes.
+    """
 
     path = records_path(options.out)
     records = read_records(path)
@@ -315,11 +323,13 @@ def existing(options: Options) -> list[AuditRecord]:
                 f"{QUESTION_VERSION}: a new question version is a new --out"
             )
 
+        if record.reader_rule != READER_RULE:
+            raise ValueError(
+                f"{path} was written under the reader rule {record.reader_rule}, not "
+                f"{READER_RULE}: a new reader rule is a new --out"
+            )
+
     return records
-
-
-# Every turn walked, by session id and uuid, with a log that holds it, for the copies the run ends with.
-type Sources = dict[tuple[str, str], Path]
 
 
 def sourced(
@@ -586,6 +596,7 @@ def record_of(
         timestamp=unit.turn.timestamp,
         reply_tokens=options.tokenizer.count(unit.reply),
         tokenizer=options.tokenizer.name,
+        reader_rule=unit.turn.reader_rule,
         reply_turns_back=unit.turns_back,
         find=find,
         second_view=second_view_of(calls.get("second_view")),
@@ -941,7 +952,7 @@ def plan(options: Options) -> Plan:
     """Walk the paths and count what a run would do, by session id, sending nothing and writing nothing. A log the sessions worker refuses is said on stderr and counts for nothing.
 
     Raises:
-        ValueError: records.jsonl was written under another tokenizer, threshold or question version, or --units names a turn the paths do not hold.
+        ValueError: records.jsonl was written under another tokenizer, threshold, --views, question version or reader rule, or --units names a turn the paths do not hold.
     """
 
     done = done_turns(existing(options))
@@ -981,6 +992,7 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
         rate = tally.calls * 60 / seconds
 
     return Run(
+        reader_rule=READER_RULE,
         parallel=options.parallel,
         parallel_cap=options.parallel_cap,
         parallel_peak=ramp.peak,
@@ -1021,7 +1033,7 @@ def audit(options: Options) -> Counts:
     extended, so a failed run leaves no stale counts beside them.
 
     Raises:
-        ValueError: records.jsonl was written under another tokenizer, threshold, --views or question version, or --units names a turn the paths do not hold, each before any call.
+        ValueError: records.jsonl was written under another tokenizer, threshold, --views, question version or reader rule, or --units names a turn the paths do not hold, each before any call.
         WorkerError: a worker exited on its usage, or the sessions worker failed outside any log or died past the retries, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
     """
 
