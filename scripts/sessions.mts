@@ -12,6 +12,7 @@ import { sessionsRequestSchema, turnSchema } from "../generated/sessions.schema.
 import { command, EXIT_FAILED, type FailureLine, type HelpText } from "./shared/cli.mts";
 import {
   errorCode,
+  ILL_FORMED_RECORD,
   ReaderGone,
   readerDeparture,
   readLines,
@@ -38,7 +39,8 @@ const HELP: HelpText = {
         "<n or null>}, with every turn written before the failure already on stdout. For a log " +
         "that could not be read, holds a line before its last that is not JSON or a " +
         "message.content that is neither a string nor an array of objects, or yields a turn that " +
-        "fails the schema, path is the log and request its 1-based position. For requests that " +
+        "fails the schema or carries a lone surrogate, path is the log and request its 1-based " +
+        "position. For requests that " +
         'could not be read or a line that is not a request, path is the requests file or "-" and ' +
         "request the line or null",
       2: "usage",
@@ -260,7 +262,7 @@ function sessionOf(sessions: Map<string, Session>, id: string): Session {
   return session;
 }
 
-/** The turn for an accepted user record, refused when a field the log gave fails the schema. */
+/** The turn for an accepted user record, refused when a field the log gave fails the schema or carries a lone surrogate. */
 function turnOf(session: Session, record: LogRecord, text: string, path: string): Turn {
   const turn = {
     session_id: record.sessionId,
@@ -276,6 +278,21 @@ function turnOf(session: Session, record: LogRecord, text: string, path: string)
     throw new SessionError(`turn ${session.turnIndex} of session ${record.sessionId}: ${reason}`);
   }
 
+  // Named here, the session and the turn known, before the write's own guard, which would refuse the same turn naming neither. The strings are read as they are, not serialised a second time.
+  const strings = [
+    turn.session_id,
+    turn.path,
+    turn.uuid,
+    turn.timestamp,
+    turn.text,
+    ...turn.assistant_texts,
+  ];
+  if (!strings.every((text) => text.isWellFormed())) {
+    throw new SessionError(
+      `turn ${session.turnIndex} of session ${record.sessionId}: ${ILL_FORMED_RECORD}`,
+    );
+  }
+
   return turn;
 }
 
@@ -285,7 +302,7 @@ function turnOf(session: Session, record: LogRecord, text: string, path: string)
  *
  * @param lines - the log's lines, one record each
  * @param path - the log's path as the caller named it, written into every turn
- * @throws {SessionError} a line before the last is not JSON, a message.content has no readable shape, or a turn fails the schema
+ * @throws {SessionError} a line before the last is not JSON, a message.content has no readable shape, or a turn fails the schema or carries a lone surrogate
  */
 export function sessionTurns(lines: Iterable<string>, path: string): Turn[] {
   const turns: Turn[] = [];

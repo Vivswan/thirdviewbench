@@ -10,7 +10,7 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
 
 - **`bun scripts/sessions.mts [<requests.jsonl>]`:** the human turns of each Claude Code session log the requests name, stdin when no file is given.
   - **In:** one `{"path": <log>}` per line, the `SessionsRequest` of `src/thirdviewbench/contracts/sessions.py`.
-  - **Out:** one JSON line per human turn, the `Turn` of the same file, each log's turns before the next log is read; a log with no human turn writes none.
+  - **Out:** one JSON line per human turn, the `Turn` of the same file, each log's turns before the next log is read; a log with no human turn writes none, and a log that yields a turn carrying a lone surrogate is refused with its request, none of its turns written.
   - **`--help`** lists the flags and exit codes.
 - **`bun scripts/classify.mts --model <id> [<requests.jsonl>]`:** a list of choice or yes-or-no questions per request, answered in one call by the Copilot API route the model id selects, stdin when no file is given.
   - **In:** one `ClassifyRequest` of `src/thirdviewbench/contracts/classify.py` per line: a state, its questions (a choice over classes listed in order, or a yes-or-no), and any images.
@@ -34,7 +34,7 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
   - **Out:** one `Embedding` per line: the id, the model asked for (the route takes an allow-list of names that all select one model and reports none, and an unknown name is a 400 that ends the run), the vector, unit norm as the route returns it, the token count and the attempts, or `failure` set and an empty vector when the attempts are spent.
   - **Retries and credentials:** as classify's, the same three flags and the same three variables.
   - **`--help`** lists the flags, the variables, and the exit codes.
-- **`scripts/shared/stream.mts`:** imported by all five, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
+- **`scripts/shared/stream.mts`:** imported by all five, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does, the one write every worker's stdout records take, which refuses a record carrying a lone surrogate, so no worker's stdout carries a line a strict JSON reader refuses.
 - **`scripts/shared/cli.mts`:** imported by all five, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2, and the three retry flags.
 - **`scripts/shared/gateway.ts`:** imported by classify, draft and embed, never run: the Copilot gateway client from the three variables, the SDK's own retries off.
 - **`scripts/shared/retry.ts`:** imported by classify, draft and embed, never run: the retry policy of the classify bullet above, around every call those workers make.

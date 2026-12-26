@@ -1,6 +1,7 @@
 // The JSON Lines streams the scripts share: the lines of a file or of stdin as they arrive,
 // the items of any source until the reader leaves, and the records written to stdout one line at a
-// time until the reader leaves. A script's own line parse and its error class stay with the script.
+// time until the reader leaves, a record carrying a lone surrogate refused rather than written. A
+// script's own line parse and its error class stay with the script.
 
 import { closeSync, createReadStream, openSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -10,6 +11,16 @@ const ABORTED = Symbol("aborted");
 
 /** The reader closed stdout, so the run ends quietly: nothing more to write, nothing to report. */
 export class ReaderGone extends Error {}
+
+/** What a refused record's failure says, the runner's line and the sessions worker's turn before it. */
+export const ILL_FORMED_RECORD = "the record carries an ill-formed string, a lone surrogate";
+
+/** Thrown by writeRecord for a record carrying a lone surrogate, which no worker may write to stdout, since the escape JSON.stringify makes of it is one a strict JSON reader refuses. */
+export class IllFormedRecord extends Error {
+  constructor() {
+    super(ILL_FORMED_RECORD);
+  }
+}
 
 /** One line of the input with its 1-based number, which a refusal names. */
 export interface Line {
@@ -189,7 +200,7 @@ export function readerDeparture(): AbortController {
  *
  * @throws {ReaderGone} the reader has closed stdout
  */
-export async function writeLine(line: string): Promise<void> {
+async function writeLine(line: string): Promise<void> {
   if (!process.stdout.writable) throw new ReaderGone();
 
   try {
@@ -205,7 +216,16 @@ export async function writeLine(line: string): Promise<void> {
   }
 }
 
-/** `record` as one JSON line, through writeLine. */
+/**
+ * `record` as one JSON line on stdout, through writeLine, the one way a worker writes a record there:
+ * one carrying a lone surrogate is refused here, so no worker's stdout carries a line a strict JSON
+ * reader refuses.
+ *
+ * @throws {IllFormedRecord} a string in `record`, a key included, is not well formed
+ * @throws {ReaderGone} the reader has closed stdout
+ */
 export async function writeRecord(record: unknown): Promise<void> {
-  await writeLine(JSON.stringify(record));
+  const line = wellFormedJson(record);
+  if (line === undefined) throw new IllFormedRecord();
+  await writeLine(line);
 }

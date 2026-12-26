@@ -10,15 +10,12 @@ import { EXIT_FAILED, type FailureLine, refuse } from "./cli.mts";
 import { gatewayClient, PROFILE_EVAL, UsageError } from "./gateway.ts";
 import {
   errorCode,
+  IllFormedRecord,
   ReaderGone,
   readerDeparture,
   readLines,
-  wellFormedJson,
-  writeLine,
+  writeRecord,
 } from "./stream.mts";
-
-/** The failure of a record about to be written with a lone surrogate in it, which no worker may emit, since the Python side refuses the escape it is written as. */
-const ILL_FORMED_RECORD = "the record carries an ill-formed string, a lone surrogate";
 
 /** What the runner needs of a worker: its own failure told apart and made for an input fault, the fields of its stderr line beyond error and path, and its records. */
 export interface Worker<Request, Written, Failure extends Error> {
@@ -96,11 +93,14 @@ export async function runWorker<Request, Written, Failure extends Error>(
     for await (const record of worker.records(requests, reader.signal)) {
       if (reader.signal.aborted) break;
 
-      // One record per request in order, so the count names the request's line.
+      // One record per request in order, so the count names the request's line, the write's own refusal of an ill-formed record included.
       written += 1;
-      const line = wellFormedJson(record);
-      if (line === undefined) throw worker.failure(ILL_FORMED_RECORD, written);
-      await writeLine(line);
+      try {
+        await writeRecord(record);
+      } catch (error) {
+        if (error instanceof IllFormedRecord) throw worker.failure(error.message, written);
+        throw error;
+      }
     }
   } catch (error) {
     if (error instanceof ReaderGone) {

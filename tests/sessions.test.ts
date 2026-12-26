@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type SessionsRequest, sessionTurns, turnsOf } from "../scripts/sessions.mts";
+import { ILL_FORMED_RECORD } from "../scripts/shared/stream.mts";
 import { type Case, type Run, readUntil, run, spawn, textOf } from "./helpers/cli.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -32,6 +33,24 @@ const HUMAN_TURN =
   '{"type":"user","sessionId":"s1","uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","message":{"role":"user","content":"hi"}}';
 const HUMAN_TURN_OUT =
   '{"session_id":"s1","path":"<log>","turn_index":0,"uuid":"u1","timestamp":"2026-01-02T10:00:00.000Z","text":"hi","assistant_texts":[]}\n';
+const LONE_REPLY =
+  '{"type":"assistant","sessionId":"s1","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"half \\ud83d"}]}}';
+const SECOND_TURN =
+  '{"type":"user","sessionId":"s1","uuid":"u2","timestamp":"2026-01-02T10:00:08.000Z","message":{"role":"user","content":"again"}}';
+
+// A valid turn 0, then a reply carrying a lone surrogate gathered into turn 1: nothing of the log may be written.
+const LONE_SECOND_TURN_LOG = `${HUMAN_TURN}\n${LONE_REPLY}\n${SECOND_TURN}\n`;
+
+// The offset just inside HUMAN_TURN's content text, where bytes are spliced in below.
+const CONTENT_END = HUMAN_TURN.indexOf('"content":"hi"') + '"content":"hi'.length;
+
+// The human turn with the bytes of a lone surrogate, ED A0 BD, inside its text, which no JS string literal can spell.
+const RAW_SURROGATE_LOG = Buffer.concat([
+  Buffer.from(`${HUMAN_TURN.slice(0, CONTENT_END)} `),
+  Buffer.from([0xed, 0xa0, 0xbd]),
+  Buffer.from(`${HUMAN_TURN.slice(CONTENT_END)}\n`),
+]);
+
 const SEVERAL_REPLIES = [
   HUMAN_TURN,
   '{"type":"assistant","sessionId":"s1","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Reading it."}]}}',
@@ -56,8 +75,8 @@ interface LogCase extends Omit<Run, "stderr"> {
   /** The fact the case pins, in the test's name. */
   readonly name: string;
 
-  /** The log's content. */
-  readonly log: string;
+  /** The log's content, bytes where the text would not survive a JS string, as raw surrogate bytes would not. */
+  readonly log: string | Uint8Array;
 
   /** The stderr line's error, the line naming the log and request 1, or nothing on stderr when absent. */
   readonly error?: string;
@@ -122,6 +141,38 @@ const LOGS: readonly LogCase[] = [
     exitCode: 1,
     stdout: "",
     error: "line 1: message.content is neither a string nor an array",
+  },
+  {
+    name: "a human turn whose text carries a lone surrogate, spelt as a JSON escape in the log, refuses the log by its turn, since the record would carry an escape a strict JSON reader refuses",
+    log: `${HUMAN_TURN.replace('"content":"hi"', '"content":"half \\ud83d"')}\n`,
+    exitCode: 1,
+    stdout: "",
+    error: `turn 0 of session s1: ${ILL_FORMED_RECORD}`,
+  },
+  {
+    name: "an assistant reply carrying a lone surrogate refuses the log by the turn that gathers it, turn 1 here, the valid turn 0 before it not written either",
+    log: LONE_SECOND_TURN_LOG,
+    exitCode: 1,
+    stdout: "",
+    error: `turn 1 of session s1: ${ILL_FORMED_RECORD}`,
+  },
+  {
+    name: "a lone surrogate in a key of the log reaches no record, since a turn is built from named fields, so the log is accepted",
+    log: `${HUMAN_TURN.replace('"type":"user",', '"type":"user","\\ud83d":true,')}\n`,
+    exitCode: 0,
+    stdout: HUMAN_TURN_OUT,
+  },
+  {
+    name: "a surrogate pair spelt as two escapes, an emoji, is written as the character itself",
+    log: `${HUMAN_TURN.replace('"content":"hi"', '"content":"hi \\ud83d\\ude00"')}\n`,
+    exitCode: 0,
+    stdout: HUMAN_TURN_OUT.replace('"text":"hi"', '"text":"hi \u{1F600}"'),
+  },
+  {
+    name: "raw surrogate bytes in a text decode to replacement characters on the read, so the log is accepted with them",
+    log: RAW_SURROGATE_LOG,
+    exitCode: 0,
+    stdout: HUMAN_TURN_OUT.replace('"text":"hi"', '"text":"hi \ufffd\ufffd\ufffd"'),
   },
 ];
 
@@ -231,6 +282,20 @@ test("two logs swapped would pass a quiet log between two alike silently: sessio
     exitCode: 0,
     stdout: TURNS_TEXT + SEVERAL_REPLIES_OUT.replaceAll("<log>", other),
     stderr: "",
+  });
+});
+
+test("a log refused on its second turn after an accepted log: request 1's turns stay on stdout, nothing of request 2's follows, and the stderr line names request 2 and turn 1", async () => {
+  using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
+  const later = join(scratch.path, "later.jsonl");
+  writeFileSync(later, LONE_SECOND_TURN_LOG);
+  const requests = [SESSION, later].map((path) => `${JSON.stringify({ path })}\n`).join("");
+  const error = `turn 1 of session s1: ${ILL_FORMED_RECORD}`;
+
+  expect(await run(SCRIPT, [], { stdin: requests })).toEqual({
+    exitCode: 1,
+    stdout: TURNS_TEXT,
+    stderr: `${JSON.stringify({ error, path: later, kind: "refused", request: 2 })}\n`,
   });
 });
 
