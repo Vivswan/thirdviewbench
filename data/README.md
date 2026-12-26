@@ -36,7 +36,7 @@ A whole session stays untouched on disk. The tail slice, the stacking (linked se
 
 Two checks keep the other tiers out of git:
 
-- **Before each commit:** the hook `.githooks/pre-commit`, which `bun run bootstrap` installs, refuses a staged path under `data/` outside the public tier and this page.
+- **Before each commit:** the hook `.githooks/pre-commit`, which `bun run bootstrap` installs and whose logic is `.githooks/pre-commit.mts` run by bun, refuses a staged path under `data/` outside the public tier and this page.
 - **In CI:** the same script runs over the tracked files, one step of `.github/workflows/checks.yml`.
 
 The local workbench lives in `work/`, which git ignores whole:

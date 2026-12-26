@@ -28,9 +28,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The data tiers' rule over the tracked files, by the pre-commit hook's own script, so hook and CI cannot drift.
-      - run: .githooks/pre-commit --tracked
+      # The container's uid is not the workspace owner's, so git refuses the checkout as dubious until the path is
+      # trusted. Before every step that asks git about the checkout: the hook's script and the tests that run git.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # bun comes through npm's package, which needs no unzip, the pattern the sibling repositories use in this image.
       - run: npm install --global "bun@$(cat .bun-version)"
@@ -42,6 +42,8 @@ jobs:
       # The bun scripts import the JSON Schema this writes into generated/, so it runs before the typecheck.
       - run: uv run thirdviewbench contracts emit
       - run: bun install --frozen-lockfile
+      # The data tiers' rule over the tracked files, by the pre-commit hook's own script, so hook and CI cannot drift.
+      - run: bun .githooks/pre-commit.mts --tracked
       - run: bun run typecheck
       - run: bun test
       - run: uv run pytest

@@ -29,6 +29,7 @@
   },
 
   // bun check walks the whole tree, ignored folders included, so the ignored private/ and work/ and the data
-  // tiers are excluded by name.
+  // tiers are excluded by name. The walk skips dot-folders, so the hook's script under .githooks/ is named.
+  "include": ["**/*", ".githooks/*.mts"],
   "exclude": ["private", "work", "data"]
 }
