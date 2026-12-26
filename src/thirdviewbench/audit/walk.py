@@ -130,12 +130,17 @@ def reply_before(turns: Sequence[Turn], index: int) -> tuple[str, int] | None:
     return None
 
 
-def units_of(turns: Sequence[Turn], done: set[str]) -> list[Unit]:
-    """The turns with a reply before them whose uuid is not in `done`, each with that reply."""
+def units_of(
+    turns: Sequence[Turn], done: set[str], listed: set[str] | None
+) -> list[Unit]:
+    """The turns with a reply before them whose uuid is not in `done` and, when a list is given, is in `listed`, each with that reply."""
 
     units = []
     for index, turn in enumerate(turns):
         if turn.uuid in done:
+            continue
+
+        if listed is not None and turn.uuid not in listed:
             continue
 
         found = reply_before(turns, index)
@@ -273,6 +278,7 @@ def walk(
     paths: Iterable[Path],
     sessions_script: Path,
     done: dict[str, set[str]],
+    listed: dict[str, set[str]] | None,
     retry: Retry,
     clock: Clock,
     stop: threading.Event,
@@ -283,6 +289,7 @@ def walk(
         paths: session logs, or folders walked for them.
         sessions_script: the sessions worker, run over every log, and again from the log in hand when it dies.
         done: per session id, the uuids of the turns already recorded, read when each log is reached, so a caller recording turns as it goes keeps a later copy of a session from being audited again.
+        listed: per session id, the uuids of the turns to audit, or None for every turn with a reply.
         retry: the runs allowed after a worker death, and the waits between them.
         clock: where the waits are slept.
         stop: set once the run wants nothing more of the walk, which ends it and any wait of its own at once.
@@ -297,7 +304,11 @@ def walk(
             continue
 
         for session_id, session_turns in grouped(handed.turns).items():
-            units = units_of(session_turns, done.get(session_id, set()))
+            wanted = None
+            if listed is not None:
+                wanted = listed.get(session_id, set())
+
+            units = units_of(session_turns, done.get(session_id, set()), wanted)
             yield Session(
                 id=session_id, path=handed.log.path, turns=session_turns, units=units
             )

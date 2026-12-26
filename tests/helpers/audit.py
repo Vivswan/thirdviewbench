@@ -42,6 +42,9 @@ WORKERS = Workers(classify=STAND_INS / "classify.mts", render=STAND_INS / "rende
 WORDS = Tokenizer("words", lambda text: len(text.split()))
 KNOWN = read_known(DATA / "known.tsv")
 SESSION_TWO = "22222222-2222-4222-8222-222222222222"
+
+# One turn of session one the logs hold, for the units a test lists.
+HELD = {"session": SESSION_ONE, "uuid": "0a0a0005-0000-4000-8000-000000000000"}
 SESSION_LONG = "44444444-4444-4444-8444-444444444444"
 SESSION_THREE = "33333333-3333-4333-8333-333333333333"
 FAILING = (DATA / "failing.jsonl").read_bytes()

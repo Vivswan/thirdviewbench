@@ -30,6 +30,7 @@ from helpers.audit import (
     EXPECTED_RUN,
     FAILING,
     FORBIDDEN,
+    HELD,
     LOGS,
     ONE,
     REFUSED,
@@ -90,6 +91,7 @@ from thirdviewbench.audit.run import (
 )
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
 from thirdviewbench.audit.walk import Log, Session, Unit, reply_before, session_files
+from thirdviewbench.calibration.units import read_units
 from thirdviewbench.cli import build_parser, default_out, main_checkout, output_folder
 from thirdviewbench.contracts.audit import (
     AuditRecord,
@@ -728,7 +730,10 @@ def test_a_hold_in_one_session_and_a_later_one_in_another_are_one_pause_whatever
     with its own hold unread behind it, and begin a second pause for the same reset after. The
     second session's first answers come at 300 ms and its hold at 600 ms, so the pull falls in
     the gap, and the pausing clock holds each sleep for a real moment, as a real pause is long
-    beside a delivery.
+    beside a delivery. The first session's hold is answered once the second session's first
+    audited turn has arrived at its stand-in, so the two resets sit within the grain on the real
+    clock however late the second session starts, and the overlap the test claims is the one it
+    makes.
     """
 
     counts_folder = tmp_path / "counts"
@@ -737,12 +742,16 @@ def test_a_hold_in_one_session_and_a_later_one_in_another_are_one_pause_whatever
     if driven != "real":
         monkeypatch.setenv("STAND_IN_NOW", "0")
     out = tmp_path / "out"
-    first = marked("[hold 2 x1]", tmp_path)
+    first = marked("[hold 2 x1] [after second-arrived]", tmp_path)
     second = long_session(
         6,
         tmp_path,
         marker="",
-        asked={2: "[delay 300]", 3: "[delay 300]", 4: "[hold 2 x1] [delay 600]"},
+        asked={
+            2: "[mark second-arrived] [delay 300]",
+            3: "[delay 300]",
+            4: "[hold 2 x1] [delay 600]",
+        },
     )
     clock: PausingClock | StillClock | None = None
     if driven == "pausing":
@@ -2130,10 +2139,23 @@ def test_a_rerun_under_another_threshold_tokenizer_or_views_is_refused(
     assert plan(replace(options(out, views=written), classify_window=4)).done == 1
 
 
+@pytest.mark.parametrize(
+    ("listed", "first", "recorded"),
+    [
+        (False, Plan(sessions=1, done=0, selected=1, turns=5, units=4, calls=12), 4),
+        (True, Plan(sessions=1, done=0, selected=1, turns=5, units=1, calls=3), 1),
+    ],
+    ids=["every turn", "one listed turn"],
+)
 def test_two_copies_of_one_log_are_one_session_counted_and_audited_once(
-    tmp_path: Path,
+    listed: bool, first: Plan, recorded: int, tmp_path: Path
 ) -> None:
-    """A synced projects folder holds a session twice under two paths. A plan that counted the id twice, or a run that audited the copy again, would drift silently."""
+    """A synced projects folder holds a session twice under two paths. A plan that counted the id twice, or a run that audited the copy again, with or without --units, would drift silently.
+
+    The incident: under --units the one walk collected both copies before any turn was claimed,
+    so the listed turn was rendered and classified twice and the report refused the record twice
+    over.
+    """
 
     out = tmp_path / "out"
     copies = []
@@ -2142,17 +2164,20 @@ def test_two_copies_of_one_log_are_one_session_counted_and_audited_once(
         copy.parent.mkdir()
         copy.write_bytes((LOGS / "one.jsonl").read_bytes())
         copies.append(copy)
+    units = None
+    if listed:
+        path = tmp_path / "units.jsonl"
+        unit = {**HELD, "label": "negative", "leaves": []}
+        path.write_text(json.dumps(unit) + "\n", encoding="utf-8")
+        units = read_units(path)
+    run = replace(options(out, paths=tuple(copies)), units=units)
 
-    assert plan(options(out, paths=tuple(copies))) == Plan(
-        sessions=1, done=0, selected=1, turns=5, units=4, calls=12
-    )
+    assert plan(run) == first
 
-    audit(options(out, paths=tuple(copies)))
+    audit(run)
 
-    assert len(records_of(out)) == 4
-    assert plan(options(out, paths=tuple(copies))) == Plan(
-        sessions=1, done=1, selected=0, turns=0, units=0, calls=0
-    )
+    assert len(records_of(out)) == recorded
+    assert plan(run) == Plan(sessions=1, done=1, selected=0, turns=0, units=0, calls=0)
 
 
 def refusing_copy(path: Path, session_id: str, out: Path) -> None:
@@ -2728,6 +2753,7 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         ["--limit", "-1"],
         ["--out", str(ROOT / "src" / "audit-out")],
         ["--known", str(DATA / "missing.tsv")],
+        ["--units", str(DATA / "missing.jsonl")],
         ["--parallel", "0"],
         ["--parallel-cap", "0"],
         ["--parallel", "4", "--parallel-cap", "2"],
@@ -2747,6 +2773,7 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         "limit below zero",
         "out inside the repository",
         "known file missing",
+        "units file missing",
         "parallel zero",
         "parallel cap zero",
         "parallel cap below parallel",

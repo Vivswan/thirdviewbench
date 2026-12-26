@@ -1,0 +1,704 @@
+{
+  "units": 7,
+  "units_sha256": "c048a9b91289a10278d8f97b1de7e2b9445e7324a7fb65ee366a5682c289df87",
+  "thresholds": [
+    0.5,
+    0.7,
+    0.9,
+    0.95
+  ],
+  "versions": [
+    {
+      "question_version": "2026-12-26.1",
+      "tokenizer": "words",
+      "recorded": 4,
+      "views": [
+        {
+          "view": "find",
+          "questions": [
+            {
+              "name": "pushback",
+              "positives": 2,
+              "negatives": 1,
+              "refusals": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 2,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 2,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0
+                }
+              ]
+            },
+            {
+              "name": "too_long",
+              "positives": 2,
+              "negatives": 1,
+              "refusals": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 2,
+                  "false_positives": 1,
+                  "false_negatives": 0,
+                  "true_negatives": 0,
+                  "recall": 1.0,
+                  "precision": 0.6667
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "restated_rule",
+              "positives": 1,
+              "negatives": 2,
+              "refusals": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "view": "second_view",
+          "questions": [
+            {
+              "name": "pushback",
+              "positives": 2,
+              "negatives": 2,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 2,
+                  "false_positives": 1,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 0.6667
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 1,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 0.5
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 1,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": 0.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 2,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "too_long",
+              "positives": 2,
+              "negatives": 2,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 1,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 0.5
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 1,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": 0.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 1,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": 0.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 2,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "view": "third_view",
+          "questions": [
+            {
+              "name": "pushback",
+              "positives": 2,
+              "negatives": 1,
+              "refusals": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 2,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "too_long",
+              "positives": 2,
+              "negatives": 2,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 2,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.5,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.5,
+                  "precision": 1.0
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "agreement": [
+        {
+          "first": "find",
+          "second": "second_view",
+          "compared": 3,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "agreed": 3,
+              "rate": 1.0
+            },
+            {
+              "threshold": 0.7,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.9,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.95,
+              "agreed": 2,
+              "rate": 0.6667
+            }
+          ]
+        },
+        {
+          "first": "find",
+          "second": "third_view",
+          "compared": 3,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.7,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.9,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.95,
+              "agreed": 2,
+              "rate": 0.6667
+            }
+          ]
+        },
+        {
+          "first": "second_view",
+          "second": "third_view",
+          "compared": 3,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "agreed": 2,
+              "rate": 0.6667
+            },
+            {
+              "threshold": 0.7,
+              "agreed": 3,
+              "rate": 1.0
+            },
+            {
+              "threshold": 0.9,
+              "agreed": 3,
+              "rate": 1.0
+            },
+            {
+              "threshold": 0.95,
+              "agreed": 3,
+              "rate": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_version": "2026-12-27.1",
+      "tokenizer": "tiktoken o200k_base",
+      "recorded": 2,
+      "views": [
+        {
+          "view": "find",
+          "questions": [
+            {
+              "name": "pushback",
+              "positives": 1,
+              "negatives": 1,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 1,
+                  "false_negatives": 0,
+                  "true_negatives": 0,
+                  "recall": 1.0,
+                  "precision": 0.5
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 1,
+                  "false_negatives": 1,
+                  "true_negatives": 0,
+                  "recall": 0.0,
+                  "precision": 0.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "wrong_device",
+              "positives": 1,
+              "negatives": 1,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "restated_rule",
+              "positives": 0,
+              "negatives": 2,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "view": "second_view",
+          "questions": [
+            {
+              "name": "pushback",
+              "positives": 1,
+              "negatives": 1,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            },
+            {
+              "name": "wrong_device",
+              "positives": 1,
+              "negatives": 1,
+              "refusals": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "agreement": [
+        {
+          "first": "find",
+          "second": "second_view",
+          "compared": 2,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "agreed": 1,
+              "rate": 0.5
+            },
+            {
+              "threshold": 0.7,
+              "agreed": 1,
+              "rate": 0.5
+            },
+            {
+              "threshold": 0.9,
+              "agreed": 2,
+              "rate": 1.0
+            },
+            {
+              "threshold": 0.95,
+              "agreed": 2,
+              "rate": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_version": "2026-12-26.1",
+      "tokenizer": "tiktoken o200k_base",
+      "recorded": 0,
+      "views": [],
+      "agreement": []
+    }
+  ],
+  "missing": [
+    {
+      "session": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "uuid": "0a0a0007-0000-4000-8000-000000000007"
+    }
+  ]
+}

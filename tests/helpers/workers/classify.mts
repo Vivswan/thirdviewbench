@@ -4,8 +4,7 @@
 // and the flags are the real worker's. The state's texts, joined, decide the answers:
 //   [<question name>]  that yes-or-no question answers 0.9, every other one 0.1
 //   [refuse]           every question is refused
-//   [retried]          the answer came on the second attempt: attempts 2
-//   [retried x<k>]     the same for the first k requests that carry this text, then attempts 1
+//   [retried]          attempts 2, answered on the second try, [retried x<k>] for the first k alone
 //   [<status>]         a retried status (429, 408, 5xx) fails every attempt: a failed record with
 //                      attempts --retries + 1. Any other status is refused: a JSON line, exit 1
 //   [<status> x<k>]    the same for the first k requests that carry this text, then answered. The
@@ -19,13 +18,14 @@
 //   [usage]            the run refuses as on a bad command line: a usage line on stderr, exit 2
 //   [slow]             the answer takes a short random time, so a window shows its order and peak
 //   [delay <ms>]       the answer takes <ms> milliseconds, so a sibling's record is read before it
+//   [mark <n>] [after <n>]  the arrival marked under $STAND_IN_COUNTS/<n>, an answer waiting for it
 // A hold marker is read before [crash] and a status marker, a status marker before [fail]. Up to
 // --window requests run at once through the shared runner's window. Under $STAND_IN_COUNTS the pid
 // goes to pid at the start and the peak in flight to peak at the end. The clock is Date.now(), or
 // STAND_IN_NOW in seconds since the epoch when set, so a test pins a reset instant. input_tokens is
 // the state's characters plus 1000 per image, output_tokens the question count.
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -47,12 +47,18 @@ const CRASH_MARKER = /\[crash(?: x(?<count>\d+))?\]/;
 const HOLD_MARKER = /\[hold (?<seconds>\d+) x(?<count>\d+)\]/;
 const RETRIED_MARKER = /\[retried(?: x(?<count>\d+))?\]/;
 const DELAY_MARKER = /\[delay (?<ms>\d+)\]/;
+const MARK_MARKER = /\[mark (?<name>[a-z-]+)\]/;
+const AFTER_MARKER = /\[after (?<name>[a-z-]+)\]/;
 const BUDGET = "example-budget";
 const SLOW_MS = 20;
 const COUNTS = process.env.STAND_IN_COUNTS;
 
 /** How long a crash waits for another request to arrive before it goes alone: well past a window's next pull, well short of a test's patience. */
 const CRASH_COMPANY_MS = 250;
+
+/** How often an answer waiting on a marked arrival looks for it, and how long it waits at most before it goes on, short of a test's patience. */
+const ARRIVAL_POLL_MS = 10;
+const ARRIVAL_BOUND_MS = 5000;
 
 /** The statuses the real worker retries: 429, 408 and every 5xx. */
 const RETRIED_STATUSES = new Set([408, 429]);
@@ -213,6 +219,32 @@ function crashInCompany(): Promise<never> {
   return new Promise<never>(() => undefined);
 }
 
+/** The marks' folder, or the usage exit as counts.ts takes it. */
+function marksFolder(): string {
+  if (COUNTS === undefined) {
+    console.error("usage: a mark or after marker needs STAND_IN_COUNTS, a folder for the marks");
+    process.exit(2);
+  }
+
+  return COUNTS;
+}
+
+/** Mark the request's arrival when the state asks, as a file named by the marker under $STAND_IN_COUNTS. */
+function marked(stateText: string): void {
+  const mark = MARK_MARKER.exec(stateText);
+  if (mark !== null) writeFileSync(join(marksFolder(), String(mark.groups?.name)), "");
+}
+
+/** Wait for the arrival the state names, when it names one, up to the bound. */
+async function afterArrival(stateText: string): Promise<void> {
+  const after = AFTER_MARKER.exec(stateText);
+  if (after === null) return;
+
+  const file = join(marksFolder(), String(after.groups?.name));
+  const deadline = Date.now() + ARRIVAL_BOUND_MS;
+  while (!existsSync(file) && Date.now() < deadline) await Bun.sleep(ARRIVAL_POLL_MS);
+}
+
 /** The wait the state asks for before the answer: a fixed delay, or a short random one. */
 async function delayed(stateText: string): Promise<void> {
   const delay = DELAY_MARKER.exec(stateText);
@@ -231,12 +263,14 @@ async function answered(text: string, line: number): Promise<Classification> {
       fail(`line ${line}: ${AJV.errorsText(validateRequest.errors)}`, line);
 
     const stateText = Object.values(request.state).join("\n");
+    marked(stateText);
 
     // Read once per request, in this order: a counted marker fires for the record written, not for each builder tried.
     // The crash arms before any wait, so the next request to arrive is the company it crashes in.
     const held = holdOf(stateText);
     if (held === undefined && firing(CRASH_MARKER, stateText) !== undefined) await crashInCompany();
 
+    await afterArrival(stateText);
     await delayed(stateText);
     return recordFor(request, stateText, held, line);
   } finally {

@@ -66,14 +66,29 @@ async function* readRequests<Request, Failure extends Error>(
   }
 }
 
-/** Which settled first: the earliest handle in flight, or the pull of the next item. */
-type Settled = "head" | "pulled";
+/** Which settled first: the earliest handle in flight, the pull of the next item, or the signal's abort. */
+type Settled = "head" | "pulled" | "aborted";
+
+/** A promise of the signal's abort, settled at once when it has aborted already, and the release of the listener it put on the signal. */
+function abortOf(signal: AbortSignal): { settled: Promise<Settled>; release: () => void } {
+  if (signal.aborted) return { settled: Promise.resolve("aborted"), release: () => undefined };
+
+  let release = (): void => undefined;
+  const settled = new Promise<Settled>((resolve) => {
+    const onAbort = (): void => resolve("aborted");
+    signal.addEventListener("abort", onAbort, { once: true });
+    release = (): void => signal.removeEventListener("abort", onAbort);
+  });
+
+  return { settled, release };
+}
 
 /** The handles in flight, at most the window's size, and the one pull of the next item outstanding, so whichever settles first is taken first; nothing more once the signal aborts. */
 class Window<Item, Result> {
   readonly inFlight: Promise<Result | undefined>[] = [];
   pull: Promise<IteratorResult<Item>> | undefined;
   exhausted = false;
+  done = false;
   line = 0;
 
   constructor(
@@ -104,7 +119,7 @@ class Window<Item, Result> {
     }
   }
 
-  /** Wait for whichever settles first, the earliest handle or the pull, without taking either. */
+  /** Wait for whichever settles first, the earliest handle, the pull or the signal's abort, without taking any; the abort's listener is released once the race ends, so a long run leaves none behind. */
   async settled(): Promise<Settled> {
     const racing: Promise<Settled>[] = [];
     const head = this.inFlight[0];
@@ -122,8 +137,14 @@ class Window<Item, Result> {
           () => "pulled",
         ),
       );
+    if (this.signal === undefined) return Promise.race(racing);
 
-    return Promise.race(racing);
+    const abort = abortOf(this.signal);
+    try {
+      return await Promise.race([...racing, abort.settled]);
+    } finally {
+      abort.release();
+    }
   }
 
   /** Put `promise` in flight, its rejection kept for its turn rather than reported unhandled. */
@@ -140,6 +161,7 @@ class Window<Item, Result> {
     this.pull = undefined;
     try {
       const next = await pulled;
+      if (next.done === true) this.done = true;
       if (next.done === true || this.aborted) {
         this.exhausted = true;
         return;
@@ -170,8 +192,10 @@ class Window<Item, Result> {
     return undefined;
   }
 
-  /** The source's own return on an early exit, as for await has it: awaited, unless a pull is still pending, behind which it would queue, so then it is only started. */
+  /** The source's own return on an early exit, as for await has it: never once the source reported done, awaited otherwise, unless a pull is still pending, behind which it would queue, so then it is only started. */
   async closed(): Promise<void> {
+    if (this.done) return;
+
     if (this.pull === undefined) await this.iterator.return?.();
     else void Promise.resolve(this.iterator.return?.()).catch(() => undefined);
   }

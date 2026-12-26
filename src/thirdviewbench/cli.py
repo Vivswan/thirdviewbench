@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from thirdviewbench.audit.known import KnownPair, read_known
+from thirdviewbench.audit.records import read_records
 from thirdviewbench.audit.retry import Retry
 from thirdviewbench.audit.run import (
     DEFAULT_MODEL,
@@ -18,6 +19,8 @@ from thirdviewbench.audit.run import (
     audit,
     plan,
 )
+from thirdviewbench.calibration.report import report_of, table_of
+from thirdviewbench.calibration.units import UnitsFile, read_units
 from thirdviewbench.contracts.emit import emit
 from thirdviewbench.git import GitError, git, toplevel
 from thirdviewbench.root.check import UsageError, check
@@ -66,6 +69,28 @@ def checkout_holding(path: Path) -> Path | None:
         ) from error
 
 
+def refuse_tracked(folder: Path, asked: str, text: str) -> None:
+    """Refuse `text` when `folder` sits in a git checkout where git would track `asked`, the folder itself with a slash or a file under it. Outside any checkout nothing is asked."""
+
+    checkout = checkout_holding(folder)
+    if checkout is None:
+        return
+
+    answer = git(checkout, "check-ignore", "-q", "--", asked)
+    if answer.returncode == 0:
+        return
+
+    if answer.returncode == 1:
+        raise argparse.ArgumentTypeError(
+            f"{text} sits inside the checkout {checkout} where git would track it. Pick a folder "
+            "outside any checkout, or one git ignores, such as work/audit."
+        )
+
+    raise argparse.ArgumentTypeError(
+        f"git could not answer whether it ignores {text}: {answer.stderr.strip()}"
+    )
+
+
 def output_folder(text: str) -> Path:
     """The --out folder, resolved. Inside a git checkout only where git ignores, since measured data must never land where git would track it, whichever checkout a run is started from."""
 
@@ -73,26 +98,35 @@ def output_folder(text: str) -> Path:
     if path.exists() and not path.is_dir():
         raise argparse.ArgumentTypeError(f"{text} is a file, not a folder")
 
-    checkout = checkout_holding(path)
-    if checkout is None:
-        return path
-
     # Asked with a trailing slash, so git reads the path as a folder whether or not it exists yet. A bare name
     # that does not exist matches no folder-only rule, /work/ and !/data/public/ alike, and a file under the
     # folder would be answered by a rule over that one name, not for the rest the run writes.
-    asked = git(checkout, "check-ignore", "-q", "--", f"{path}/")
-    if asked.returncode == 0:
-        return path
+    refuse_tracked(path, f"{path}/", text)
 
-    if asked.returncode == 1:
-        raise argparse.ArgumentTypeError(
-            f"{text} sits inside the checkout {checkout} where git would track it. Pick a folder "
-            "outside any checkout, or one git ignores, such as work/audit."
-        )
+    return path
 
-    raise argparse.ArgumentTypeError(
-        f"git could not answer whether it ignores {text}: {asked.stderr.strip()}"
-    )
+
+def names_a_folder(text: str) -> bool:
+    """Whether a raw --out names a folder: it ends in a separator, or its last part is empty, a dot or two dots, which resolving would drop."""
+
+    return text.endswith("/") or text.rsplit("/", 1)[-1] in {"", ".", ".."}
+
+
+def output_file(text: str) -> Path:
+    """A file --out: named as a file, resolved whole first, a link at its name included, never a folder, in a folder output_folder takes, and itself where git ignores, since a folder git ignores can hold a file it tracks."""
+
+    if names_a_folder(text):
+        raise argparse.ArgumentTypeError(f"{text} names a folder, not a file")
+
+    path = Path(text).resolve()
+    if path.is_dir():
+        raise argparse.ArgumentTypeError(f"{text} is a folder, not a file")
+
+    folder = output_folder(str(path.parent))
+    file = folder / path.name
+    refuse_tracked(folder, str(file), text)
+
+    return file
 
 
 def default_out() -> Path:
@@ -111,11 +145,30 @@ def folder(text: str) -> Path:
     raise argparse.ArgumentTypeError(f"{text} is not a folder")
 
 
+def file(text: str) -> Path:
+    """A file that is there."""
+
+    path = Path(text)
+    if path.is_file():
+        return path
+
+    raise argparse.ArgumentTypeError(f"{text} is not a file")
+
+
 def known_pairs(text: str) -> list[KnownPair]:
     """The known pairs of the TSV at `text`, read here so a dry run refuses a missing or malformed file too."""
 
     try:
         return read_known(Path(text))
+    except (OSError, ValueError) as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def units_file(text: str) -> UnitsFile:
+    """The units file at `text`, read here so a dry run refuses a missing or malformed file too."""
+
+    try:
+        return read_units(Path(text))
     except (OSError, ValueError) as error:
         raise argparse.ArgumentTypeError(str(error)) from error
 
@@ -198,6 +251,7 @@ def run_audit(args: argparse.Namespace) -> None:
         paths=args.paths,
         out=out,
         known=args.known,
+        units=args.units,
         model=args.model,
         threshold=args.threshold,
         limit=args.limit,
@@ -215,6 +269,38 @@ def run_audit(args: argparse.Namespace) -> None:
         raise SystemExit(f"audit: {error}") from error
 
     print(result.model_dump_json(indent=2))
+
+
+def run_calibration_report(args: argparse.Namespace) -> None:
+    """Report the records at args.records against the labels of the units file at args.units: the table on stdout, the same content as JSON at args.out, report.json beside the records when none is given, its folder made when missing.
+
+    The output is refused as an input of the report before either input is read, so neither a
+    malformed input nor a read of one comes before that refusal.
+    """
+
+    out = args.out
+    if out is None:
+        try:
+            out = output_file(str(args.records.with_name("report.json")))
+        except argparse.ArgumentTypeError as error:
+            args.command.error(f"--out: {error}")
+
+    if out in {args.records.resolve(), args.units.resolve()}:
+        args.command.error(f"--out {out} is an input of the report")
+
+    try:
+        units = read_units(args.units)
+    except (OSError, ValueError) as error:
+        args.command.error(f"--units: {error}")
+
+    try:
+        report = report_of(read_records(args.records), units)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"calibration report: {error}") from error
+
+    print(table_of(report), end="")
 
 
 def run_root_check(args: argparse.Namespace) -> None:
@@ -278,6 +364,15 @@ def add_audit(commands: Commands) -> None:
         "--known",
         type=known_pairs,
         help="a TSV of known pairs (columns session8, turn_idx, turn_uuid8) for the recall check",
+    )
+    parser.add_argument(
+        "--units",
+        type=units_file,
+        metavar="FILE",
+        help=(
+            "the calibration's units file, one {session, uuid, label, leaves} per line: the run "
+            "covers the listed turns alone, and refuses a unit the paths do not hold before any call"
+        ),
     )
     parser.add_argument(
         "--model",
@@ -379,6 +474,41 @@ def add_audit(commands: Commands) -> None:
     parser.set_defaults(run=run_audit, command=parser)
 
 
+def add_calibration(commands: Commands) -> None:
+    """The calibration branch: `thirdviewbench calibration report <records.jsonl> --units FILE [--out FILE]`."""
+
+    parser = commands.add_parser(
+        "calibration", help="the classifier against the reader's labels"
+    )
+    actions = parser.add_subparsers(title="actions", required=True)
+
+    report_action = actions.add_parser(
+        "report",
+        help=(
+            "recall and precision at each threshold, the refusals and the agreement between views, "
+            "per view, question and version of the records, over the units"
+        ),
+    )
+    report_action.add_argument("records", type=file, help="the audit's records.jsonl")
+    report_action.add_argument(
+        "--units",
+        type=file,
+        metavar="FILE",
+        required=True,
+        help="the calibration's units file, one {session, uuid, label, leaves} per line: the labels the records are read against",
+    )
+    report_action.add_argument(
+        "--out",
+        type=output_file,
+        metavar="FILE",
+        help=(
+            "where the report goes as JSON, the table's content: outside the repository, or inside it "
+            "where git ignores, never an input (default: report.json beside the records)"
+        ),
+    )
+    report_action.set_defaults(run=run_calibration_report, command=report_action)
+
+
 def add_root(commands: Commands) -> None:
     """The root branch: `thirdviewbench root check <root> [--release NAME]`."""
 
@@ -401,7 +531,7 @@ def add_root(commands: Commands) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The command tree: `thirdviewbench contracts emit [--out DIR]`, `thirdviewbench audit <path>... [--out DIR]`, and `thirdviewbench root check <root>`."""
+    """The command tree: `thirdviewbench contracts emit [--out DIR]`, `thirdviewbench audit <path>... [--out DIR]`, `thirdviewbench calibration report <records.jsonl> --units FILE`, and `thirdviewbench root check <root>`."""
 
     root = argparse.ArgumentParser(
         prog="thirdviewbench",
@@ -426,6 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     emit_action.set_defaults(run=run_emit)
 
     add_audit(commands)
+    add_calibration(commands)
     add_root(commands)
 
     return root

@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 from yaml.constructor import ConstructorError
 
+from thirdviewbench.contracts.refusal import first_problem
 from thirdviewbench.contracts.root import (
     SESSION_ID,
     SOURCE_NAME,
@@ -208,12 +209,7 @@ def refusal(error: Exception) -> str:
     """Why a file was refused: pydantic's first error at its location, the YAML problem at its line, or the error whole."""
 
     if isinstance(error, ValidationError):
-        first = error.errors()[0]
-        where = ".".join(str(part) for part in first["loc"])
-        if where == "":
-            return first["msg"]
-
-        return f"{where}: {first['msg']}"
+        return first_problem(error)
 
     if isinstance(error, yaml.MarkedYAMLError) and error.problem_mark is not None:
         mark = error.problem_mark

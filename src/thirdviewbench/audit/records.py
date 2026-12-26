@@ -6,7 +6,7 @@ from pathlib import Path
 
 from thirdviewbench.audit.known import KnownPair, recall_of
 from thirdviewbench.audit.questions import LEAVES, RESTATED, hits
-from thirdviewbench.contracts.audit import AuditRecord, Call, Counts, Run
+from thirdviewbench.contracts.audit import AuditRecord, Call, Counts, Run, View
 
 
 def read_records(path: Path) -> list[AuditRecord]:
@@ -31,12 +31,33 @@ def done_turns(records: Sequence[AuditRecord]) -> dict[str, set[str]]:
     return dict(uuids)
 
 
-def calls_of(record: AuditRecord) -> list[Call]:
-    """The calls the record holds: one under --views find, two under text, three under both."""
+def calls_of(record: AuditRecord) -> dict[View, Call]:
+    """The calls the record holds, by view in call order: one under --views find, two under text, three under both."""
 
-    views = (record.find, record.second_view, record.third_view)
+    views: dict[View, Call | None] = {
+        "find": record.find,
+        "second_view": record.second_view,
+        "third_view": record.third_view,
+    }
 
-    return [call for call in views if call is not None]
+    return {view: call for view, call in views.items() if call is not None}
+
+
+def question_version_of(record: AuditRecord) -> str:
+    """The question version every call of the record was asked under.
+
+    Raises:
+        ValueError: the record's calls disagree, which the audit never writes.
+    """
+
+    versions = sorted({call.question_version for call in calls_of(record).values()})
+    if len(versions) != 1:
+        raise ValueError(
+            f"record {record.session_id} {record.uuid} carries the question versions "
+            f"{', '.join(versions)} across its calls"
+        )
+
+    return versions[0]
 
 
 def counts_of(
@@ -49,7 +70,7 @@ def counts_of(
 ) -> Counts:
     """The counts over the records, every one written under `threshold` and `tokenizer`, with the recall check when known pairs were given, the positives no saved copy holds, and the run that wrote the last of them."""
 
-    calls = [call for record in records for call in calls_of(record)]
+    calls = [call for record in records for call in calls_of(record).values()]
 
     hit_counts = dict.fromkeys([*LEAVES, RESTATED], 0)
     for record in records:

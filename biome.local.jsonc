@@ -11,6 +11,11 @@
       // Streamdown sets content-visibility inline on code blocks; only !important reaches past an inline style.
       "includes": ["scripts/render/app.css"],
       "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
+    },
+    {
+      // The bytes the report command writes, which its test compares whole, so the formatter leaves them.
+      "includes": ["tests/data/calibration/report.json"],
+      "formatter": { "enabled": false }
     }
   ]
 }

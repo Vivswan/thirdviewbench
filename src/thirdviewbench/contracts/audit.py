@@ -180,6 +180,15 @@ class RefusedLog(BaseModel):
     error: str = Field(description="The failure as the worker's line worded it.")
 
 
+class ListedUnits(BaseModel):
+    """The --units file whose turns alone the run covered."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sha256: str = Field(description="The file's sha256, lowercase hex.")
+    count: int = Field(ge=0, description="The units it lists.")
+
+
 class Run(BaseModel):
     """What one run of the audit did: its settings, the sessions in flight, its throughput, the turns it could not record, the logs it could not read, and the holds it waited out."""
 
@@ -236,6 +245,9 @@ class Run(BaseModel):
     holds: list[Hold] = Field(
         description="The budget holds this run waited out, in order: each a Retry-After past --backoff-cap as the instant the budget resets, which paused every session until then, the held call asked again after and charged to no attempt."
     )
+    units: ListedUnits | None = Field(
+        description="The --units file whose turns alone this run covered, None without --units."
+    )
 
     @model_validator(mode="after")
     def within_the_cap(self) -> "Run":
@@ -289,14 +301,14 @@ class Plan(BaseModel):
 
     sessions: int = Field(description="Session ids found under the paths.")
     done: int = Field(
-        description="Of them, the sessions with nothing left to audit: every turn with a reply already recorded."
+        description="Of them, the sessions with nothing left to audit: every turn with a reply already recorded, or under --units no listed turn with a reply left."
     )
     selected: int = Field(
         description="The sessions a run would audit: the rest, capped by --limit."
     )
     turns: int = Field(description="Human turns in the selected sessions.")
     units: int = Field(
-        description="Of them, the turns with a reply and no record yet: the ones a run would send."
+        description="Of them, the turns with a reply and no record yet, under --units the listed ones among those: the ones a run would send."
     )
     calls: int = Field(
         description="The classify calls a run would make: units times views."

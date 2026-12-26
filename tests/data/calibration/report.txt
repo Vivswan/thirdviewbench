@@ -1,0 +1,36 @@
+units 7, sha256 c048a9b91289a10278d8f97b1de7e2b9445e7324a7fb65ee366a5682c289df87
+thresholds 0.5 0.7 0.9 0.95, recall/precision per threshold, - where undefined
+recorded 6, missing 1
+
+question version 2026-12-26.1, tokenizer words, recorded 4
+
+view         question          yes    no refused           @0.5           @0.7           @0.9          @0.95
+find         pushback            2     1       1  1.0000/1.0000  1.0000/1.0000  0.5000/1.0000  0.5000/1.0000
+find         too_long            2     1       1  1.0000/0.6667  0.5000/1.0000       0.0000/-       0.0000/-
+find         restated_rule       1     2       1  1.0000/1.0000  1.0000/1.0000  1.0000/1.0000       0.0000/-
+second_view  pushback            2     2       0  1.0000/0.6667  0.5000/0.5000  0.0000/0.0000       0.0000/-
+second_view  too_long            2     2       0  0.5000/0.5000  0.0000/0.0000  0.0000/0.0000       0.0000/-
+third_view   pushback            2     1       1  0.5000/1.0000  0.5000/1.0000       0.0000/-       0.0000/-
+third_view   too_long            2     2       0  1.0000/1.0000  0.5000/1.0000  0.5000/1.0000  0.5000/1.0000
+
+pair                     compared           @0.5           @0.7           @0.9          @0.95
+find/second_view                3         1.0000         0.6667         0.6667         0.6667
+find/third_view                 3         0.6667         0.6667         0.6667         0.6667
+second_view/third_view          3         0.6667         1.0000         1.0000         1.0000
+
+question version 2026-12-27.1, tokenizer tiktoken o200k_base, recorded 2
+
+view         question          yes    no refused           @0.5           @0.7           @0.9          @0.95
+find         pushback            1     1       0  1.0000/0.5000  0.0000/0.0000       0.0000/-       0.0000/-
+find         wrong_device        1     1       0  1.0000/1.0000  1.0000/1.0000  1.0000/1.0000       0.0000/-
+find         restated_rule       0     2       0            -/-            -/-            -/-            -/-
+second_view  pushback            1     1       0  1.0000/1.0000       0.0000/-       0.0000/-       0.0000/-
+second_view  wrong_device        1     1       0  1.0000/1.0000       0.0000/-       0.0000/-       0.0000/-
+
+pair                     compared           @0.5           @0.7           @0.9          @0.95
+find/second_view                2         0.5000         0.5000         1.0000         1.0000
+
+question version 2026-12-26.1, tokenizer tiktoken o200k_base, recorded 0
+
+missing
+  bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb 0a0a0007-0000-4000-8000-000000000007

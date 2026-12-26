@@ -4,7 +4,7 @@ import contextlib
 import hashlib
 import json
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
@@ -14,7 +14,12 @@ from typing import IO, Literal
 from thirdviewbench.audit.known import KnownPair
 from thirdviewbench.audit.parallel import Ended, Pressure, Ramp, in_flight, say
 from thirdviewbench.audit.questions import QUESTION_VERSION, positive, questions
-from thirdviewbench.audit.records import counts_of, done_turns, read_records
+from thirdviewbench.audit.records import (
+    counts_of,
+    done_turns,
+    question_version_of,
+    read_records,
+)
 from thirdviewbench.audit.retry import (
     Answered,
     Clock,
@@ -29,12 +34,14 @@ from thirdviewbench.audit.retry import (
 )
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
 from thirdviewbench.audit.walk import Aside, Session, Unit, walk
+from thirdviewbench.calibration.units import UnitsFile
 from thirdviewbench.contracts.audit import (
     AuditRecord,
     Call,
     CallFailure,
     Counts,
     FailedTurn,
+    ListedUnits,
     Plan,
     RefusedLog,
     Rendered,
@@ -114,12 +121,21 @@ class Workers:
 
 
 @dataclass(frozen=True)
+class Listed:
+    """What the one walk under --units found: the sessions to audit, their turns claimed, and the logs the sessions worker refused, said already and kept for the counts."""
+
+    sessions: list[Session]
+    refused: list[RefusedLog]
+
+
+@dataclass(frozen=True)
 class Options:
     """One run's command line, with the dependencies a test replaces: the workers, the tokenizer, the jitter's pick, the clock."""
 
     paths: Sequence[Path]
     out: Path
     known: Sequence[KnownPair] | None = None
+    units: UnitsFile | None = None
     model: str = DEFAULT_MODEL
     threshold: float = DEFAULT_THRESHOLD
     limit: int | None = None
@@ -144,6 +160,24 @@ class Options:
 
         if min(self.classify_window, self.render_window) < 1:
             raise ValueError("a window is one request or more")
+
+
+def listed(options: Options) -> dict[str, set[str]] | None:
+    """Per session id, the uuids --units names, or None without it, when every turn with a reply is audited."""
+
+    if options.units is None:
+        return None
+
+    return options.units.by_session()
+
+
+def listed_units(options: Options) -> ListedUnits | None:
+    """The --units file as counts.json records it, None without it."""
+
+    if options.units is None:
+        return None
+
+    return options.units.listed()
 
 
 def aside_line(aside: Aside) -> str:
@@ -257,64 +291,122 @@ def views_of(record: AuditRecord) -> Views:
 
 
 def existing(options: Options) -> list[AuditRecord]:
-    """records.jsonl as it stands, refused when it was written under another tokenizer, threshold or --views: those are a new --out, where a window is not."""
+    """records.jsonl as it stands, refused when written under another tokenizer, threshold, --views or question version, each a new --out where a window is not, or holding a record whose calls disagree on their version, which the audit never writes."""
 
-    records = read_records(records_path(options.out))
+    path = records_path(options.out)
+    records = read_records(path)
     for record in records:
-        if (record.tokenizer, record.threshold, views_of(record)) == (
+        if (record.tokenizer, record.threshold, views_of(record)) != (
             options.tokenizer.name,
             options.threshold,
             options.views,
         ):
-            continue
+            raise ValueError(
+                f"{path} was written with the tokenizer {record.tokenizer} under "
+                f"the threshold {record.threshold} and --views {views_of(record)}, not "
+                f"{options.tokenizer.name} under {options.threshold} and --views "
+                f"{options.views}: a new tokenizer, threshold or --views is a new --out"
+            )
 
-        raise ValueError(
-            f"{records_path(options.out)} was written with the tokenizer {record.tokenizer} under "
-            f"the threshold {record.threshold} and --views {views_of(record)}, not "
-            f"{options.tokenizer.name} under {options.threshold} and --views {options.views}: "
-            "a new tokenizer, threshold or --views is a new --out"
-        )
+        version = question_version_of(record)
+        if version != QUESTION_VERSION:
+            raise ValueError(
+                f"{path} was written under the question version {version}, not "
+                f"{QUESTION_VERSION}: a new question version is a new --out"
+            )
 
     return records
 
 
-def pending(
-    options: Options,
-    done: dict[str, set[str]],
-    sources: dict[str, Path],
-    stop: threading.Event,
+# Every turn walked, by session id and uuid, with a log that holds it, for the copies the run ends with.
+type Sources = dict[tuple[str, str], Path]
+
+
+def sourced(
+    sessions: Iterator[Session | Aside], sources: Sources
 ) -> Iterator[Session | Aside]:
-    """The sessions a run audits: those with a turn left, in walk order, every copy of the first --limit session ids among them, and what the walk hands back on the way.
+    """The sessions with a turn left, in walk order, and what the walk hands back on the way, every turn walked put into `sources` first, selected or not."""
 
-    Every turn walked, selected or not, goes into `sources` with a log that holds it, for the copies
-    the run ends with.
-    """
-
-    selected: set[str] = set()
-    sessions = walk(
-        options.paths,
-        options.workers.sessions,
-        done,
-        options.retry,
-        options.clock,
-        stop,
-    )
     for session in sessions:
         if not isinstance(session, Session):
             yield session
             continue
 
         for turn in session.turns:
-            sources.setdefault(turn.uuid, session.path)
+            sources.setdefault((session.id, turn.uuid), session.path)
 
-        if not session.units:
+        if session.units:
+            yield session
+
+
+def selected(
+    sessions: Iterator[Session | Aside], limit: int | None
+) -> Iterator[Session | Aside]:
+    """Every copy of the first `limit` session ids, in order, every session when `limit` is None, and what the walk hands back on the way."""
+
+    chosen: set[str] = set()
+    for session in sessions:
+        if not isinstance(session, Session):
+            yield session
             continue
 
-        if session.id not in selected and len(selected) == options.limit:
+        if session.id not in chosen and len(chosen) == limit:
             continue
 
-        selected.add(session.id)
+        chosen.add(session.id)
         yield session
+
+
+def walked(
+    options: Options, done: dict[str, set[str]], stop: threading.Event
+) -> Iterator[Session | Aside]:
+    """The walk of the run: every session under the paths with its turns to audit, and what the walk hands back on the way."""
+
+    return walk(
+        options.paths,
+        options.workers.sessions,
+        done,
+        listed(options),
+        options.retry,
+        options.clock,
+        stop,
+    )
+
+
+def pending(
+    options: Options,
+    done: dict[str, set[str]],
+    sources: Sources,
+    stop: threading.Event,
+) -> Iterator[Session | Aside]:
+    """The sessions a run audits, as the walk reaches them: those with a turn left, every copy of the first --limit session ids among them, and what the walk hands back on the way, every turn walked in `sources`."""
+
+    return selected(sourced(walked(options, done, stop), sources), options.limit)
+
+
+def refuse_unlisted(units: UnitsFile, turns: Collection[tuple[str, str]]) -> None:
+    """Refuse the run when the units file names a turn the paths do not hold, every such unit named: its session is not among the turns' sessions, or its uuid is not in that session.
+
+    Raises:
+        ValueError: one line per unit the paths do not hold, in file order.
+    """
+
+    sessions = {session for session, _ in turns}
+    reasons = []
+    for unit in units.units:
+        if unit.session not in sessions:
+            reasons.append(
+                f"unit {unit.session} {unit.uuid}: the session is not under the paths"
+            )
+            continue
+
+        if (unit.session, unit.uuid) not in turns:
+            reasons.append(
+                f"unit {unit.session} {unit.uuid}: the uuid is not in the session"
+            )
+
+    if reasons:
+        raise ValueError("\n".join(reasons))
 
 
 def claimed(
@@ -333,6 +425,52 @@ def claimed(
             )
 
         yield session
+
+
+def pending_listed(
+    units: UnitsFile, options: Options, done: dict[str, set[str]], sources: Sources
+) -> Listed:
+    """The sessions a run under --units audits, from one walk done whole before any call, so no log is read twice and nothing is said twice.
+
+    Each session's turns are claimed as it is collected, so a later copy of the session audits
+    none of them again. What the walk hands back on the way is said as it comes, a log the
+    sessions worker refused kept for the counts. The sessions with a listed turn left are kept
+    whole until they run, and every other turn leaves its key in `sources` alone.
+
+    Raises:
+        ValueError: --units names a turn the paths do not hold.
+    """
+
+    sessions: list[Session] = []
+    refused: list[RefusedLog] = []
+    walk_of_the_run = walked(options, done, threading.Event())
+    with contextlib.closing(walk_of_the_run):
+        pending_now = selected(sourced(walk_of_the_run, sources), options.limit)
+        for handed in claimed(pending_now, done):
+            if isinstance(handed, Session):
+                sessions.append(handed)
+                continue
+
+            say(aside_line(handed))
+            if isinstance(handed, RefusedLog):
+                refused.append(handed)
+
+    refuse_unlisted(units, sources)
+
+    return Listed(sessions, refused)
+
+
+def sessions_of(
+    options: Options, done: dict[str, set[str]], sources: Sources, stop: threading.Event
+) -> tuple[Iterator[Session | Aside], Tally]:
+    """The sessions a run audits, each one's turns claimed as it is handed out, and the tally the run starts from: a lazy walk with an empty tally, or under --units the one walk done before any call, its refused logs said already and in the tally."""
+
+    if options.units is None:
+        return claimed(pending(options, done, sources, stop), done), Tally()
+
+    found = pending_listed(options.units, options, done, sources)
+
+    return (session for session in found.sessions), Tally(refused=found.refused)
 
 
 def images_of(render: Render) -> list[str]:
@@ -764,7 +902,7 @@ def covered(out: Path) -> set[str]:
 
 
 def cover_positives(
-    records: Sequence[AuditRecord], sources: dict[str, Path], out: Path
+    records: Sequence[AuditRecord], sources: Sources, out: Path
 ) -> list[str]:
     """Save a copy for every positive turn no saved copy holds, from a log of this run's walk that holds it.
 
@@ -778,7 +916,7 @@ def cover_positives(
         if not record.positive or record.uuid in held:
             continue
 
-        source = sources.get(record.uuid)
+        source = sources.get((record.session_id, record.uuid))
         if source is None:
             uncovered.append(record.uuid)
             continue
@@ -788,25 +926,28 @@ def cover_positives(
     return uncovered
 
 
-def plan(options: Options) -> Plan:
-    """Walk the paths and count what a run would do, by session id, sending nothing and writing nothing. A log the sessions worker refuses is said on stderr and counts for nothing."""
+def sessions_under(options: Options, done: dict[str, set[str]]) -> Iterator[Session]:
+    """Every session under the paths in walk order, from a walk that sends nothing, a log the sessions worker refuses said on stderr and counting for nothing."""
 
-    done = done_turns(existing(options))
-    turn_ids: dict[str, set[str]] = {}
-    unit_counts: dict[str, int] = {}
-    sessions = walk(
-        options.paths,
-        options.workers.sessions,
-        done,
-        options.retry,
-        options.clock,
-        threading.Event(),
-    )
-    for session in claimed(sessions, done):
+    for session in walked(options, done, threading.Event()):
         if not isinstance(session, Session):
             say(aside_line(session))
             continue
 
+        yield session
+
+
+def plan(options: Options) -> Plan:
+    """Walk the paths and count what a run would do, by session id, sending nothing and writing nothing. A log the sessions worker refuses is said on stderr and counts for nothing.
+
+    Raises:
+        ValueError: records.jsonl was written under another tokenizer, threshold or question version, or --units names a turn the paths do not hold.
+    """
+
+    done = done_turns(existing(options))
+    turn_ids: dict[str, set[str]] = {}
+    unit_counts: dict[str, int] = {}
+    for session in claimed(sessions_under(options, done), done):
         turn_ids.setdefault(session.id, set()).update(
             turn.uuid for turn in session.turns
         )
@@ -815,14 +956,18 @@ def plan(options: Options) -> Plan:
 
         unit_counts[session.id] = unit_counts.get(session.id, 0) + len(session.units)
 
-    selected = list(unit_counts)[: options.limit]
-    units = sum(unit_counts[session_id] for session_id in selected)
+    if options.units is not None:
+        turns = {(sid, uuid) for sid, uuids in turn_ids.items() for uuid in uuids}
+        refuse_unlisted(options.units, turns)
+
+    chosen = list(unit_counts)[: options.limit]
+    units = sum(unit_counts[session_id] for session_id in chosen)
 
     return Plan(
         sessions=len(turn_ids),
         done=len(turn_ids) - len(unit_counts),
-        selected=len(selected),
-        turns=sum(len(turn_ids[session_id]) for session_id in selected),
+        selected=len(chosen),
+        turns=sum(len(turn_ids[session_id]) for session_id in chosen),
         units=units,
         calls=units * len(VIEWS[options.views]),
     )
@@ -852,6 +997,7 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
         failed=list(tally.failed),
         refused=list(tally.refused),
         holds=list(tally.holds),
+        units=listed_units(options),
     )
 
 
@@ -864,6 +1010,9 @@ def audit(options: Options) -> Counts:
     and that folder's place among the paths given, and the walk goes on at the next log. A sessions
     worker that dies is run again from the log in hand, under the same retries, and past them the
     run ends.
+    Under --units the walk is done whole before any call, every listed unit checked against the
+    turns it found, each session's turns claimed as it is collected, and the sessions with a
+    listed turn kept until they run.
     A call the route holds, a Retry-After past --backoff-cap, pauses every session once until that
     time, said on stderr and listed in the counts, and goes to the worker again after.
     When the run ends, every positive turn's uuid is held by a saved copy under sessions/: a positive
@@ -872,24 +1021,23 @@ def audit(options: Options) -> Counts:
     extended, so a failed run leaves no stale counts beside them.
 
     Raises:
-        ValueError: records.jsonl was written under another tokenizer, threshold or --views.
+        ValueError: records.jsonl was written under another tokenizer, threshold, --views or question version, or --units names a turn the paths do not hold, each before any call.
         WorkerError: a worker exited on its usage, or the sessions worker failed outside any log or died past the retries, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
     """
 
     records = existing(options)
     done = done_turns(records)
     options.tokenizer.load()
+    started = options.clock.now()
+
+    walk_stop = threading.Event()
+    sources: Sources = {}
+    sessions, tally = sessions_of(options, done, sources, walk_stop)
 
     options.out.mkdir(parents=True, exist_ok=True)
     (options.out / "counts.json").unlink(missing_ok=True)
     path = records_path(options.out)
-    started = options.clock.now()
-
-    walk_stop = threading.Event()
-    sources: dict[str, Path] = {}
-    sessions = claimed(pending(options, done, sources, walk_stop), done)
     ramp = Ramp(target=options.parallel, cap=options.parallel_cap)
-    tally = Tally()
     work = partial(audit_session, options=options, run_hold=RunHold())
     flight = in_flight(sessions, work, pressure_of, ramp, walk_stop)
 

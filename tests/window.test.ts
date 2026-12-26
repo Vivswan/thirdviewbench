@@ -170,6 +170,68 @@ test("the shared window starts nothing under a signal already aborted through th
   expect([results, pulls, handled]).toEqual([[], 0, 0]);
 });
 
+test("the shared window ends when its signal aborts while the source's pull, or the only handler, is still pending, through the exported function: no result, and no wait on either", async () => {
+  const stalledPull: AsyncIterable<number> = {
+    [Symbol.asyncIterator]() {
+      return { next: () => new Promise<IteratorResult<number>>(() => undefined) };
+    },
+  };
+  const oneItem: AsyncIterable<number> = {
+    async *[Symbol.asyncIterator]() {
+      yield 1;
+    },
+  };
+  const stalledHandler = (): Promise<string> => new Promise<string>(() => undefined);
+  const outcomes = [];
+  for (const [source, handle] of [
+    [stalledPull, (item: number) => Promise.resolve(String(item))],
+    [oneItem, stalledHandler],
+  ] as const) {
+    const departure = new AbortController();
+    setTimeout(() => departure.abort(), 20);
+    const run = Array.fromAsync(windowed(source, handle, 4, departure.signal));
+    outcomes.push(await Promise.race([run, Bun.sleep(2_000).then(() => "hung")]));
+  }
+
+  expect(outcomes).toEqual([[], []]);
+});
+
+test("a source whose return() throws is a clean run through the exported window once it reported done, empty or not, and its error on an early exit, as for await has it", async () => {
+  const throwing = (items: number[]): AsyncIterable<number> => ({
+    [Symbol.asyncIterator]() {
+      const left = [...items];
+      return {
+        next: () => {
+          const value = left.shift();
+          if (value === undefined) return Promise.resolve({ value: undefined, done: true });
+          return Promise.resolve({ value, done: false });
+        },
+        return: () => {
+          throw new Error("return broke");
+        },
+      };
+    },
+  });
+  const handle = (item: number): Promise<number> => Promise.resolve(item);
+
+  const empty = await Array.fromAsync(windowed(throwing([]), handle, 4));
+  const whole = await Array.fromAsync(windowed(throwing([1, 2]), handle, 4));
+  let early: unknown;
+  try {
+    for await (const item of windowed(throwing([1, 2]), handle, 4)) {
+      if (item === 1) break;
+    }
+  } catch (error) {
+    early = error;
+  }
+
+  expect([empty, whole, early instanceof Error ? early.message : early]).toEqual([
+    [],
+    [1, 2],
+    "return broke",
+  ]);
+});
+
 test("a pull that throws instead of rejecting is delivered in its turn through the exported window: a slow first handler's result comes first, then the second pull's error", async () => {
   let pulls = 0;
   const source: AsyncIterable<number> = {

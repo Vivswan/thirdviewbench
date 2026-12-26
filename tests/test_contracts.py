@@ -8,6 +8,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from thirdviewbench.contracts.audit import AuditRecord
+from thirdviewbench.contracts.calibration import Report, Unit
 from thirdviewbench.contracts.classify import (
     Classification,
     ClassifyRequest,
@@ -71,6 +72,8 @@ def documents(path: Path) -> list[object]:
         (Embedding, DATA / "embed" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
+        (Unit, DATA / "calibration" / "units.jsonl"),
+        (Report, DATA / "calibration" / "report.json"),
         (Source, TIER / "sources" / "example-source" / "source.yaml"),
         (SessionMeta, TIER / "sources" / "example-source" / "sessions.jsonl"),
         (SessionMeta, TIER / "sources" / "chat-source" / "sessions.jsonl"),
@@ -101,6 +104,8 @@ def documents(path: Path) -> list[object]:
         "embeddings",
         "render",
         "audit-records",
+        "units",
+        "report",
         "source",
         "session-meta",
         "session-meta-chat",

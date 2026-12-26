@@ -41,6 +41,7 @@
     "calls_per_minute": 1.894736842105263,
     "failed": [],
     "refused": [],
-    "holds": []
+    "holds": [],
+    "units": null
   }
 }

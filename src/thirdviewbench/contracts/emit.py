@@ -6,6 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan
+from thirdviewbench.contracts.calibration import Report, Unit
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
 from thirdviewbench.contracts.draft import Draft, DraftRequest
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
@@ -39,6 +40,7 @@ SCHEMAS: dict[str, Exports] = {
         ("countsSchema", Counts),
         ("planSchema", Plan),
     ],
+    "calibration": [("unitSchema", Unit), ("reportSchema", Report)],
     "root": [
         ("sourceSchema", Source),
         ("sessionMetaSchema", SessionMeta),
