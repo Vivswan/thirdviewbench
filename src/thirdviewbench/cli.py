@@ -1,6 +1,7 @@
 """The thirdviewbench command: one argparse tree, one branch per stage of the benchmark."""
 
 import argparse
+import subprocess
 from pathlib import Path
 from typing import Protocol
 
@@ -15,8 +16,6 @@ from thirdviewbench.audit.run import (
 from thirdviewbench.contracts.emit import emit
 from thirdviewbench.workers import ROOT, WorkerError
 
-PRIVATE = ROOT / "private"
-
 
 class Commands(Protocol):
     """What a branch needs of the subparsers action, which argparse gives no public name."""
@@ -25,15 +24,35 @@ class Commands(Protocol):
 
 
 def output_folder(text: str) -> Path:
-    """The --out folder, resolved. Inside this repository only under private/, the git-ignored folder the design keeps the audit's output in, since measured data must never land beside the code."""
+    """The --out folder, resolved. Inside this repository only where git ignores, since measured data must never land where git would track it."""
 
     path = Path(text).resolve()
-    if not path.is_relative_to(ROOT) or path.is_relative_to(PRIVATE):
+    if path.exists() and not path.is_dir():
+        raise argparse.ArgumentTypeError(f"{text} is a file, not a folder")
+
+    if not path.is_relative_to(ROOT):
         return path
 
+    # Asked with a trailing slash, so git reads the path as a folder whether or not it exists yet. A bare name
+    # that does not exist matches no folder-only rule, /work/ and !/data/public/ alike, and a file under the
+    # folder would be answered by a rule over that one name, not for the rest the run writes.
+    asked = subprocess.run(
+        ["git", "-C", str(ROOT), "check-ignore", "-q", "--", f"{path}/"],
+        check=False,
+        capture_output=True,
+    )
+    if asked.returncode == 0:
+        return path
+
+    if asked.returncode == 1:
+        raise argparse.ArgumentTypeError(
+            f"{text} sits inside the repository where git would track it. Pick a folder outside "
+            "the repository, or one git ignores, such as work/audit."
+        )
+
+    reason = asked.stderr.decode(errors="replace").strip()
     raise argparse.ArgumentTypeError(
-        f"{text} sits inside the repository. Pick a folder outside it, or one under private/, "
-        "which git ignores."
+        f"git could not answer whether it ignores {text}: {reason}"
     )
 
 
@@ -112,7 +131,11 @@ def add_audit(commands: Commands) -> None:
         "--out",
         type=output_folder,
         required=True,
-        help="where records.jsonl, sessions/ (flagged logs copied whole, named by session id and content hash), renders/ and counts.json go: outside the repository, or under private/. A rerun resumes after the turns already there.",
+        help=(
+            "where records.jsonl, sessions/ (flagged logs copied whole, named by session id and content "
+            "hash), renders/ and counts.json go: outside the repository, or inside it where git ignores, "
+            "such as work/audit. A rerun resumes after the turns already there."
+        ),
     )
     parser.add_argument(
         "--known",

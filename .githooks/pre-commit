@@ -1,0 +1,34 @@
+#!/bin/sh
+# Refuses a path under data/ outside data/public/ and data/README.md: the other tiers never leave the machine.
+# Git runs it before each commit over the staged paths. The CI step runs it with --tracked over the tracked
+# paths, so the rule has one implementation. Exit 1 names the paths, or the newline one of them carries, exit 2 is
+# a usage error, and a failed git or grep ends the run with its own status.
+set -eu
+
+# Paths are listed from the top level, so a run from a sub-folder sees what git's own run of the hook sees.
+top=$(git rev-parse --show-toplevel)
+
+# The listing goes NUL-separated into a file: a name git would otherwise quote stays as it is, and the plain
+# redirect keeps git's exit status, which a pipe into tr would hide from set -e.
+listed=$(mktemp)
+trap 'rm -f "$listed"' EXIT
+
+case "$#:${1-}" in
+  0:) git -C "$top" diff --cached --name-only -z --diff-filter=d -- data > "$listed" ;;
+  1:--tracked) git -C "$top" ls-files -z -- data > "$listed" ;;
+  *) echo "usage: $0 [--tracked]" >&2; exit 2 ;;
+esac
+
+# Split into lines, a name with a newline in it would read as two paths, both of them allowed at worst.
+if [ "$(tr -cd '\n' < "$listed" | wc -c)" -gt 0 ]; then
+  echo "refused: a path under data/ carries a newline, which this check does not judge" >&2
+  exit 1
+fi
+
+status=0
+refused=$(tr '\0' '\n' < "$listed" | grep -v -e '^data/public/' -e '^data/README\.md$') || status=$?
+case $status in
+  0) printf 'refused: under data/ only data/public/ and data/README.md may be tracked, not:\n%s\n' "$refused" >&2; exit 1 ;;
+  1) exit 0 ;;
+  *) exit "$status" ;;
+esac

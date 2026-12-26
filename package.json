@@ -17,7 +17,7 @@
     "./render": "./scripts/render.mts"
   },
   "scripts": {
-    "bootstrap": "uv run thirdviewbench contracts emit && bun node_modules/.bin/playwright install chromium",
+    "bootstrap": "uv run thirdviewbench contracts emit && bun node_modules/.bin/playwright install chromium && git config core.hooksPath .githooks",
     "lint": "bun node_modules/.bin/biome ci .",
     "typecheck": "bun check",
     "test": "bun test"

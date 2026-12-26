@@ -28,6 +28,7 @@
     "noPropertyAccessFromIndexSignature": false
   },
 
-  // bun check walks the whole tree, ignored folders included, so the ignored private/ is excluded by name.
-  "exclude": ["private"]
+  // bun check walks the whole tree, ignored folders included, so the ignored private/ and work/ and the data
+  // tiers are excluded by name.
+  "exclude": ["private", "work", "data"]
 }

@@ -761,3 +761,12 @@ coverage/
 .cache/
 .DS_Store
 .idea/
+
+# The benchmark's inputs, one folder per tier. A new tier is ignored until a rule here says otherwise.
+# Anchored, so tests/data/ stays tracked, and below the managed region, so none of its exceptions reopens a tier.
+/data/*
+!/data/public/
+!/data/README.md
+
+# The local workbench, never shared.
+/work/
