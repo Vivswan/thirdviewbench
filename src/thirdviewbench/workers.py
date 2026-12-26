@@ -135,7 +135,9 @@ def run_worker[Record: BaseModel](
     command = ["bun", str(script), *args]
     with (
         tempfile.TemporaryFile() as stderr,
-        subprocess.Popen(
+        # encoding pins the worker pipes to UTF-8 whatever the locale. The marked rule is about a Python older
+        # than 3.6, under this project's floor of 3.13.
+        subprocess.Popen(  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen2
             command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
