@@ -15,9 +15,17 @@ from thirdviewbench.audit.known import KnownPair
 from thirdviewbench.audit.parallel import Ended, Pressure, Ramp, in_flight, say
 from thirdviewbench.audit.questions import QUESTION_VERSION, positive, questions
 from thirdviewbench.audit.records import counts_of, done_turns, read_records
-from thirdviewbench.audit.retry import Answered, Clock, Death, Notice, Retry, resumed
+from thirdviewbench.audit.retry import (
+    Answered,
+    Clock,
+    Death,
+    Notice,
+    Retry,
+    failure_of,
+    resumed,
+)
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
-from thirdviewbench.audit.walk import Session, Unit, walk
+from thirdviewbench.audit.walk import Aside, Session, Unit, walk
 from thirdviewbench.contracts.audit import (
     AuditRecord,
     Call,
@@ -25,13 +33,13 @@ from thirdviewbench.contracts.audit import (
     Counts,
     FailedTurn,
     Plan,
+    RefusedLog,
     Rendered,
     RouteFailure,
     Run,
     ThirdView,
     View,
     WorkerFailure,
-    WorkerFailureKind,
 )
 from thirdviewbench.contracts.classify import (
     Answer,
@@ -125,14 +133,24 @@ class Options:
             )
 
 
+def aside_line(aside: Aside) -> str:
+    """The stderr line for what the walk handed back: a notice's own text, or the log refused with the worker's words."""
+
+    if isinstance(aside, Notice):
+        return aside.text
+
+    return f"log {aside.path} under path {aside.under} refused: {aside.error}"
+
+
 @dataclass
 class Tally:
-    """What the run wrote and lost so far, kept by the one thread that writes records.jsonl.
+    """What the run wrote, lost and went past so far, kept by the one thread that writes records.jsonl.
 
     Attributes:
         calls: the classify requests answered.
         attempts: the route calls made for them, the failed turns' included.
         failed: the turns lost, in order.
+        refused: the logs the sessions worker refused, in walk order.
         positives: per session id and log, the positive turns.
         failures: per session id and log, the turns lost.
     """
@@ -140,8 +158,17 @@ class Tally:
     calls: int = 0
     attempts: int = 0
     failed: list[FailedTurn] = field(default_factory=list)
+    refused: list[RefusedLog] = field(default_factory=list)
     positives: dict[tuple[str, Path], int] = field(default_factory=dict)
     failures: dict[tuple[str, Path], int] = field(default_factory=dict)
+
+    def aside(self, aside: Aside) -> None:
+        """Say what the walk handed back on the way to its next session, and keep a log refused for the counts."""
+
+        if isinstance(aside, RefusedLog):
+            self.refused.append(aside)
+
+        say(aside_line(aside))
 
     def take(self, session: Session, outcome: Outcome | Ended, sink: IO[str]) -> None:
         """Count a turn's calls and write its record or keep its failure, say a notice, or say a session's end."""
@@ -207,16 +234,31 @@ def existing(options: Options) -> list[AuditRecord]:
 
 
 def pending(
-    options: Options, done: dict[str, set[str]], sources: dict[str, Path]
-) -> Iterator[Session]:
-    """The sessions a run audits: those with a turn left, in walk order, every copy of the first --limit session ids among them.
+    options: Options,
+    done: dict[str, set[str]],
+    sources: dict[str, Path],
+    stop: threading.Event,
+) -> Iterator[Session | Aside]:
+    """The sessions a run audits: those with a turn left, in walk order, every copy of the first --limit session ids among them, and what the walk hands back on the way.
 
     Every turn walked, selected or not, goes into `sources` with a log that holds it, for the copies
     the run ends with.
     """
 
     selected: set[str] = set()
-    for session in walk(options.paths, options.workers.sessions, done):
+    sessions = walk(
+        options.paths,
+        options.workers.sessions,
+        done,
+        options.retry,
+        options.clock,
+        stop,
+    )
+    for session in sessions:
+        if not isinstance(session, Session):
+            yield session
+            continue
+
         for turn in session.turns:
             sources.setdefault(turn.uuid, session.path)
 
@@ -231,18 +273,20 @@ def pending(
 
 
 def claimed(
-    sessions: Iterator[Session], done: dict[str, set[str]]
-) -> Iterator[Session]:
-    """Each session, its units' turns added to `done` as it is handed out, so a later copy of the session in the walk audits none of them again.
+    sessions: Iterator[Session | Aside], done: dict[str, set[str]]
+) -> Iterator[Session | Aside]:
+    """Each session, its units' turns added to `done` as it is handed out, so a later copy of the session in the walk audits none of them again, and what the walk hands back besides, as it comes.
 
     A turn the session then loses stays claimed for the rest of the run, so a later copy in the same
     walk skips it too. It has no record, so the rerun audits it from whichever copy comes first.
     """
 
     for session in sessions:
-        done.setdefault(session.id, set()).update(
-            unit.turn.uuid for unit in session.units
-        )
+        if isinstance(session, Session):
+            done.setdefault(session.id, set()).update(
+                unit.turn.uuid for unit in session.units
+            )
+
         yield session
 
 
@@ -420,18 +464,6 @@ def route_pressure(calls: Iterable[Classification]) -> Pressure:
             pressure = "retried"
 
     return pressure
-
-
-def failure_of(error: WorkerError) -> WorkerFailureKind:
-    """How the worker failed, as its exit said: a death wrote no failure line, a timeout or a refusal named its kind."""
-
-    if error.report is None:
-        return "death"
-
-    if error.report.kind == "timeout":
-        return "timeout"
-
-    return "refusal"
 
 
 def lost_turn(
@@ -668,12 +700,24 @@ def cover_positives(
 
 
 def plan(options: Options) -> Plan:
-    """Walk the paths and count what a run would do, by session id, sending nothing and writing nothing."""
+    """Walk the paths and count what a run would do, by session id, sending nothing and writing nothing. A log the sessions worker refuses is said on stderr and counts for nothing."""
 
     done = done_turns(existing(options))
     turn_ids: dict[str, set[str]] = {}
     unit_counts: dict[str, int] = {}
-    for session in claimed(walk(options.paths, options.workers.sessions, done), done):
+    sessions = walk(
+        options.paths,
+        options.workers.sessions,
+        done,
+        options.retry,
+        options.clock,
+        threading.Event(),
+    )
+    for session in claimed(sessions, done):
+        if not isinstance(session, Session):
+            say(aside_line(session))
+            continue
+
         turn_ids.setdefault(session.id, set()).update(
             turn.uuid for turn in session.turns
         )
@@ -696,7 +740,7 @@ def plan(options: Options) -> Plan:
 
 
 def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
-    """The run's record for counts.json: its settings, where the ramp went, its throughput, the turns it lost."""
+    """The run's record for counts.json: its settings, where the ramp went, its throughput, the turns it lost, the logs it went past."""
 
     rate = 0.0
     if seconds > 0:
@@ -715,6 +759,7 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
         seconds=seconds,
         calls_per_minute=rate,
         failed=list(tally.failed),
+        refused=list(tally.refused),
     )
 
 
@@ -723,6 +768,10 @@ def audit(options: Options) -> Counts:
 
     A turn whose call failed past classify's retries, or whose worker died or timed out past the
     audit's, gets no record: it is listed in the counts and on stderr, and a rerun audits it again.
+    A log the sessions worker refuses is listed the same way, by its path under the folder walked
+    and that folder's place among the paths given, and the walk goes on at the next log. A sessions
+    worker that dies is run again from the log in hand, under the same retries, and past them the
+    run ends.
     When the run ends, every positive turn's uuid is held by a saved copy under sessions/: a positive
     no copy holds yet is copied from a log of this run's walk that holds it, and one no log holds
     either is listed in the counts and on stderr. counts.json is gone while the records are being
@@ -730,7 +779,7 @@ def audit(options: Options) -> Counts:
 
     Raises:
         ValueError: records.jsonl was written under another tokenizer or threshold.
-        WorkerError: a worker exited on its usage, or the sessions worker failed, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
+        WorkerError: a worker exited on its usage, or the sessions worker failed outside any log or died past the retries, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
     """
 
     records = existing(options)
@@ -742,12 +791,17 @@ def audit(options: Options) -> Counts:
     path = records_path(options.out)
     started = options.clock.now()
 
+    walk_stop = threading.Event()
     sources: dict[str, Path] = {}
-    sessions = claimed(pending(options, done, sources), done)
+    sessions = claimed(pending(options, done, sources, walk_stop), done)
     ramp = Ramp(target=options.parallel, cap=options.parallel_cap)
     tally = Tally()
     flight = in_flight(
-        sessions, partial(audit_session, options=options), pressure_of, ramp
+        sessions,
+        partial(audit_session, options=options),
+        pressure_of,
+        ramp,
+        walk_stop,
     )
 
     # Left suspended by an early exit, the walk would hold the sessions worker unwaited and its requests
@@ -758,14 +812,18 @@ def audit(options: Options) -> Counts:
         contextlib.closing(sessions),
         contextlib.closing(flight),
     ):
-        for session, outcome in flight:
-            tally.take(session, outcome, sink)
+        for handed in flight:
+            match handed:
+                case (session, outcome):
+                    tally.take(session, outcome, sink)
+                case aside:
+                    tally.aside(aside)
 
     run = run_of(options, ramp, tally, options.clock.now() - started)
     say(
         f"run: {run.calls} calls ({run.attempts} route calls) in {run.seconds / 60:.1f} min, "
         f"{run.calls_per_minute:.1f} calls/min, peak {run.parallel_peak} sessions in flight, "
-        f"{len(run.failed)} turn(s) failed"
+        f"{len(run.failed)} turn(s) failed, {len(run.refused)} log(s) refused"
     )
 
     written = read_records(path)

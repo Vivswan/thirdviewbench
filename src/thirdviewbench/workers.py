@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import re
 import subprocess
 import tempfile
 from collections.abc import Iterable, Iterator, Sequence
@@ -15,9 +16,12 @@ from thirdviewbench.contracts.failure_line import FailureLine
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 
+# A lone surrogate: JSON's escape can spell one, json.loads keeps it, and no UTF-8 sink takes it.
+LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
 
 class WorkerError(Exception):
-    """A worker exited non-zero, or exited before answering a request.
+    """A worker exited non-zero, or ended its stdout before or inside an answer. `silence` is what the runner saw, the reason when the worker's stderr says nothing.
 
     Attributes:
         script: the worker's script.
@@ -27,7 +31,7 @@ class WorkerError(Exception):
     """
 
     def __init__(
-        self, script: Path, code: int, stderr: str, unanswered: int | None = None
+        self, script: Path, code: int, stderr: str, silence: str | None = None
     ) -> None:
         self.script = script
         self.code = code
@@ -37,8 +41,8 @@ class WorkerError(Exception):
         reason = stderr.strip()
         if self.report is not None:
             reason = self.report.error
-        if reason == "" and unanswered is not None:
-            reason = f"request {unanswered} left unanswered"
+        if reason == "" and silence is not None:
+            reason = silence
 
         where = ""
         if self.report is not None and self.report.path != "-":
@@ -52,14 +56,14 @@ class WorkerError(Exception):
 
         return self.report is not None and self.report.on_request
 
-    @property
-    def timed_out(self) -> bool:
-        """Whether the worker's failure line names a request that timed out, which a run again may get past, where a refusal is final. A timeout naming no request is the worker's own failure."""
 
-        if self.report is None or not self.report.on_request:
-            return False
+def well_formed(value: object) -> object:
+    """The value with every lone surrogate in a string replaced by U+FFFD, so the line's words can be written to counts.json and stderr. json.loads pairs a high and a low escape into one character, so any surrogate left is lone."""
 
-        return self.report.kind == "timeout"
+    if isinstance(value, str):
+        return LONE_SURROGATE.sub("\N{REPLACEMENT CHARACTER}", value)
+
+    return value
 
 
 def report_of(stderr: str) -> FailureLine | None:
@@ -77,38 +81,40 @@ def report_of(stderr: str) -> FailureLine | None:
     if not isinstance(parsed, dict) or "error" not in parsed:
         return None
 
-    return FailureLine.model_validate(parsed)
+    return FailureLine.model_validate(
+        {key: well_formed(value) for key, value in parsed.items()}
+    )
 
 
 def parsed[Record: BaseModel](
-    line: str, record: type[Record], script: Path, number: int
+    line: bytes, record: type[Record], script: Path, number: int
 ) -> Record:
-    """The stdout line as a record of the worker's contract. A line outside it is refused with the line named."""
+    """The stdout line, framed whole, as a record of the worker's contract. A line outside it, or not UTF-8, is refused with the line named."""
 
     try:
-        return record.model_validate_json(line)
-    except ValidationError as error:
+        return record.model_validate_json(line.decode("utf-8"))
+    except (UnicodeDecodeError, ValidationError) as error:
         error.add_note(f"stdout line {number} of {script.name}")
         raise
 
 
-def exchanged(process: subprocess.Popen[str], request: BaseModel) -> str | None:
-    """Write one request line and read the worker's answer line, None when the worker left before answering."""
+def exchanged(process: subprocess.Popen[bytes], request: BaseModel) -> bytes | None:
+    """Write one request line and read the worker's answer line, None when the worker left before answering or inside its answer, a line stdout ended before its newline."""
 
     try:
-        process.stdin.write(request.model_dump_json() + "\n")
+        process.stdin.write(request.model_dump_json().encode("utf-8") + b"\n")
         process.stdin.flush()
     except BrokenPipeError:
         return None
 
     line = process.stdout.readline()
-    if line == "":
+    if not line.endswith(b"\n"):
         return None
 
     return line
 
 
-def ended(process: subprocess.Popen[str]) -> int:
+def ended(process: subprocess.Popen[bytes]) -> int:
     """Let a worker that stopped answering run out: stdin closed, stdout drained, and its exit code."""
 
     with contextlib.suppress(BrokenPipeError):
@@ -149,22 +155,21 @@ def run_worker[Record: BaseModel](
         One record per stdout line, in the worker's order.
 
     Raises:
-        WorkerError: the worker exited non-zero, or before answering a request, with every record yielded before it standing.
+        WorkerError: the worker exited non-zero, or ended its stdout before or inside an answer, with every record yielded before it standing.
         ValidationError: a stdout line is outside the record contract, or the failure line is outside FailureLine.
+        UnicodeDecodeError: a stdout line framed whole is not UTF-8.
     """
 
     command = ["bun", str(script), *args]
     with (
         tempfile.TemporaryFile() as stderr,
-        # encoding pins the worker pipes to UTF-8 whatever the locale. The marked rule is about a Python older
-        # than 3.6, under this project's floor of 3.13.
-        subprocess.Popen(  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen2
+        # The pipes carry bytes: a line's framing is read before its decoding, since a worker killed inside a
+        # character leaves a line no strict decoder takes.
+        subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=stderr,
-            text=True,
-            encoding="utf-8",
         ) as process,
     ):
         number = 0
@@ -173,17 +178,28 @@ def run_worker[Record: BaseModel](
             line = exchanged(process, request)
             if line is None:
                 code = ended(process)
-                raise WorkerError(script, code, text_of(stderr), unanswered=number)
+                silence = f"request {number} left unanswered"
+                raise WorkerError(script, code, text_of(stderr), silence)
 
             yield parsed(line, record, script, number)
 
         process.stdin.close()
+        cut = False
         for line in process.stdout:
+            if not line.endswith(b"\n"):
+                cut = True
+                break
+
             number += 1
             yield parsed(line, record, script, number)
 
         code = process.wait()
         failure = text_of(stderr)
+
+    # A line stdout ended inside is the worker's death, not a record: the worker writes a record whole or not at all.
+    if cut:
+        silence = f"stdout ended inside record {number + 1}"
+        raise WorkerError(script, code, failure, silence)
 
     if code != 0:
         raise WorkerError(script, code, failure)

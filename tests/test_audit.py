@@ -35,7 +35,7 @@ from thirdviewbench.audit.run import (
     turn_of,
 )
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer
-from thirdviewbench.audit.walk import Session, Unit, reply_before, session_files
+from thirdviewbench.audit.walk import Log, Session, Unit, reply_before, session_files
 from thirdviewbench.cli import build_parser, default_out, main_checkout, output_folder
 from thirdviewbench.contracts.audit import (
     AuditRecord,
@@ -43,12 +43,12 @@ from thirdviewbench.contracts.audit import (
     FailedTurn,
     Plan,
     Recall,
+    RefusedLog,
     RouteFailure,
     Run,
     WorkerFailure,
 )
 from thirdviewbench.contracts.classify import Classification
-from thirdviewbench.contracts.failure_line import FailureLine
 from thirdviewbench.contracts.sessions import Turn
 from thirdviewbench.workers import ROOT, WorkerError
 
@@ -56,6 +56,7 @@ DATA = ROOT / "tests" / "data" / "audit"
 LOGS = DATA / "sessions"
 SESSION_ONE = "11111111-1111-4111-8111-111111111111"
 ONE = (LOGS / "one.jsonl").read_bytes()
+TWO = (LOGS / "two.jsonl").read_bytes()
 AGENT_LOG = LOGS / "agent-0a0a0a0a.jsonl"
 
 STAND_INS = ROOT / "tests" / "helpers" / "workers"
@@ -71,6 +72,11 @@ FAILING = (DATA / "failing.jsonl").read_bytes()
 CRASHED = "classify.mts exited 3: the stand-in crashed"
 REFUSED = "classify.mts exited 1: POST /v1/decisions: the stand-in was asked to fail"
 ECHO = STAND_INS / "echo.mts"
+SESSIONS_STAND_IN = STAND_INS / "sessions.mts"
+DIED = "sessions.mts exited 3: the stand-in died"
+
+# A line the sessions parser skips, having no sessionId, which the stand-in reads for the log's fate.
+UNREADABLE = b'{"stand-in": "[unreadable]"}\n'
 
 # Two retries, so a worker that dies loses a turn on its third run, and the jitter's draw at its top, so every wait is its base.
 RETRY = Retry(retries=2, backoff=1.0, cap=60.0, uniform=max)
@@ -81,7 +87,7 @@ TICK = 30.0
 # The run's own line, as the expected run under one tick says it.
 RUN_LINE = (
     "run: 18 calls (18 route calls) in 0.5 min, 36.0 calls/min, peak 1 sessions in flight, "
-    "0 turn(s) failed"
+    "0 turn(s) failed, 0 log(s) refused"
 )
 
 # The expected files name the repository root as <root>, which every comparison fills in.
@@ -1106,7 +1112,11 @@ def test_the_flight_runs_sessions_at_once_up_to_the_target() -> None:
     outcomes = [
         outcome
         for _session, outcome in in_flight(
-            iter([a_session("a"), a_session("b")]), work, lambda _outcome: "none", ramp
+            iter([a_session("a"), a_session("b")]),
+            work,
+            lambda _outcome: "none",
+            ramp,
+            threading.Event(),
         )
         if isinstance(outcome, str)
     ]
@@ -1137,6 +1147,7 @@ def test_an_interrupt_lets_every_answered_outcome_through_before_the_run_ends() 
             work,
             lambda _outcome: "none",
             Ramp(target=1, cap=2),
+            threading.Event(),
         ):
             if isinstance(outcome, str):
                 outcomes.append(outcome)
@@ -1170,7 +1181,11 @@ def test_the_flight_hands_back_outcomes_while_the_walk_is_still_reading() -> Non
 
     outcomes: list[str] = []
     for _session, outcome in in_flight(
-        sessions(), work, lambda _outcome: "none", Ramp(target=2, cap=2)
+        sessions(),
+        work,
+        lambda _outcome: "none",
+        Ramp(target=2, cap=2),
+        threading.Event(),
     ):
         if isinstance(outcome, str):
             outcomes.append(outcome)
@@ -1641,19 +1656,34 @@ def test_a_copy_with_a_cut_last_line_still_covers_its_positives(tmp_path: Path) 
 @pytest.mark.parametrize(
     ("paths", "expected"),
     [
-        ((LOGS,), [LOGS / "one.jsonl", LOGS / "two.jsonl"]),
-        ((AGENT_LOG,), [AGENT_LOG]),
-        ((LOGS, AGENT_LOG), [LOGS / "one.jsonl", LOGS / "two.jsonl", AGENT_LOG]),
+        (
+            (LOGS,),
+            [
+                Log(LOGS / "one.jsonl", 1, "one.jsonl"),
+                Log(LOGS / "two.jsonl", 1, "two.jsonl"),
+            ],
+        ),
+        ((AGENT_LOG,), [Log(AGENT_LOG, 1, "agent-0a0a0a0a.jsonl")]),
+        (
+            (LOGS, AGENT_LOG),
+            [
+                Log(LOGS / "one.jsonl", 1, "one.jsonl"),
+                Log(LOGS / "two.jsonl", 1, "two.jsonl"),
+                Log(AGENT_LOG, 2, "agent-0a0a0a0a.jsonl"),
+            ],
+        ),
     ],
     ids=["a folder walk", "an explicit path", "a folder and the log named outright"],
 )
 def test_a_folder_walk_skips_the_subagent_logs_and_an_explicit_path_reads_one(
-    paths: tuple[Path, ...], expected: list[Path]
+    paths: tuple[Path, ...], expected: list[Log]
 ) -> None:
     """The sessions worker reads a subagent transcript's agent-*.jsonl records as sidechain and yields no turn for them.
 
     A walk that handed them to the sessions worker would spend the run on them, and one that refused
-    a log named outright would hide what the reader asked for.
+    a log named outright would hide what the reader asked for. Each log carries what the counts say
+    it by: its path under the folder walked, or its own name when named outright, and that path's
+    place among those given.
     """
 
     assert list(session_files(paths)) == expected
@@ -1684,22 +1714,274 @@ def test_the_walk_runs_one_sessions_worker_over_every_log(
     assert [path.exists() for path in requests_files] == [False]
 
 
-def test_a_log_that_cannot_be_read_ends_the_run_naming_it(tmp_path: Path) -> None:
-    """The failure line must name the log and its request, not the requests file the walk wrote and removed, which a reader could not open."""
+@pytest.mark.parametrize(
+    ("content", "error"),
+    [
+        (None, "ENOENT: cannot read the log"),
+        (
+            ONE.replace(b'"Thanks."', b'"Thanks. \\ud800"'),
+            f"turn 2 of session {SESSION_ONE}: the record carries an ill-formed string, a lone surrogate",
+        ),
+        (
+            ONE.replace(SESSION_ONE.encode(), b"\\ud800"),
+            "turn 0 of session \ufffd: the record carries an ill-formed string, a lone surrogate",
+        ),
+    ],
+    ids=[
+        "a log that is not there",
+        "a log with a lone surrogate in a turn",
+        "a log whose session id is a lone surrogate, which reaches the line's words",
+    ],
+)
+def test_a_log_the_real_worker_refuses_is_listed_by_its_name_and_the_logs_beside_it_audited(
+    content: bytes | None,
+    error: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The real sessions worker's refusal names the log and its request, not the requests file the walk wrote and removed: the walk reads it as that log's own refusal, lists the log by its name with the worker's words, and audits the logs beside it whole.
 
-    missing = tmp_path / "missing.jsonl"
+    The incident: one such refusal ended a corpus audit, the error naming the log and no plan. The
+    refused log sits between the two served, so a walk that stopped at it would lose the third. A
+    session id spelt as a lone surrogate reaches the line's words, which counts.json must still
+    take, and a dry run says the refusal too.
+    """
 
-    with pytest.raises(
-        WorkerError, match=re.escape(f"on {missing}: ENOENT: cannot read the log")
-    ) as failure:
-        plan(options(tmp_path / "out", paths=(LOGS / "one.jsonl", missing)))
+    broken = tmp_path / "broken.jsonl"
+    if content is not None:
+        broken.write_bytes(content)
+    out = tmp_path / "out"
+    paths = (LOGS / "one.jsonl", broken, LOGS / "two.jsonl")
+    refused = RefusedLog(path="broken.jsonl", under=2, error=error)
 
-    assert failure.value.report == FailureLine(
-        error="ENOENT: cannot read the log",
-        path=str(missing),
-        kind="refused",
-        request=2,
+    counts = audit(options(out, paths=paths))
+
+    written = Counts.model_validate_json((out / "counts.json").read_text("utf-8"))
+    assert records_text(out) == EXPECTED_RECORDS
+    assert (counts.run.refused, written.run.refused) == ([refused], [refused])
+
+    capsys.readouterr()
+
+    assert plan(options(out, paths=paths)) == Plan(
+        sessions=2, done=2, selected=0, turns=0, units=0, calls=0
     )
+    assert capsys.readouterr().err.splitlines() == [
+        f"log broken.jsonl under path 2 refused: {error}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("layout", "refused"),
+    [
+        (
+            {"a.jsonl": ONE, "b/unreadable.jsonl": UNREADABLE, "c.jsonl": TWO},
+            ["b/unreadable.jsonl"],
+        ),
+        ({"a.jsonl": UNREADABLE, "b.jsonl": ONE, "c.jsonl": TWO}, ["a.jsonl"]),
+        ({"a.jsonl": ONE, "b.jsonl": TWO, "c.jsonl": UNREADABLE}, ["c.jsonl"]),
+        (
+            {
+                "a.jsonl": ONE,
+                "b.jsonl": UNREADABLE,
+                "c.jsonl": UNREADABLE,
+                "d.jsonl": TWO,
+            },
+            ["b.jsonl", "c.jsonl"],
+        ),
+    ],
+    ids=["between the two served", "first", "last", "two in a row"],
+)
+def test_a_log_the_worker_refuses_is_listed_under_the_folder_walked_and_the_walk_goes_on(
+    layout: dict[str, bytes],
+    refused: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A log the sessions worker cannot read costs the run that log alone, wherever it sits: the logs beside it are audited whole, each refused one is listed by its path under the folder walked with the worker's words, and the run's line counts them.
+
+    A walk that stopped at a refusal, started the next run over, or lost the log in hand at one
+    would show in the records or the list.
+    """
+
+    logs = tmp_path / "logs"
+    for name, content in layout.items():
+        (logs / name).parent.mkdir(parents=True, exist_ok=True)
+        (logs / name).write_bytes(content)
+    out = tmp_path / "out"
+    workers = replace(WORKERS, sessions=SESSIONS_STAND_IN)
+    error = "the stand-in cannot read the log"
+
+    counts = audit(options(out, paths=(logs,), workers=workers))
+
+    said = capsys.readouterr().err.splitlines()
+    assert (counts.sessions, counts.turns, counts.run.failed) == (2, 6, [])
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        json.loads(line)["uuid"][:8] for line in EXPECTED_LINES
+    ]
+    assert counts.run.refused == [
+        RefusedLog(path=name, under=1, error=error) for name in refused
+    ]
+    assert [line for line in said if line.startswith("log ")] == [
+        f"log {name} under path 1 refused: {error}" for name in refused
+    ]
+    assert said[-1] == RUN_LINE.replace(
+        "0 log(s) refused", f"{len(refused)} log(s) refused"
+    )
+
+
+@pytest.mark.parametrize(
+    ("marker", "died"),
+    [
+        ("[dies x1]", DIED),
+        ("[dies after 1 x1]", DIED),
+        ("[cut x1]", "sessions.mts exited -9: stdout ended inside record 6"),
+    ],
+    ids=[
+        "dies before the second log's first turn",
+        "dies after it",
+        "killed inside it, half a line written",
+    ],
+)
+def test_a_sessions_worker_that_dies_runs_again_from_the_log_in_hand_after_a_doubling_wait(
+    marker: str,
+    died: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A sessions worker that dies with no failure line names no log to go past, so it is run again after the doubling wait, from the log whose turns were in hand, and every turn is audited once.
+
+    The stand-in dies on the second log on its first run alone: before its first turn, after it,
+    or inside its line. A walk that read the death as a refusal would lose that log, one that took
+    the log in hand as whole would lose the turns the worker never wrote, and one that read half
+    a line as a record would end the run on it.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "a.jsonl").write_bytes(ONE)
+    (logs / "b.jsonl").write_bytes(b'{"stand-in": "' + marker.encode() + b'"}\n' + TWO)
+    out = tmp_path / "out"
+    clock = FakeClock()
+    workers = replace(WORKERS, sessions=SESSIONS_STAND_IN)
+
+    counts = audit(options(out, paths=(logs,), clock=clock, workers=workers))
+
+    notices = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("sessions.mts died")
+    ]
+    assert (counts.turns, counts.run.failed, counts.run.refused) == (6, [], [])
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        json.loads(line)["uuid"][:8] for line in EXPECTED_LINES
+    ]
+    assert clock.waits == [1.0]
+    assert notices == [f"sessions.mts died ({died}), run 2 in 1.0 s"]
+
+
+def test_a_sessions_worker_that_dies_on_every_run_ends_the_run_past_the_retries(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A sessions worker that dies on every run is given --retries runs again, each after the doubling wait, and then ends the run on its error as before this seam: nothing recorded, no counts.json, no log listed as refused for a death."""
+
+    log = tmp_path / "one.jsonl"
+    log.write_bytes(b'{"stand-in": "[dies]"}\n' + ONE)
+    out = tmp_path / "out"
+    clock = FakeClock()
+    workers = replace(WORKERS, sessions=SESSIONS_STAND_IN)
+
+    with pytest.raises(WorkerError, match=re.escape(DIED)):
+        audit(options(out, paths=(log,), clock=clock, workers=workers))
+
+    notices = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("sessions.mts died")
+    ]
+    assert (records_text(out), (out / "counts.json").exists()) == ("", False)
+    assert clock.waits == [1.0, 2.0]
+    assert notices == [
+        f"sessions.mts died ({DIED}), run {run} in {wait:.1f} s"
+        for run, wait in enumerate([1.0, 2.0], 2)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("marker", "error", "recorded"),
+    [
+        (
+            "[usage]",
+            "sessions.mts exited 2: usage: the stand-in was asked for its usage",
+            0,
+        ),
+        ("[own failure]", "the stand-in cannot read the requests", 4),
+        ("[bad request]", "line 2 is not a request", 4),
+    ],
+    ids=[
+        "a usage exit",
+        "a failure line naming no request",
+        "a failure line naming the requests file and a request",
+    ],
+)
+def test_a_sessions_worker_failure_that_no_rerun_mends_ends_the_run(
+    marker: str, error: str, recorded: int, tmp_path: Path
+) -> None:
+    """A usage exit, a failure line naming no request, and one naming the requests file in place of a log are the worker's own failures: the run ends on the error and leaves no counts.json.
+
+    A walk that looked the requests file up among its logs would end on a KeyError instead. A
+    failure line comes once the log in hand was written whole, so the session of that log is
+    audited before the end, where a usage exit, with no line, leaves it for the rerun.
+    """
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "a.jsonl").write_bytes(ONE)
+    (logs / "b.jsonl").write_bytes(b'{"stand-in": "' + marker.encode() + b'"}\n' + TWO)
+    out = tmp_path / "out"
+    workers = replace(WORKERS, sessions=SESSIONS_STAND_IN)
+
+    with pytest.raises(WorkerError, match=re.escape(error)):
+        audit(options(out, paths=(logs,), workers=workers))
+
+    assert (len(records_of(out)), (out / "counts.json").exists()) == (recorded, False)
+
+
+def test_a_session_that_fails_for_good_ends_the_walks_wait_with_the_run(
+    tmp_path: Path,
+) -> None:
+    """A session's error that no rerun mends stops new starts, and must end a wait the walk is in too, or the run holds through every remaining wait of the walk's before the error is raised.
+
+    The sessions worker dies on the third log on every run, so the walk is in its first wait when
+    the first session fails on a usage exit. The wait ends by the event, not by its ten seconds,
+    which a run that left the walk to time out would spend twice.
+    """
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "a.jsonl").write_bytes(FAILING.replace(b"[fail]", b"[usage]"))
+    (logs / "b.jsonl").write_bytes(ONE)
+    (logs / "c.jsonl").write_bytes(b'{"stand-in": "[dies]"}\n' + TWO)
+    out = tmp_path / "out"
+    freed: list[bool] = []
+
+    def waited(_seconds: float, stop: threading.Event) -> None:
+        freed.append(stop.wait(10))
+
+    workers = replace(WORKERS, sessions=SESSIONS_STAND_IN)
+    run = replace(
+        options(out, paths=(logs,), workers=workers),
+        parallel=3,
+        clock=Clock(now=FakeClock().now, sleep=waited),
+    )
+
+    with pytest.raises(WorkerError, match=re.escape("classify.mts exited 2: usage")):
+        audit(run)
+
+    assert freed == [True]
 
 
 def test_a_sessions_folder_that_cannot_be_listed_is_refused(tmp_path: Path) -> None:

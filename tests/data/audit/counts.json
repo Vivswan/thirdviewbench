@@ -37,6 +37,7 @@
     "attempts": 18,
     "seconds": 30.0,
     "calls_per_minute": 36.0,
-    "failed": []
+    "failed": [],
+    "refused": []
   }
 }

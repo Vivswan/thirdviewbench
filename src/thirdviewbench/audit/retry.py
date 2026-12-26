@@ -1,4 +1,4 @@
-"""The retry settings classify runs under, and the audit's own seam for a worker process that dies or times out on a request: its run resumed from the request group it died on, after a wait that doubles."""
+"""The retry settings classify runs under, and the audit's own seam for a worker process that dies or times out on a request: what its exit means, read in one place, and its run resumed from the request group it died on, after a wait that doubles."""
 
 import random
 import threading
@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
+from thirdviewbench.contracts.audit import WorkerFailureKind
 from thirdviewbench.workers import WorkerError, run_worker
 
 # The exit a worker takes for a command line or an environment it cannot run under, which no rerun of it mends.
@@ -97,9 +98,46 @@ class Death[Record: BaseModel]:
 
 @dataclass(frozen=True)
 class Notice:
-    """A line for stderr from inside a session's work: a worker that died or timed out and the wait before its next run."""
+    """A line for stderr from inside a session's work or the walk: a worker that died or timed out and the wait before its next run."""
 
     text: str
+
+
+def fatal(error: WorkerError) -> bool:
+    """Whether the worker's failure ends the run, which no rerun mends: an exit on its usage, or a failure line naming no request."""
+
+    return error.code == EXIT_USAGE or (
+        error.report is not None and not error.on_request
+    )
+
+
+def failure_of(error: WorkerError) -> WorkerFailureKind:
+    """How the worker failed on a request, as its exit said: a death wrote no failure line, a timeout or a refusal named its kind."""
+
+    if error.report is None:
+        return "death"
+
+    if error.report.kind == "timeout":
+        return "timeout"
+
+    return "refusal"
+
+
+def rerun_wait(
+    script: Path,
+    failure: WorkerFailureKind,
+    error: WorkerError,
+    deaths: int,
+    retry: Retry,
+    clock: Clock,
+    stop: threading.Event,
+) -> Iterator[Notice]:
+    """The wait before run number `deaths + 1` of the worker: said first, as a Notice, then slept on `clock` unless `stop` is set."""
+
+    wait = retry.wait(deaths)
+    how = "timed out" if failure == "timeout" else "died"
+    yield Notice(f"{script.name} {how} ({error}), run {deaths + 1} in {wait:.1f} s")
+    clock.sleep(wait, stop)
 
 
 def resumed[Record: BaseModel](
@@ -159,16 +197,15 @@ def resumed[Record: BaseModel](
 
             return
         except WorkerError as error:
-            if error.code == EXIT_USAGE or (
-                error.report is not None and not error.on_request
-            ):
+            if fatal(error):
                 raise
 
             if start == len(groups):
                 yield Notice(f"{script.name} died after its last answer ({error})")
                 return
 
-            if error.on_request and not error.timed_out:
+            failure = failure_of(error)
+            if failure == "refusal":
                 yield Death(start, deaths + 1, error, group, earlier)
                 start += 1
                 deaths = 0
@@ -186,9 +223,4 @@ def resumed[Record: BaseModel](
             if group:
                 earlier = [*earlier, group]
 
-            wait = retry.wait(deaths)
-            how = "timed out" if error.timed_out else "died"
-            yield Notice(
-                f"{script.name} {how} ({error}), run {deaths + 1} in {wait:.1f} s"
-            )
-            clock.sleep(wait, stop)
+            yield from rerun_wait(script, failure, error, deaths, retry, clock, stop)

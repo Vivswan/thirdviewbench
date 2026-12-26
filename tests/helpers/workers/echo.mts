@@ -1,11 +1,16 @@
 #!/usr/bin/env bun
-// A worker for the runner's tests: each stdin line comes back as {"line": n, "request": <it>}. Three
+// A worker for the runner's tests: each stdin line comes back as {"line": n, "request": <it>}. Four
 // requests end the run the ways a worker can end: {"fail": true} writes the one JSON line on stderr
 // (its error padded by "pad" characters when asked, to overflow a pipe) and exits 1, {"quit": true}
-// exits 0 unanswered, {"usage": true} prints a usage block and exits 2.
+// exits 0 unanswered, {"usage": true} prints a usage block and exits 2, {"cut": true} writes half
+// its record's line, ending inside a two-byte character, and kills the process. {"malformed": true}
+// writes a whole line holding a byte that is no UTF-8, which the runner refuses.
 
 import type { FailureLine } from "../../../scripts/shared/cli.mts";
 import { readLines } from "../../../scripts/shared/stream.mts";
+
+/** The first byte of a two-byte UTF-8 character, which no strict decoder takes alone. */
+const HALF_CHARACTER = new Uint8Array([0xc3]);
 
 let line = 0;
 for await (const { text } of readLines("-", new AbortController().signal)) {
@@ -17,6 +22,17 @@ for await (const { text } of readLines("-", new AbortController().signal)) {
   }
 
   if (request.quit === true) process.exit(0);
+  if (request.cut === true) {
+    await Bun.write(Bun.stdout, new Blob([`{"line": ${line}, "request": "`, HALF_CHARACTER]));
+    process.kill(process.pid, "SIGKILL");
+  }
+
+  if (request.malformed === true) {
+    const parts = [`{"line": ${line}, "request": "`, HALF_CHARACTER, '"}\n'];
+    await Bun.write(Bun.stdout, new Blob(parts));
+    continue;
+  }
+
   if (request.fail === true) {
     const padding = "x".repeat(typeof request.pad === "number" ? request.pad : 0);
     const report: FailureLine = {

@@ -152,8 +152,23 @@ class FailedTurn(BaseModel):
     )
 
 
+class RefusedLog(BaseModel):
+    """A log the sessions worker could not read, which the walk went past. No turn of it has a record, so a rerun reads it again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(
+        description="The log's path under the folder walked for it, or the name of a log named outright, never an absolute path."
+    )
+    under: int = Field(
+        ge=1,
+        description="The 1-based place, among the paths the run was given, of the folder the log was walked under or of the log named outright, which tells two logs of one relative path apart.",
+    )
+    error: str = Field(description="The failure as the worker's line worded it.")
+
+
 class Run(BaseModel):
-    """What one run of the audit did: its settings, the sessions in flight, its throughput, and the turns it could not record."""
+    """What one run of the audit did: its settings, the sessions in flight, its throughput, the turns it could not record, and the logs it could not read."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -193,6 +208,9 @@ class Run(BaseModel):
     calls_per_minute: float = Field(ge=0, description="calls over the run's minutes.")
     failed: list[FailedTurn] = Field(
         description="The turns this run could not record, in the order they failed. A rerun audits them again."
+    )
+    refused: list[RefusedLog] = Field(
+        description="The logs the sessions worker could not read this run, in walk order. A rerun reads them again."
     )
 
     @model_validator(mode="after")
