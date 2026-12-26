@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { type Command, InvalidArgumentError, Option } from "commander";
+import type { Command } from "commander";
 import { APIError, type default as OpenAI } from "openai";
 
 import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
@@ -21,14 +21,14 @@ import {
 } from "./classify/backend.ts";
 import { backendFor, type Catalog, DECISION_MODELS } from "./classify/catalog.ts";
 import {
-  ENV_API_KEY,
-  ENV_HEADERS,
-  ENV_URL,
-  gatewayClient,
-  PROFILE_EVAL,
-  rooted,
-  UsageError,
-} from "./classify/gateway.ts";
+  command,
+  type HelpText,
+  policyOf,
+  type RetryFlags,
+  refuse,
+  withRetryOptions,
+} from "./shared/cli.mts";
+import { ENV_API_KEY, ENV_HEADERS, ENV_URL, PROFILE_EVAL, rooted } from "./shared/gateway.ts";
 import {
   type Clock,
   DEFAULT_POLICY,
@@ -37,27 +37,14 @@ import {
   type Policy,
   REAL_CLOCK,
   withRetries,
-} from "./classify/retry.ts";
-import { command, EXIT_FAILED, type HelpText, refuse } from "./shared/cli.mts";
-import {
-  errorCode,
-  ReaderGone,
-  readerDeparture,
-  readLines,
-  until,
-  writeRecord,
-} from "./shared/stream.mts";
+} from "./shared/retry.ts";
+import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
+import { errorCode, firstLine, until } from "./shared/stream.mts";
 
 export type { Classification, ClassifyRequest } from "./classify/backend.ts";
 
 /** The flag as commander spells it, in the help and in its errors. */
 const MODEL_FLAG = "--model <id>";
-
-/** A flag's whole number, as digits alone, since Number() would take a sign, an exponent or a hex form. Digits enough to read as Infinity are refused after Number(). */
-const WHOLE_NUMBER = /^\d+$/;
-
-/** A flag's seconds, as digits with an optional decimal part, for the same reason. */
-const SECONDS = /^\d+(?:\.\d+)?$/;
 
 /** The decision models as the --model help lists them, each by its id and route, from the catalog alone. */
 const DECISION_MODEL_HELP = [...DECISION_MODELS]
@@ -102,13 +89,6 @@ const HELP: HelpText = {
 const AJV = new Ajv2020({ discriminator: true });
 const validateRequest = AJV.compile<ClassifyRequest>(classifyRequestSchema);
 const validateClassification = AJV.compile<Classification>(classificationSchema);
-
-/** The three flags of the retry policy, as commander hands them to `main`: the calls after the first, and the base and the cap of the sleeps in seconds. */
-export interface RetryFlags {
-  readonly retries: number;
-  readonly backoff: number;
-  readonly backoffCap: number;
-}
 
 /** The flags, as commander hands them to `main`. */
 interface Flags extends RetryFlags {
@@ -189,8 +169,7 @@ function failedAt(error: unknown, line: number, backend: Backend): ClassifyError
   if (error instanceof APIError) return new ClassifyError(routeMessage(error, backend), line);
 
   const detail = error instanceof Error ? error.message : String(error);
-  const [first = detail] = detail.split("\n");
-  return new ClassifyError(`the route answered outside its shape: ${first}`, line);
+  return new ClassifyError(`the route answered outside its shape: ${firstLine(detail)}`, line);
 }
 
 /** The record as the contract has it, refused as a schema failure otherwise. */
@@ -335,124 +314,28 @@ export async function* classify(
   }
 }
 
-/** One line parsed, refused by its line when it is not JSON; the contract is checked where the request is answered. */
-function requestOf(text: string, line: number): ClassifyRequest {
-  try {
-    return JSON.parse(text) as ClassifyRequest;
-  } catch {
-    throw new ClassifyError(`line ${line} is not JSON`, line);
-  }
-}
-
-/** The requests, one per line, each parsed as it arrives, so an answer goes out before the next line is written; a failure of the input is refused by its code, with no line. */
-async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<ClassifyRequest> {
-  try {
-    for await (const { number, text } of readLines(path, signal)) yield requestOf(text, number);
-  } catch (error) {
-    if (error instanceof ClassifyError) throw error;
-    throw new ClassifyError(`${errorCode(error)}: cannot read the requests`);
-  }
-}
-
-/** A whole number, zero or more, for a flag; anything else is refused as commander refuses an invalid argument. */
-function wholeNumber(text: string): number {
-  const digits = text.trim();
-  if (!WHOLE_NUMBER.test(digits) || !Number.isFinite(Number(digits))) {
-    throw new InvalidArgumentError("a whole number, zero or more");
-  }
-
-  return Number(digits);
-}
-
-/** A number of seconds, zero or more, decimals allowed, for a flag; anything else is refused as commander refuses an invalid argument. */
-function seconds(text: string): number {
-  const figure = text.trim();
-  if (!SECONDS.test(figure) || !Number.isFinite(Number(figure))) {
-    throw new InvalidArgumentError("a number of seconds, zero or more");
-  }
-
-  return Number(figure);
-}
-
-/** The policy the three flags name, the seconds made milliseconds. */
-export function policyOf(flags: RetryFlags): Policy {
-  return {
-    retries: flags.retries,
-    backoffMs: flags.backoff * 1000,
-    capMs: flags.backoffCap * 1000,
-  };
-}
-
-/** The gateway client, or the refusal naming the eval line that sets what is missing. */
-function clientOrRefusal(program: Command, env: NodeJS.ProcessEnv): OpenAI {
-  try {
-    return gatewayClient(env);
-  } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    refuse(program, error.message, `run ${PROFILE_EVAL}, then rerun`);
-  }
-}
-
-/**
- * The command past its flags: an empty model id and the environment refused before any output, then
- * each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. A reader
- * that leaves early (head -n 1, a cancelled pipe) ends the run quietly: exit 0, nothing on stderr, no
- * further question asked, the input released.
- */
+/** The command past its flags: an empty model id and the environment refused before any output, then the run the workers share. */
 async function main(path: string, flags: Flags, program: Command): Promise<void> {
   if (flags.model === "") refuse(program, `option '${MODEL_FLAG}' is empty`, "rerun with --help");
-  const client = clientOrRefusal(program, process.env);
-  const reader = readerDeparture();
+  const client = gatewayClientOrRefusal(program, process.env);
 
-  // No forced exit on failure: the process ends on its own once the records already written have drained.
-  try {
-    const requests = readRequests(path, reader.signal);
-    const options = { model: flags.model, client, signal: reader.signal, policy: policyOf(flags) };
-    for await (const record of classify(requests, options)) {
-      if (reader.signal.aborted) break;
-      await writeRecord(record);
-    }
-  } catch (error) {
-    if (error instanceof ReaderGone) {
-      reader.abort();
-      return;
-    }
-
-    if (!(error instanceof ClassifyError)) throw error;
-    console.error(JSON.stringify({ error: error.message, path, line: error.line }));
-    process.exitCode = EXIT_FAILED;
-  }
+  await runWorker(path, {
+    failed: (error): error is ClassifyError => error instanceof ClassifyError,
+    failure: (message, line) => new ClassifyError(message, line),
+    fields: (error) => ({ line: error.line }),
+    records: (requests: AsyncIterable<ClassifyRequest>, signal) =>
+      classify(requests, { model: flags.model, client, signal, policy: policyOf(flags) }),
+  });
 }
 
 if (import.meta.main) {
-  await command(HELP)
-    .requiredOption(
+  await withRetryOptions(
+    command(HELP).requiredOption(
       MODEL_FLAG,
       `${DECISION_MODEL_HELP}, or a chat model that supports Structured Outputs (a JSON schema ` +
         "response format) and, when images are given, vision (POST /chat/completions)",
-    )
-    .addOption(
-      new Option(
-        "--retries <n>",
-        "the calls after the first on a 429, 408, 5xx, connection or timeout failure",
-      )
-        .argParser(wholeNumber)
-        .default(DEFAULT_POLICY.retries),
-    )
-    .addOption(
-      new Option(
-        "--backoff <seconds>",
-        "the first sleep's window, doubled per attempt, each sleep a random share of it unless the " +
-          "route sends Retry-After",
-      )
-        .argParser(seconds)
-        .default(DEFAULT_POLICY.backoffMs / 1000),
-    )
-    .addOption(
-      new Option("--backoff-cap <seconds>", "the cap on any one sleep, Retry-After included")
-        .argParser(seconds)
-        .default(DEFAULT_POLICY.capMs / 1000),
-    )
+    ),
+  )
     .action(main)
     .parseAsync();
 }

@@ -14,6 +14,7 @@
   "exports": {
     "./sessions": "./scripts/sessions.mts",
     "./classify": "./scripts/classify.mts",
+    "./draft": "./scripts/draft.mts",
     "./render": "./scripts/render.mts"
   },
   "scripts": {

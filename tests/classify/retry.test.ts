@@ -8,29 +8,33 @@ import { expect, test } from "bun:test";
 import OpenAI, { APIError } from "openai";
 
 import type { Classification } from "../../scripts/classify/backend.ts";
-import { type Fetch, gatewayClient } from "../../scripts/classify/gateway.ts";
+import { classify } from "../../scripts/classify.mts";
+import { policyOf } from "../../scripts/shared/cli.mts";
+import { type Fetch, gatewayClient } from "../../scripts/shared/gateway.ts";
 import {
   type Clock,
   DEFAULT_POLICY,
   type Policy,
   withRetries,
-} from "../../scripts/classify/retry.ts";
-import { classify, policyOf } from "../../scripts/classify.mts";
+} from "../../scripts/shared/retry.ts";
 import {
-  answerOf,
-  type Canned,
   CHAT,
   DECISIONS,
   EXPECTED,
-  GATEWAY_ENV,
-  HOST,
-  loopbackEnv,
+  RESPONSES,
   rejection,
-  serve,
   TEXT_LINE,
   TEXT_REQUEST,
 } from "../helpers/classify.ts";
 import { run } from "../helpers/cli.ts";
+import {
+  answerOf,
+  type Canned,
+  GATEWAY_ENV,
+  HOST,
+  loopbackEnv,
+  serve,
+} from "../helpers/gateway.ts";
 
 const SCRIPT = "scripts/classify.mts";
 const ROUTE = "POST /v1/decisions";
@@ -189,7 +193,7 @@ function sequence(steps: readonly Step[]): { fetch: Fetch; calls: () => number }
     if (step === undefined) return new Response("no answer left", { status: 404 });
     if (step instanceof Error) throw step;
     if (typeof step === "function") return step();
-    return answerOf(step);
+    return answerOf(RESPONSES, step);
   };
 
   return { fetch, calls: () => calls };
@@ -302,7 +306,7 @@ test("the cap bounds the window before the random share, not the sleep after it:
 
 test("through the command, a request whose attempts are spent is recorded and the run goes on to the next, exit 0, nothing on stderr", async () => {
   const noWait = { ...UNAVAILABLE, headers: { "retry-after": "0" } };
-  using server = serve([...Array.from({ length: 6 }, () => noWait), OK]);
+  using server = serve(RESPONSES, [...Array.from({ length: 6 }, () => noWait), OK]);
 
   const result = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
@@ -472,7 +476,7 @@ test("a default SDK client, not the gateway's, retries nothing under the policy:
 });
 
 test("--retries 0 fails on the first 429: the record carries the failure with attempts 1, exit 0", async () => {
-  using server = serve([{ ...RATE_LIMITED, headers: { "retry-after": "0" } }]);
+  using server = serve(RESPONSES, [{ ...RATE_LIMITED, headers: { "retry-after": "0" } }]);
 
   const result = await run(SCRIPT, ["--model", DECISIONS, "--retries", "0"], {
     stdin: `${TEXT_LINE}\n`,
@@ -500,7 +504,7 @@ test("--backoff-cap 2 caps a Retry-After of 30 at 2 s, and --backoff 0.5 halves 
 });
 
 test("through the command, --backoff-cap 0.5 holds a Retry-After of 30 to half a second: the run sleeps at least that and nothing like the 30 s asked, decimals taken", async () => {
-  using server = serve([{ ...RATE_LIMITED, headers: { "retry-after": "30" } }, OK]);
+  using server = serve(RESPONSES, [{ ...RATE_LIMITED, headers: { "retry-after": "30" } }, OK]);
 
   const started = performance.now();
   const result = await run(SCRIPT, ["--model", DECISIONS, "--backoff-cap", "0.5"], {
@@ -518,7 +522,7 @@ test("through the command, --backoff-cap 0.5 holds a Retry-After of 30 to half a
 }, 15_000);
 
 test("through the command, --backoff 0.5 with --retries 1 is taken with its decimal and the one retry made: a 503 then a 200 is attempts 2, exit 0", async () => {
-  using server = serve([UNAVAILABLE, OK]);
+  using server = serve(RESPONSES, [UNAVAILABLE, OK]);
 
   const result = await run(SCRIPT, ["--model", DECISIONS, "--backoff", "0.5", "--retries", "1"], {
     stdin: `${TEXT_LINE}\n`,

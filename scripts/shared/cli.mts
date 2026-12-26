@@ -1,10 +1,19 @@
-// The command line the three scripts share: commander, with the flags spelled out in the usage line,
+// The command line the scripts share: commander, with the flags spelled out in the usage line,
 // the help wrapped to the repository's line width whatever the terminal, a usage error exiting 2 and
 // naming the next step, the one optional positional with stdin as its default, a flag refusing a flag
 // in place of its value, and the footer sections commander has none of its own for (the records
 // contract, the exits), set as its own sections are.
 
-import { Argument, Command, type CommanderError, Help, type Option } from "commander";
+import {
+  Argument,
+  Command,
+  type CommanderError,
+  Help,
+  InvalidArgumentError,
+  Option,
+} from "commander";
+
+import { DEFAULT_POLICY, type Policy } from "./retry.ts";
 
 /** The command failed, and said so in one JSON line on stderr. */
 export const EXIT_FAILED = 1;
@@ -24,11 +33,24 @@ const NEXT_HELP = "next: rerun with --help";
 /** What commander puts before the usage, which its first line shares the width with. */
 const USAGE_PREFIX = "Usage: ";
 
+/** A flag's whole number, as digits alone, since Number() would take a sign, an exponent or a hex form. Digits enough to read as Infinity are refused after Number(). */
+const WHOLE_NUMBER = /^\d+$/;
+
+/** A flag's seconds, as digits with an optional decimal part, for the same reason. */
+const SECONDS = /^\d+(?:\.\d+)?$/;
+
 /** A section's items, each term to its description. JavaScript lists an integer key such as an exit code in numeric order, so the exits stay sorted. */
 type Items = Readonly<Record<string, string>>;
 
 /** The footer: each heading, written as commander writes its own ("Exits:"), over its items. */
 type Footer = Readonly<Record<string, Items>>;
+
+/** The three flags of the retry policy, as commander hands them over: the calls after the first, and the base and the cap of the sleeps in seconds. */
+export interface RetryFlags {
+  readonly retries: number;
+  readonly backoff: number;
+  readonly backoffCap: number;
+}
 
 /** What a script's help says beyond its flags. */
 export interface HelpText {
@@ -152,6 +174,62 @@ class ScriptCommand extends Command {
   override createHelp(): Help {
     return Object.assign(new ScriptHelp(this.footer), this.configureHelp());
   }
+}
+
+/** A whole number, zero or more, for a flag; anything else is refused as commander refuses an invalid argument. */
+function wholeNumber(text: string): number {
+  const digits = text.trim();
+  if (!WHOLE_NUMBER.test(digits) || !Number.isFinite(Number(digits))) {
+    throw new InvalidArgumentError("a whole number, zero or more");
+  }
+
+  return Number(digits);
+}
+
+/** A number of seconds, zero or more, decimals allowed, for a flag; anything else is refused as commander refuses an invalid argument. */
+function seconds(text: string): number {
+  const figure = text.trim();
+  if (!SECONDS.test(figure) || !Number.isFinite(Number(figure))) {
+    throw new InvalidArgumentError("a number of seconds, zero or more");
+  }
+
+  return Number(figure);
+}
+
+/** The policy the three flags name, the seconds made milliseconds. */
+export function policyOf(flags: RetryFlags): Policy {
+  return {
+    retries: flags.retries,
+    backoffMs: flags.backoff * 1000,
+    capMs: flags.backoffCap * 1000,
+  };
+}
+
+/** `program` with the three retry flags every worker that posts to the gateway takes, their defaults the owner's numbers. */
+export function withRetryOptions(program: Command): Command {
+  return program
+    .addOption(
+      new Option(
+        "--retries <n>",
+        "the calls after the first on a 429, 408, 5xx, connection or timeout failure",
+      )
+        .argParser(wholeNumber)
+        .default(DEFAULT_POLICY.retries),
+    )
+    .addOption(
+      new Option(
+        "--backoff <seconds>",
+        "the first sleep's window, doubled per attempt, each sleep a random share of it unless the " +
+          "route sends Retry-After",
+      )
+        .argParser(seconds)
+        .default(DEFAULT_POLICY.backoffMs / 1000),
+    )
+    .addOption(
+      new Option("--backoff-cap <seconds>", "the cap on any one sleep, Retry-After included")
+        .argParser(seconds)
+        .default(DEFAULT_POLICY.capMs / 1000),
+    );
 }
 
 /**

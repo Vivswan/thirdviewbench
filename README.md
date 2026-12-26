@@ -24,8 +24,16 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
   - **In:** one `{"text": <markdown>}` per line, the `RenderRequest` of `src/thirdviewbench/contracts/render.py`.
   - **Out:** one JSON line per reply, the `Render` of the same file: the full-page PNG, the first screen at 720 by 900, and the settings they were rendered under.
   - **`--help`** lists the flags and exit codes.
-- **`scripts/shared/stream.mts`:** imported by all three, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
-- **`scripts/shared/cli.mts`:** imported by all three, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2.
+- **`bun scripts/draft.mts --model <id> [<requests.jsonl>]`:** one reply per request from a chat model through POST /chat/completions, for the drafting calls the personal-tier builder makes (queries, fact checklists), stdin when no file is given.
+  - **In:** one `DraftRequest` of `src/thirdviewbench/contracts/draft.py` per line: an id, the messages as chat completions take them, and when wanted a model of its own, a JSON Schema the reply must satisfy (draft 2020-12 as Ajv reads it in strict mode, no format keyword), a temperature, a max_tokens sent as the route's max_completion_tokens, and a reasoning effort. A seed is not taken: the SDK calls it best effort, and the route showed no reproduction at one seed and no system_fingerprint.
+  - **Out:** one `Draft` per line: the id, the model asked and the reasoning effort, the reply's text and, under a schema, its parsed JSON, the tokens and the attempts, or `failure` set and no text when the attempts are spent or the reply is refused, not JSON or outside its schema (kind `shape`, not retried, the caller re-asks).
+  - **Retries and credentials:** as classify's, the same three flags and the same three variables.
+  - **`--help`** lists the flags, the variables, and the exit codes.
+- **`scripts/shared/stream.mts`:** imported by all four, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
+- **`scripts/shared/cli.mts`:** imported by all four, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2, and the three retry flags.
+- **`scripts/shared/gateway.ts`:** imported by classify and draft, never run: the Copilot gateway client from the three variables, the SDK's own retries off.
+- **`scripts/shared/retry.ts`:** imported by classify and draft, never run: the retry policy of the classify bullet above, around every call either worker makes.
+- **`scripts/shared/runner.mts`:** imported by classify and draft, never run: the run of the command they share, requests parsed as they arrive, each record written before the next is read, a failure as one stderr line.
 
 The Python command, `uv run thirdviewbench`, drives them:
 

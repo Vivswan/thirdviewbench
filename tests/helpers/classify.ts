@@ -10,9 +10,9 @@ import type {
   ClassifyRequest,
   Question,
 } from "../../scripts/classify/backend.ts";
-import { type Fetch, gatewayClient } from "../../scripts/classify/gateway.ts";
 import { classify } from "../../scripts/classify.mts";
-import type { Env } from "./cli.ts";
+import { type Fetch, gatewayClient } from "../../scripts/shared/gateway.ts";
+import { answerOf, type Canned, GATEWAY_ENV, HOST } from "./gateway.ts";
 
 /** The repository root, which every test-data path is relative to. */
 const ROOT = join(import.meta.dir, "..", "..");
@@ -20,22 +20,14 @@ const ROOT = join(import.meta.dir, "..", "..");
 /** The classify test data's folder, relative to the repository root. */
 export const DATA = "tests/data/classify";
 
+/** The folder of the hand-written replies the fake routes answer from. */
+export const RESPONSES = join(ROOT, DATA, "responses");
+
 /** The id of the one decision model the catalog names. */
 export const DECISIONS = "gpt-6-luna-decisions";
 
 /** A made-up chat model id, which the catalog does not name. */
 export const CHAT = "example-vision-model";
-
-/** A loopback port nothing listens on: every test answers through the fake fetch or refuses before any request. */
-export const HOST = "http://127.0.0.1:9";
-
-/** The three variables as the tests set them, the URL carrying a path and a fragment the host sheds. */
-export const GATEWAY_ENV = {
-  AGY_LLM_GATEWAY_API_KEY: "test-token",
-  AGY_LLM_GATEWAY_URL: `${HOST}/chat/completions#`,
-  AGY_LLM_GATEWAY_HEADERS:
-    '{"Openai-Intent":"test-intent","Copilot-Integration-Id":"test-integration"}',
-};
 
 /** The headers the three variables put on every request, lower-cased as a Headers object reads them. */
 const GATEWAY_HEADERS = {
@@ -97,14 +89,6 @@ export const UNDERSCORE_ANSWER = {
   probabilities: { _proto: 0.8, other: 0.2 },
 };
 
-/** What the fake gateway answers on one route: a responses/ file, with the real route's status, content type and any other header. */
-export interface Canned {
-  readonly file: string;
-  readonly status?: number;
-  readonly contentType?: string;
-  readonly headers?: Record<string, string>;
-}
-
 /** One request as the client sent it, the body parsed back; a header a pin asks for that was not sent reads as undefined. */
 export interface Sent {
   readonly method: string;
@@ -129,49 +113,6 @@ export function withQuestions(questions: readonly Question[]): string {
   return JSON.stringify({ ...TEXT_REQUEST, questions });
 }
 
-/** The HTTP answer a canned reply stands for. */
-export function answerOf(canned: Canned): Response {
-  return new Response(readFileSync(join(ROOT, DATA, "responses", canned.file)), {
-    status: canned.status ?? 200,
-    headers: { "content-type": canned.contentType ?? "application/json", ...canned.headers },
-  });
-}
-
-/** A loopback route answering its calls in order, counting them, stopped when disposed. */
-export interface Loopback extends Disposable {
-  readonly port: number;
-  readonly calls: () => number;
-}
-
-/** A loopback route answering its calls in order from the canned replies, each after `delayMs`; a call past the last is a 404. */
-export function serve(answers: readonly Canned[], delayMs = 0): Loopback {
-  let calls = 0;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch() {
-      const canned = answers[calls];
-      calls += 1;
-      await Bun.sleep(delayMs);
-      if (canned === undefined) return new Response("no canned answer", { status: 404 });
-      return answerOf(canned);
-    },
-  });
-
-  return { port: server.port ?? 0, calls: () => calls, [Symbol.dispose]: () => server.stop(true) };
-}
-
-/** The script's whole environment for a run against `server`: PATH and HOME, the gateway's three variables with the URL pointed at the loopback, then `env`; nothing else of the test's own reaches it. */
-export function loopbackEnv(server: Loopback, env?: Env): Env {
-  return {
-    PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    ...GATEWAY_ENV,
-    AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${server.port}/chat/completions#`,
-    ...env,
-  };
-}
-
 /** A fetch that answers each route from its canned reply and records what the client sent it. */
 export function fakeRoutes(routes: Record<string, Canned>): { fetch: Fetch; sent: Sent[] } {
   const sent: Sent[] = [];
@@ -187,7 +128,7 @@ export function fakeRoutes(routes: Record<string, Canned>): { fetch: Fetch; sent
     const canned = routes[new URL(url).pathname];
     if (canned === undefined) throw new Error(`no canned answer for ${url}`);
 
-    return answerOf(canned);
+    return answerOf(RESPONSES, canned);
   };
 
   return { fetch, sent };

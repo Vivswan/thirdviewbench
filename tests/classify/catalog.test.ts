@@ -4,9 +4,10 @@
 
 import { expect, test } from "bun:test";
 import { answersOf, type Backend } from "../../scripts/classify/backend.ts";
-import { type Fetch, gatewayClient } from "../../scripts/classify/gateway.ts";
 import { classify } from "../../scripts/classify.mts";
-import { GATEWAY_ENV, HOST, TEXT_REQUEST } from "../helpers/classify.ts";
+import { type Fetch, gatewayClient } from "../../scripts/shared/gateway.ts";
+import { TEXT_REQUEST } from "../helpers/classify.ts";
+import { GATEWAY_ENV, HOST } from "../helpers/gateway.ts";
 
 /** A model id no catalog names, so only the catalog passed in can reach its backend. */
 const MADE_UP = "made-up-decider";

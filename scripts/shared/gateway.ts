@@ -1,8 +1,8 @@
 // The client every backend's route is posted through: the Copilot API gateway named by three
 // environment variables, and nothing read from an OPENAI_* variable. The routes are posted by path
 // from the host's root, since the Copilot host serves chat at its root and the decision routes under
-// /v1, so the client's base URL is the host alone. A backend never builds a client; classify.mts
-// posts its body to its route through this one.
+// /v1, so the client's base URL is the host alone. A backend never builds a client; a worker posts
+// its body to its route through this one.
 
 import OpenAI, { type ClientOptions } from "openai";
 
@@ -75,7 +75,7 @@ export function gatewayClient(env: NodeJS.ProcessEnv, fetch?: Fetch): OpenAI {
   const host = hostOf(required(env, ENV_URL));
   const headers = headersOf(required(env, ENV_HEADERS));
 
-  // The SDK merges OPENAI_CUSTOM_HEADERS from process.env into every request, with no option to refuse it.
+  // The SDK merges OPENAI_CUSTOM_HEADERS from process.env into the default headers unless a provider or credential option is given, and this client gives neither.
   delete process.env.OPENAI_CUSTOM_HEADERS;
 
   // Every option the SDK would otherwise fill from an OPENAI_* variable is pinned here.

@@ -1,4 +1,4 @@
-// The command line the three scripts share, run as a reader of --help and the Python side will run
+// The command line the scripts share, run as a reader of --help and the Python side will run
 // it: the help's usage line, flags and exits in lines the repository's width allows whatever the
 // terminal, the usage exits commander would otherwise take at code 1, and commander's own contract
 // kept for the options the scripts do not use today. A script's own flags are pinned in its file.
@@ -41,7 +41,7 @@ interface Script {
   /** The line its help opens with. */
   readonly usage: string;
 
-  /** What its help must list as items, as the help spells them: the flags, and the variables the README promises of classify. */
+  /** What its help must list as items, as the help spells them: the flags, and the variables the README promises of classify and draft. */
   readonly terms: readonly string[];
 
   /** What gets a run past its required flags. */
@@ -71,6 +71,22 @@ const SCRIPTS: readonly Script[] = [
     terms: ["--out <dir>", "--force"],
     required: ["--out", "out"],
     valued: "--out <dir>",
+  },
+  {
+    script: "scripts/draft.mts",
+    usage:
+      "Usage: draft --model <id> [--retries <n>] [--backoff <seconds>] [--backoff-cap <seconds>]",
+    terms: [
+      "--model <id>",
+      "--retries <n>",
+      "--backoff <seconds>",
+      "--backoff-cap <seconds>",
+      "AGY_LLM_GATEWAY_API_KEY",
+      "AGY_LLM_GATEWAY_URL",
+      "AGY_LLM_GATEWAY_HEADERS",
+    ],
+    required: ["--model", "example-model"],
+    valued: "--model <id>",
   },
   {
     script: "scripts/classify.mts",

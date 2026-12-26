@@ -13,6 +13,7 @@ from thirdviewbench.contracts.classify import (
     ClassifyRequest,
     PredicateQuestion,
 )
+from thirdviewbench.contracts.draft import Draft, DraftRequest
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.root import Release, SessionMeta, Source, Trajectory
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
@@ -63,6 +64,8 @@ def documents(path: Path) -> list[object]:
         (Turn, DATA / "sessions" / "turns.jsonl"),
         (ClassifyRequest, DATA / "classify" / "requests.jsonl"),
         (Classification, DATA / "classify" / "expected.jsonl"),
+        (DraftRequest, DATA / "draft" / "requests.jsonl"),
+        (Draft, DATA / "draft" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
         (Source, TIER / "sources" / "example-source" / "source.yaml"),
@@ -89,6 +92,8 @@ def documents(path: Path) -> list[object]:
         "turns",
         "classify-requests",
         "classifications",
+        "draft-requests",
+        "drafts",
         "render",
         "audit-records",
         "source",
@@ -197,6 +202,72 @@ def test_a_record_between_answered_and_failed_is_refused(
 
     with pytest.raises(ValidationError):
         Classification.model_validate({**json.loads(records[base]), **changes})
+
+
+def test_a_draft_builds_by_field_name_as_by_alias() -> None:
+    """The wire keys schema and json shadow pydantic's own methods, so the fields are reply_schema and parsed; a Python caller builds by those names, the worker writes the aliases, and both must read as one record."""
+
+    records = (
+        (DATA / "draft" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+    request = json.loads(
+        (DATA / "draft" / "requests.jsonl").read_text(encoding="utf-8").splitlines()[1]
+    )
+    by_alias = Draft.model_validate(json.loads(records[1]))
+
+    by_name = Draft(
+        id=by_alias.id,
+        requested_model=by_alias.requested_model,
+        reasoning=None,
+        model=by_alias.model,
+        text=by_alias.text,
+        parsed=by_alias.parsed,
+        input_tokens=by_alias.input_tokens,
+        output_tokens=by_alias.output_tokens,
+        attempts=1,
+        failure=None,
+    )
+
+    assert by_name == by_alias
+    assert by_name.model_dump() == json.loads(records[1])
+    assert (
+        DraftRequest(
+            id="c-1", messages=request["messages"], reply_schema=request["schema"]
+        ).model_dump()
+        == DraftRequest.model_validate(request).model_dump()
+    )
+
+
+@pytest.mark.parametrize(
+    ("base", "changes"),
+    [
+        (0, {"model": None}),
+        (0, {"text": ""}),
+        (5, {"text": "kept"}),
+        (5, {"json": {"facts": []}}),
+        (5, {"input_tokens": 3}),
+        (5, {"failure": {"kind": "shape", "status": 503, "message": "x"}}),
+    ],
+    ids=[
+        "an answered draft without its model",
+        "an answered draft without its text",
+        "a failed draft keeping its text",
+        "a failed draft keeping its JSON",
+        "a failed draft counting tokens",
+        "a shape failure with a status",
+    ],
+)
+def test_a_draft_between_answered_and_failed_is_refused(
+    base: int, changes: dict[str, object]
+) -> None:
+    """The schema says each field's type and no more, so a draft with a failure and its text, or an answer with no model or no text, or a shape failure with a status, would pass the worker's Ajv check and confuse every reader."""
+
+    records = (
+        (DATA / "draft" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+
+    with pytest.raises(ValidationError):
+        Draft.model_validate({**json.loads(records[base]), **changes})
 
 
 def test_name_pattern_reads_the_same_in_python_as_in_ajv() -> None:

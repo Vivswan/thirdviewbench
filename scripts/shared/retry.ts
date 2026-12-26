@@ -7,6 +7,8 @@ import { setTimeout as sleepFor } from "node:timers/promises";
 
 import { APIConnectionError, APIConnectionTimeoutError, APIError } from "openai";
 
+import { firstLine } from "./stream.mts";
+
 /** The owner's order, and the defaults of the three flags: six calls per request in all, a first window of one second doubled per failed call, and no sleep over a minute, Retry-After included. */
 export const DEFAULT_POLICY: Policy = { retries: 5, backoffMs: 1_000, capMs: 60_000 };
 
@@ -100,13 +102,6 @@ export interface Failure {
 export type Outcome<T> =
   | { readonly value: T; readonly attempts: number }
   | { readonly failure: Failure; readonly attempts: number };
-
-/** The first line of `message`, the one the record carries. */
-function firstLine(message: string): string {
-  const [first = message] = message.split(/\r?\n/);
-
-  return first;
-}
 
 /** Which failure `error` is when the policy retries it; undefined for anything else, a 4xx that would fail every attempt alike or an abort among them. */
 function retriedFailure(error: unknown): Failure | undefined {

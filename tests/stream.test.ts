@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
-import { linesOf, readLines, until } from "../scripts/shared/stream.mts";
+import { linesOf, readLines, until, wellFormedJson } from "../scripts/shared/stream.mts";
 import { counting } from "./helpers/source.ts";
 
 const ITEMS = 300;
@@ -235,4 +235,19 @@ test("a reader given a signal already aborted opens the file anyway silently: ov
   const result = await Promise.race([readLines(missing, departure.signal).next(), hung()]);
 
   expect(result).toEqual({ value: undefined, done: true });
+});
+
+test("a lone surrogate anywhere in a value, a key included, makes no line, and a well-formed pair, an escaped backslash before a u or plain text makes the line JSON.stringify makes, the pair as the character itself", () => {
+  const refused: unknown[] = [
+    "half \ud83d",
+    "\ude00 alone",
+    "\ud83d\ud83d",
+    { "\ud83d": 1 },
+    { a: ["x", "\ud83d"] },
+  ];
+  const written: unknown[] = [["\ud83d\ude00"], "\\ud83d as text", "plain"];
+
+  expect(refused.map(wellFormedJson)).toEqual(refused.map(() => undefined));
+  expect(written.map(wellFormedJson)).toEqual(written.map((value) => JSON.stringify(value)));
+  expect(wellFormedJson(["\ud83d\ude00"])).toBe('["\u{1F600}"]');
 });

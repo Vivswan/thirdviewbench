@@ -1,4 +1,4 @@
-// The JSON Lines streams the three scripts share: the lines of a file or of stdin as they arrive,
+// The JSON Lines streams the scripts share: the lines of a file or of stdin as they arrive,
 // the items of any source until the reader leaves, and the records written to stdout one line at a
 // time until the reader leaves. A script's own line parse and its error class stay with the script.
 
@@ -19,6 +19,31 @@ export interface Line {
 
 /** Where the source's pull stands: none in flight, one in flight, or none to come, the source having ended on its own. */
 type Pull = "idle" | "pending" | "exhausted";
+
+/** The first line of `text`, whatever its line ending, LF, CRLF or a lone CR: the one line a failure's message is. */
+export function firstLine(text: string): string {
+  const [first = text] = text.split(/\r\n|\r|\n/);
+
+  return first;
+}
+
+/**
+ * `value` as one JSON line, or undefined when a string in it, a key included, is not well formed.
+ * JSON.stringify writes a lone surrogate as an escape the Python side's reader refuses, so the
+ * replacer, which sees every key and every string value, asks the platform's own isWellFormed of
+ * each on the way, and a line that would carry one is never made.
+ */
+export function wellFormedJson(value: unknown): string | undefined {
+  let wellFormed = true;
+  const line = JSON.stringify(value, (key: string, item: unknown) => {
+    if (!key.isWellFormed() || (typeof item === "string" && !item.isWellFormed())) {
+      wellFormed = false;
+    }
+    return item;
+  });
+
+  return wellFormed ? line : undefined;
+}
 
 /** An error's code, the one part of a failure of the OS the stderr line carries, "unknown" for an error without one. */
 export function errorCode(error: unknown): string {
@@ -159,17 +184,17 @@ export function readerDeparture(): AbortController {
 }
 
 /**
- * Write `record` as one JSON line to stdout and wait until stdout has taken it, so a slow reader paces
+ * Write `line` and a newline to stdout and wait until stdout has taken it, so a slow reader paces
  * the run.
  *
  * @throws {ReaderGone} the reader has closed stdout
  */
-export async function writeRecord(record: unknown): Promise<void> {
+export async function writeLine(line: string): Promise<void> {
   if (!process.stdout.writable) throw new ReaderGone();
 
   try {
     await new Promise<void>((resolve, reject) => {
-      process.stdout.write(`${JSON.stringify(record)}\n`, (error) => {
+      process.stdout.write(`${line}\n`, (error) => {
         if (error) reject(error);
         else resolve();
       });
@@ -178,4 +203,9 @@ export async function writeRecord(record: unknown): Promise<void> {
     if (errorCode(error) === "EPIPE") throw new ReaderGone();
     throw error;
   }
+}
+
+/** `record` as one JSON line, through writeLine. */
+export async function writeRecord(record: unknown): Promise<void> {
+  await writeLine(JSON.stringify(record));
 }

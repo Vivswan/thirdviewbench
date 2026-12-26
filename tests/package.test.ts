@@ -21,6 +21,7 @@ const REQUESTS = "tests/data/render/requests.jsonl";
 const EXPECTED = "tests/data/render/render.jsonl";
 const CONSUMER = [
   'import { type Classification, classify } from "thirdviewbench/classify";',
+  'import { type Draft, draft } from "thirdviewbench/draft";',
   'import { type Render, renderReplies } from "thirdviewbench/render";',
   'import { sessionTurns, type Turn } from "thirdviewbench/sessions";',
   "",
@@ -31,8 +32,8 @@ const CONSUMER = [
   "  }",
   "}",
   "",
-  "export const entries = [sessionTurns, classify, renderReplies];",
-  "export type Records = [Turn, Classification, Render];",
+  "export const entries = [sessionTurns, classify, draft, renderReplies];",
+  "export type Records = [Turn, Classification, Draft, Render];",
   "",
 ].join("\n");
 const TYPE_PACKAGES = ["@types/bun", "typescript"];

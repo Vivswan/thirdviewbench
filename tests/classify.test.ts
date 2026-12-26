@@ -11,10 +11,9 @@ import type OpenAI from "openai";
 
 import { classifyRequestSchema } from "../generated/classify.schema.ts";
 import type { Classification } from "../scripts/classify/backend.ts";
-import { type Fetch, gatewayClient } from "../scripts/classify/gateway.ts";
 import { classify } from "../scripts/classify.mts";
+import { type Fetch, gatewayClient } from "../scripts/shared/gateway.ts";
 import {
-  type Canned,
   CHAT,
   DATA,
   DECISIONS,
@@ -22,17 +21,15 @@ import {
   EXPECTED,
   exchanged,
   fakeRoutes,
-  GATEWAY_ENV,
-  HOST,
   KIND,
-  loopbackEnv,
+  RESPONSES,
   rejection,
-  serve,
   TEXT_LINE,
   TEXT_REQUEST,
   withQuestions,
 } from "./helpers/classify.ts";
 import { type Case, type Env, type Run, readUntil, run, spawn, textOf } from "./helpers/cli.ts";
+import { type Canned, GATEWAY_ENV, HOST, loopbackEnv, serve } from "./helpers/gateway.ts";
 import { counting } from "./helpers/source.ts";
 
 const SCRIPT = "scripts/classify.mts";
@@ -271,7 +268,7 @@ test("help has its turn before the empty --model is refused: --model= --help pri
 
 for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
   test(`what the Python side reads back once a route has answered: ${name}`, async () => {
-    using server = serve(answers);
+    using server = serve(RESPONSES, answers);
 
     expect(
       await run(SCRIPT, ["--model", model], {
@@ -283,7 +280,7 @@ for (const { name, model, answers, stdin, env, ...expected } of LOOPBACK) {
 }
 
 test("a 200 outside the route's shape after a good request 1 leaves that record on stdout and names line 2", async () => {
-  using server = serve([{ file: "decisions.json" }, { file: "empty.json" }]);
+  using server = serve(RESPONSES, [{ file: "decisions.json" }, { file: "empty.json" }]);
 
   const { stderr, ...rest } = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
@@ -409,6 +406,7 @@ test("the name pattern reads the same in Ajv as in Python's re: a name ending in
 
 test("a reader that cancels the pipe after the first record, stdin still open: exit 0 within bounded time, no stderr, no third question asked", async () => {
   using server = serve(
+    RESPONSES,
     Array.from({ length: 3 }, () => ({ file: "decisions.json" })),
     150,
   );
@@ -429,6 +427,7 @@ test("a reader that cancels the pipe after the first record, stdin still open: e
 for (const { name, stdin, answers } of HEAD) {
   test(`head -n 1 on a real pipe, ${name}: the first record, exit 0, no stderr, two calls`, async () => {
     using server = serve(
+      RESPONSES,
       Array.from({ length: answers }, () => ({ file: "decisions.json" })),
       150,
     );
@@ -525,7 +524,10 @@ test("an abort during a route call ends the generator quietly, as its contract s
 
 test("every record written before a failure reaches a slow reader whole, with the stderr line and exit 1", async () => {
   const count = 300;
-  using server = serve(Array.from({ length: count }, () => ({ file: "decisions.json" })));
+  using server = serve(
+    RESPONSES,
+    Array.from({ length: count }, () => ({ file: "decisions.json" })),
+  );
 
   const result = await run(SCRIPT, ["--model", DECISIONS], {
     stdin: `${`${TEXT_LINE}\n`.repeat(count)}{}\n`,
@@ -541,7 +543,7 @@ test("every record written before a failure reaches a slow reader whole, with th
 }, 30000);
 
 test("stdin is read as it arrives: a record comes back while stdin stays open for the next request", async () => {
-  using server = serve([{ file: "decisions.json" }, { file: "decisions.json" }]);
+  using server = serve(RESPONSES, [{ file: "decisions.json" }, { file: "decisions.json" }]);
   const child = spawn(SCRIPT, ["--model", DECISIONS], { env: loopbackEnv(server) });
   const stdout = child.stdout.getReader();
 
@@ -562,7 +564,7 @@ test("stdin is read as it arrives: a record comes back while stdin stays open fo
 
 for (const { name, line, answers, stderr } of OPEN_STDIN) {
   test(`a failure while the caller holds stdin open still ends the process, exit 1 with the stderr line: ${name}`, async () => {
-    using server = serve(answers);
+    using server = serve(RESPONSES, answers);
     const child = spawn(SCRIPT, ["--model", DECISIONS], { env: loopbackEnv(server) });
     child.stdin.write(`${line}\n`);
     child.stdin.flush();

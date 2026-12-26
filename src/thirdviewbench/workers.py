@@ -131,7 +131,7 @@ def run_worker[Record: BaseModel](
     while this side waits on stdout.
 
     Args:
-        script: the worker's .mts file, the three of this repository under SCRIPTS.
+        script: the worker's .mts file, the four of this repository under SCRIPTS.
         args: the command line after the script.
         requests: the request lines, each a model of the worker's request contract, or none for a worker that reads its input from `args`.
         record: the worker's record contract, which every stdout line is parsed by.
