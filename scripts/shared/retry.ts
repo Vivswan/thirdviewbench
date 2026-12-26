@@ -1,7 +1,9 @@
 // The retry policy around every call the worker makes, the owner's order on the audit's speed:
 // exponential backoff with full jitter, the route's own Retry-After in the sleep's place, every sleep
-// and the attempts capped, a spent request recorded rather than fatal. The SDK's own retries are off,
-// so no second policy stacks under this one.
+// and the attempts capped, a spent request recorded rather than fatal. A Retry-After past the cap is
+// a budget hold, handed back for the caller to wait out as a whole, since the gateway's per-user
+// budget resets at one instant for every call in flight. The SDK's own retries are off, so no second
+// policy stacks under this one.
 
 import { setTimeout as sleepFor } from "node:timers/promises";
 
@@ -9,7 +11,7 @@ import { APIConnectionError, APIConnectionTimeoutError, APIError } from "openai"
 
 import { firstLine } from "./stream.mts";
 
-/** The owner's order, and the defaults of the three flags: six calls per request in all, a first window of one second doubled per failed call, and no sleep over a minute, Retry-After included. */
+/** The owner's order, and the defaults of the three flags: six calls per request in all, a first window of one second doubled per failed call, and no sleep over a minute, a Retry-After past it a hold. */
 export const DEFAULT_POLICY: Policy = { retries: 5, backoffMs: 1_000, capMs: 60_000 };
 
 /** The clock of a real run: a timer an abort rejects at once, Math.random, and the wall clock. */
@@ -24,6 +26,12 @@ const RETRIED_STATUSES = new Set([408, 429]);
 
 /** RFC 9110's delay-seconds, and the retry-after-ms figure alike: digits and nothing else. */
 const DIGITS = /^\d+$/;
+
+/** The gateway's header on a 429 naming the budget exceeded, as <budget class>:<per-user part>, the class itself holding colons. */
+const BUDGET_HEADER = "x-ratelimit-exceeded";
+
+/** A budget name that is nothing: empty, or colons alone. */
+const COLONS_ALONE = /^:*$/;
 
 /** The month names of an HTTP-date, in order. */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -98,10 +106,17 @@ export interface Failure {
   readonly message: string;
 }
 
-/** What the attempts came to, every call counted: the value of the call that succeeded, or the last failure once the attempts were spent. */
+/** A budget hold the route asked for: a Retry-After past the cap, in seconds, and the budget class its headers name, null when they name none. */
+export interface Hold {
+  readonly seconds: number;
+  readonly budget: string | null;
+}
+
+/** What the attempts came to, every call counted, the held one included: the value of the call that succeeded, the last failure once the attempts were spent, or the hold the route asked for. */
 export type Outcome<T> =
   | { readonly value: T; readonly attempts: number }
-  | { readonly failure: Failure; readonly attempts: number };
+  | { readonly failure: Failure; readonly attempts: number }
+  | { readonly hold: Hold; readonly attempts: number };
 
 /** Which failure `error` is when the policy retries it; undefined for anything else, a 4xx that would fail every attempt alike or an abort among them. */
 function retriedFailure(error: unknown): Failure | undefined {
@@ -117,12 +132,20 @@ function retriedFailure(error: unknown): Failure | undefined {
   return { kind: "status", status: error.status, message: firstLine(error.message) };
 }
 
-/** `text` as a whole number of delay units, undefined for anything else: a blank, a sign, an exponent, a decimal or trailing text, which Number() would read as a figure or Date.parse as a year. */
-function delayNumber(text: string | null): number | undefined {
+/**
+ * `text` as a whole number of delay units of `unitMs` each, in milliseconds. Undefined for a blank,
+ * a sign, an exponent, a decimal or trailing text, which Number() would read as a figure or
+ * Date.parse as a year, and for digits past any finite millisecond count.
+ */
+function delayMs(text: string | null, unitMs: number): number | undefined {
   if (text === null) return undefined;
 
   const digits = text.trim();
-  return DIGITS.test(digits) ? Number(digits) : undefined;
+  if (!DIGITS.test(digits)) return undefined;
+
+  // Digits enough to read as Infinity, at the seconds or at the milliseconds, name no delay and would make a hold no record could carry.
+  const ms = Number(digits) * unitMs;
+  return Number.isFinite(ms) ? ms : undefined;
 }
 
 /** The year as written, a two-digit one (the RFC 850 form) in the century the runtime's own parser gives `text`, -1 when the two disagree. */
@@ -194,25 +217,86 @@ function httpDateMs(text: string): number | undefined {
  * the policy can read, a value outside those forms passed over like an absent one.
  */
 function routeDelayMs(headers: Headers | undefined, now: number): number | undefined {
-  const ms = delayNumber(headers?.get("retry-after-ms") ?? null);
+  const ms = delayMs(headers?.get("retry-after-ms") ?? null, 1);
   if (ms !== undefined) return ms;
 
   const after = headers?.get("retry-after") ?? null;
-  const seconds = delayNumber(after);
-  if (seconds !== undefined) return seconds * 1000;
+  const seconds = delayMs(after, 1000);
+  if (seconds !== undefined) return seconds;
   if (after === null) return undefined;
 
   const date = httpDateMs(after);
   return date === undefined ? undefined : Math.max(0, date - now);
 }
 
-/** The sleep after `failed` calls, the last of them `error`: the route's own ask, else a random share of the window, the base doubled per failed call, either capped. */
-function sleepAfter(failed: number, error: unknown, policy: Policy, clock: Clock): number {
-  const asked = error instanceof APIError ? routeDelayMs(error.headers, clock.now()) : undefined;
-  if (asked !== undefined) return Math.min(policy.capMs, asked);
+/** The headers of `error`, undefined for an error that is not the route's answer. */
+function headersOf(error: unknown): Headers | undefined {
+  return error instanceof APIError ? error.headers : undefined;
+}
+
+/**
+ * The budget class the route named in x-ratelimit-exceeded: everything before its last colon with
+ * the whitespace around it trimmed, a value with no colon whole; null when the header is absent or
+ * the name is empty after the cut, colons alone included. What follows the last colon is the
+ * per-user part, never read.
+ */
+function budgetOf(headers: Headers | undefined): string | null {
+  const named = headers?.get(BUDGET_HEADER);
+  if (named === undefined || named === null) return null;
+
+  const cut = named.lastIndexOf(":");
+  const cls = (cut < 0 ? named : named.slice(0, cut)).trim();
+  return COLONS_ALONE.test(cls) ? null : cls;
+}
+
+/** The hold the route asked for when `askedMs` is past the cap: its seconds and the budget class the headers name. Undefined within the cap, or with no ask. */
+function holdOf(
+  askedMs: number | undefined,
+  headers: Headers | undefined,
+  policy: Policy,
+): Hold | undefined {
+  if (askedMs === undefined || askedMs <= policy.capMs) return undefined;
+
+  return { seconds: askedMs / 1000, budget: budgetOf(headers) };
+}
+
+/** The sleep after `failed` calls: the route's own ask, `askedMs`, within the cap since a larger one is a hold, else a random share of the window, the base doubled per failed call, capped. */
+function sleepAfter(
+  failed: number,
+  askedMs: number | undefined,
+  policy: Policy,
+  clock: Clock,
+): number {
+  if (askedMs !== undefined) return askedMs;
 
   const window = Math.min(policy.capMs, policy.backoffMs * 2 ** (failed - 1));
   return clock.random() * window;
+}
+
+/**
+ * What follows a failed call: the hold the route asked for past the cap, whatever the status, the
+ * failure once the attempts are spent, or the milliseconds to sleep before the next call.
+ *
+ * @throws the call's own error when the policy does not retry its status and the route asked for
+ *   no hold
+ */
+function afterFailure<T>(
+  error: unknown,
+  attempt: number,
+  calls: number,
+  policy: Policy,
+  clock: Clock,
+): Outcome<T> | number {
+  const headers = headersOf(error);
+  const askedMs = routeDelayMs(headers, clock.now());
+  const hold = holdOf(askedMs, headers, policy);
+  if (hold !== undefined) return { hold, attempts: attempt };
+
+  const failure = retriedFailure(error);
+  if (failure === undefined) throw error;
+  if (attempt >= calls) return { failure, attempts: attempt };
+
+  return sleepAfter(attempt, askedMs, policy, clock);
 }
 
 /** `clock.sleep` for `ms`, an abort meanwhile surfacing as `last`, the gateway error the caller reads an abort against, whether the clock rejects or resolves on it. */
@@ -233,10 +317,10 @@ async function slept(
 
 /**
  * `call`, made again after each failure the policy retries until it succeeds or the attempts are
- * spent, one more than `policy.retries`. Each sleep in between is the route's Retry-After or the
- * jittered window, capped, through `clock`.
+ * spent, one more than `policy.retries`, each sleep the route's Retry-After or the jittered
+ * window, capped, through `clock`. A Retry-After past the cap is a hold, whatever the status.
  *
- * @returns the value and the calls made, or the last failure and the calls made once spent
+ * @returns the value, the last failure once spent, or the hold, each with the calls made
  * @throws the call's own error when the policy does not retry it, the last one when `signal`
  *   aborted during that call or the sleep after it, or an AbortError when `signal` was aborted
  *   before the first call, which is then never made
@@ -254,11 +338,12 @@ export async function withRetries<T>(
     try {
       return { value: await call(), attempts: attempt };
     } catch (error) {
-      const failure = retriedFailure(error);
-      if (failure === undefined || signal?.aborted) throw error;
-      if (attempt >= calls) return { failure, attempts: attempt };
+      if (signal?.aborted) throw error;
 
-      await slept(sleepAfter(attempt, error, policy, clock), clock, signal, error);
+      const next = afterFailure<T>(error, attempt, calls, policy, clock);
+      if (typeof next !== "number") return next;
+
+      await slept(next, clock, signal, error);
     }
   }
 }

@@ -26,7 +26,7 @@ import {
   posted,
   rooted,
 } from "./shared/gateway.ts";
-import type { Clock, Policy } from "./shared/retry.ts";
+import type { Clock, Hold, Policy } from "./shared/retry.ts";
 import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
 import { firstLine, until } from "./shared/stream.mts";
 
@@ -48,8 +48,10 @@ const HELP: HelpText = {
     "writes one vector per request line through POST /embeddings: the text as a one-element list, " +
     "the model from the flag or the request's own, the width when the request asks one. One JSON " +
     "line per request, in order. A 429, 408, 5xx, connection or timeout failure is tried again " +
-    "with exponential backoff and full jitter, the route's Retry-After honoured, and a request " +
-    "whose attempts are spent is recorded with failure set, not fatal. The route takes an " +
+    "with exponential backoff and full jitter, the route's Retry-After honoured within " +
+    "--backoff-cap, and a request whose attempts are spent is recorded with failure set, not " +
+    "fatal. A Retry-After past the cap is a budget hold: the request is recorded with hold set, " +
+    "for the caller to wait out and ask again. The route takes an " +
     "allow-list of names, text-embedding-3-small among them, that all select one model, and " +
     "reports none, so the record carries the name asked for. An unknown name is a 400 that ends " +
     "the run",
@@ -65,11 +67,12 @@ const HELP: HelpText = {
         "the EmbedRequest of src/thirdviewbench/contracts/embed.py: an id, the text, and a model " +
         "and a width when wanted",
       record:
-        "its Embedding, the vector and the text's token count, or with failure set and an empty " +
-        "vector once the attempts are spent, checked against generated/embed.schema.ts",
+        "its Embedding, the vector and the text's token count, or with an empty vector and " +
+        "failure set once the attempts are spent or hold set when the route's Retry-After is past " +
+        "the cap, checked against generated/embed.schema.ts",
     },
     "Exits:": {
-      0: "every request answered, or recorded with failure set",
+      0: "every request answered, or recorded with failure or hold set",
       1:
         "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
         'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
@@ -236,6 +239,7 @@ function answeredRecord(
     input_tokens: answered.input_tokens,
     attempts,
     failure: null,
+    hold: null,
   });
 }
 
@@ -253,6 +257,20 @@ function failedRecord(
     input_tokens: null,
     attempts,
     failure,
+    hold: null,
+  });
+}
+
+/** The record of a request the route held: the hold, with no vector and no token count, for the caller to ask again after it. */
+function heldRecord(request: EmbedRequest, hold: Hold, attempts: number, model: string): Embedding {
+  return checkedRecord({
+    id: request.id,
+    requested_model: model,
+    vector: [],
+    input_tokens: null,
+    attempts,
+    failure: null,
+    hold,
   });
 }
 
@@ -276,6 +294,7 @@ async function embedded(
 
   try {
     const outcome = await posted(ROUTE, bodyOf(request, model), options);
+    if ("hold" in outcome) return heldRecord(request, outcome.hold, outcome.attempts, model);
     if ("failure" in outcome)
       return failedRecord(request, outcome.failure, outcome.attempts, model);
 
@@ -290,8 +309,8 @@ async function embedded(
  * Embed every request's text in order with the model asked for, one call per request under the
  * retry policy.
  *
- * @yields one record per request, in request order, as soon as its route answers or its attempts
- *   are spent, until the requests end or `options.signal` aborts
+ * @yields one record per request, in request order, as soon as its route answers, its attempts
+ *   are spent or the route holds it, until the requests end or `options.signal` aborts
  * @throws {UsageError} the client would not post the route from the host's root
  * @throws {EmbedError} a request outside the contract, a route refusal the policy does not retry,
  *   a 200 outside the route's shape, or a record failing the schema, `line` and `id` naming the

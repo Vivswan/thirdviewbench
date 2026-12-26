@@ -183,6 +183,13 @@ def test_request_refuses_what_no_route_can_answer(
         (4, {"input_tokens": 150}),
         (4, {"failure": {"kind": "status", "status": None, "message": "503 down"}}),
         (4, {"failure": {"kind": "connection", "status": 503, "message": "down"}}),
+        (0, {"hold": {"seconds": 2000, "budget": None}}),
+        (5, {"failure": {"kind": "status", "status": 429, "message": "429 held"}}),
+        (5, {"answers": {"kind": {"type": "refusal"}}}),
+        (5, {"model": "gpt-6-luna"}),
+        (5, {"input_tokens": 150}),
+        (5, {"hold": {"seconds": 0, "budget": None}}),
+        (5, {"hold": {"seconds": float("inf"), "budget": None}}),
     ],
     ids=[
         "a failure beside the answers",
@@ -194,12 +201,19 @@ def test_request_refuses_what_no_route_can_answer(
         "a failed request counting tokens",
         "a status failure without its status",
         "a connection failure with a status",
+        "a hold beside the answers",
+        "a held request failing too",
+        "a held request answering a question",
+        "a held request naming a model",
+        "a held request counting tokens",
+        "a hold of no time",
+        "a hold of endless time",
     ],
 )
-def test_a_record_between_answered_and_failed_is_refused(
+def test_a_classification_between_the_three_shapes_is_refused(
     base: int, changes: dict[str, object]
 ) -> None:
-    """The schema says each field's type and no more, so a record carrying both a failure and answers, a model or tokens beside a failure, or a status without its kind would pass the worker's Ajv check and confuse every reader."""
+    """The contract refuses a record between the three shapes as the schema's oneOf does under Ajv, and a failure's status apart from its kind, which the oneOf leaves to pydantic alone: each case here fails on the Python side whatever Ajv says."""
 
     records = (
         (DATA / "classify" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
@@ -231,6 +245,7 @@ def test_a_draft_builds_by_field_name_as_by_alias() -> None:
         output_tokens=by_alias.output_tokens,
         attempts=1,
         failure=None,
+        hold=None,
     )
 
     assert by_name == by_alias
@@ -252,6 +267,8 @@ def test_a_draft_builds_by_field_name_as_by_alias() -> None:
         (5, {"json": {"facts": []}}),
         (5, {"input_tokens": 3}),
         (5, {"failure": {"kind": "shape", "status": 503, "message": "x"}}),
+        (7, {"text": "kept"}),
+        (7, {"failure": {"kind": "shape", "status": None, "message": "x"}}),
     ],
     ids=[
         "an answered draft without its model",
@@ -260,12 +277,14 @@ def test_a_draft_builds_by_field_name_as_by_alias() -> None:
         "a failed draft keeping its JSON",
         "a failed draft counting tokens",
         "a shape failure with a status",
+        "a held draft keeping its text",
+        "a held draft failing too",
     ],
 )
-def test_a_draft_between_answered_and_failed_is_refused(
+def test_a_draft_between_the_three_shapes_is_refused(
     base: int, changes: dict[str, object]
 ) -> None:
-    """The schema says each field's type and no more, so a draft with a failure and its text, or an answer with no model or no text, or a shape failure with a status, would pass the worker's Ajv check and confuse every reader."""
+    """The contract refuses a draft between the three shapes as the emitted schema's oneOf does under Ajv, and a shape failure with a status, which the oneOf leaves to pydantic alone, so each case here fails on the Python side whatever Ajv says of it."""
 
     records = (
         (DATA / "draft" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
@@ -286,6 +305,8 @@ def test_a_draft_between_answered_and_failed_is_refused(
         (0, {"vector": [0.6, float("nan")]}),
         (0, {"vector": [float("inf"), 0.8]}),
         (0, {"input_tokens": -1}),
+        (3, {"vector": [0.6, 0.8]}),
+        (3, {"failure": {"kind": "status", "status": 429, "message": "x"}}),
     ],
     ids=[
         "an answered embedding with no vector",
@@ -296,12 +317,14 @@ def test_a_draft_between_answered_and_failed_is_refused(
         "a vector carrying NaN",
         "a vector carrying infinity",
         "a negative token count",
+        "a held embedding keeping a vector",
+        "a held embedding failing too",
     ],
 )
-def test_an_embedding_between_answered_and_failed_is_refused(
+def test_an_embedding_between_the_three_shapes_is_refused(
     base: int, changes: dict[str, object]
 ) -> None:
-    """The schema says each field's type and no more, so an embedding with a failure and a vector, or an answer with no vector or no token count, would pass the worker's Ajv check and confuse every reader."""
+    """The contract refuses an embedding between the three shapes as the schema's oneOf does under Ajv, and a connection failure with a status, which the oneOf leaves to pydantic alone: each case here fails on the Python side whatever Ajv says."""
 
     records = (
         (DATA / "embed" / "expected.jsonl").read_text(encoding="utf-8").splitlines()

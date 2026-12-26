@@ -1,7 +1,7 @@
 // The retry policy around every call, through the fake gateway with a clock that waits for nothing,
 // and through the command against a loopback whose failures carry Retry-After: 0, so no test sleeps
-// but the ones that must: the abort case, which must end a 60 s sleep early, and the two duration
-// flags through the command, whose half-second sleeps are the facts pinned.
+// but the ones that must: the abort case, which must end a 60 s sleep early, and the --backoff flag
+// through the command, whose half-second sleep is the fact pinned.
 
 import { expect, test } from "bun:test";
 
@@ -14,15 +14,19 @@ import { type Fetch, gatewayClient } from "../../scripts/shared/gateway.ts";
 import {
   type Clock,
   DEFAULT_POLICY,
+  type Hold,
   type Policy,
   withRetries,
 } from "../../scripts/shared/retry.ts";
 import {
+  type Answered,
   CHAT,
   DECISIONS,
   EXPECTED,
+  type Held as HeldRecord,
   RESPONSES,
   rejection,
+  type Spent,
   TEXT_LINE,
   TEXT_REQUEST,
 } from "../helpers/classify.ts";
@@ -42,12 +46,118 @@ const OK: Canned = { file: "decisions.json" };
 const UNAVAILABLE: Canned = { file: "unavailable.json", status: 503 };
 const RATE_LIMITED: Canned = { file: "rate-limited.json", status: 429 };
 const NOW = Date.UTC(2026, 0, 3, 9, 0, 0);
-const ANSWERED = EXPECTED[0] as Classification;
-const CHAT_ANSWERED = EXPECTED[2] as Classification;
-const SPENT = EXPECTED[4] as Classification;
+const ANSWERED = EXPECTED[0] as Answered;
+const CHAT_ANSWERED = EXPECTED[2] as Answered;
+const SPENT = EXPECTED[4] as Spent;
+const HELD = EXPECTED[5] as HeldRecord;
 const ONCE: Policy = { ...DEFAULT_POLICY, retries: 0 };
 const RETRIED_STATUSES = [408, 429, 500, 502, 503];
 const REFUSED_STATUSES = [400, 401, 403, 404, 422];
+// The gateway's 429 as the data thread saw it: delay-seconds, the same figure in its own header, and the budget class before a per-user part, which never reaches a record.
+const BUDGET_HEADERS = {
+  "retry-after": "2000",
+  "x-ratelimit-user-retry-after": "2000",
+  "x-ratelimit-exceeded": "example-budget:u-0001",
+};
+// The route's ask around the cap in each form it takes, a sleep up to the cap and a hold past it, whatever the status. The dates are read against NOW, 09:00:00 on Saturday 3 January 2026.
+const HOLD_FORMS: readonly {
+  name: string;
+  status: number;
+  headers: Record<string, string>;
+  hold: Hold | null;
+  sleeps: number[];
+}[] = [
+  {
+    name: "delay-seconds under the cap",
+    status: 429,
+    headers: { "retry-after": "59" },
+    hold: null,
+    sleeps: [59_000],
+  },
+  {
+    name: "delay-seconds at the cap",
+    status: 429,
+    headers: { "retry-after": "60" },
+    hold: null,
+    sleeps: [60_000],
+  },
+  {
+    name: "delay-seconds past the cap",
+    status: 429,
+    headers: { "retry-after": "61" },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "a 503 past the cap, held like a 429",
+    status: 503,
+    headers: { "retry-after": "61" },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "a 403 past the cap, held where the status alone is refused",
+    status: 403,
+    headers: { "retry-after": "61" },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "retry-after-ms past the cap, the seconds fractional",
+    status: 429,
+    headers: { "retry-after-ms": "60500" },
+    hold: { seconds: 60.5, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "the IMF-fixdate under the cap",
+    status: 429,
+    headers: { "retry-after": new Date(NOW + 59_000).toUTCString() },
+    hold: null,
+    sleeps: [59_000],
+  },
+  {
+    name: "the IMF-fixdate at the cap",
+    status: 429,
+    headers: { "retry-after": new Date(NOW + 60_000).toUTCString() },
+    hold: null,
+    sleeps: [60_000],
+  },
+  {
+    name: "the IMF-fixdate past the cap",
+    status: 429,
+    headers: { "retry-after": new Date(NOW + 61_000).toUTCString() },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "the RFC 850 form past the cap",
+    status: 429,
+    headers: { "retry-after": "Saturday, 03-Jan-26 09:01:01 GMT" },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+  {
+    name: "the asctime form past the cap",
+    status: 429,
+    headers: { "retry-after": "Sat Jan  3 09:01:01 2026" },
+    hold: { seconds: 61, budget: null },
+    sleeps: [],
+  },
+];
+// The budget header's shape, three segments with the class the first two and the third a placeholder, and the forms a reader could meet, each to the class kept: everything before the last colon. Every value here is invented.
+const BUDGET_FORMS = [
+  { header: "example-scope:example-budget:userID", budget: "example-scope:example-budget" },
+  { header: "example-budget:u-0001", budget: "example-budget" },
+  { header: "example-budget", budget: "example-budget" },
+  { header: " example-budget : u-0001", budget: "example-budget" },
+  { header: ":u-0001", budget: null },
+  { header: "", budget: null },
+  { header: "a:b:", budget: "a:b" },
+  { header: "::", budget: null },
+  { header: ":", budget: null },
+  { header: "   ", budget: null },
+];
 const FLAG_DEFAULTS = [
   { term: "--retries <n>", shown: "(default: 5)" },
   { term: "--backoff <seconds>", shown: "(default: 1)" },
@@ -89,11 +199,6 @@ const RETRY_AFTER_FORMS: readonly {
     headers: { "retry-after-ms": "250", "retry-after": "3" },
     sleep: 250,
   },
-  {
-    name: "a delay past the cap, capped at a minute",
-    headers: { "retry-after": "120" },
-    sleep: 60_000,
-  },
   { name: "an explicit 0, kept", headers: { "retry-after": "0" }, sleep: 0 },
   {
     name: "a negative delay, passed over for the window",
@@ -108,6 +213,16 @@ const RETRY_AFTER_FORMS: readonly {
     sleep: 1000,
   },
   { name: "an exponent form, passed over", headers: { "retry-after": "1e1" }, sleep: 1000 },
+  {
+    name: "digits enough to read as Infinity, passed over rather than held forever",
+    headers: { "retry-after": "9".repeat(400) },
+    sleep: 1000,
+  },
+  {
+    name: "digits finite as seconds but Infinity as milliseconds, passed over as well",
+    headers: { "retry-after": "9".repeat(306) },
+    sleep: 1000,
+  },
   {
     name: "a date without its zone, passed over",
     headers: { "retry-after": "Sat, 03 Jan 2026 09:00:30" },
@@ -237,7 +352,7 @@ function answeredAfter(attempts: number): Classification {
 }
 
 /** The spent record after `attempts` calls, with `failure`. */
-function spentAfter(attempts: number, failure: Classification["failure"]): Classification {
+function spentAfter(attempts: number, failure: Spent["failure"]): Classification {
   return { ...SPENT, attempts, failure };
 }
 
@@ -259,6 +374,85 @@ test("a 429 with Retry-After then a 200: one retry after the route's own delay, 
     calls: 2,
     sleeps: [3000],
   });
+});
+
+test("a 429 whose Retry-After is past the cap is a hold, not a sleep or a spent request: one call, the held record with the seconds and the budget class, the per-user part never kept, the class read from each form of the header", async () => {
+  const held = { ...RATE_LIMITED, headers: BUDGET_HEADERS };
+
+  const outcome = await attempted([held, OK]);
+  const budgets = [];
+  for (const { header } of BUDGET_FORMS) {
+    const headers = { "retry-after": "2000", "x-ratelimit-exceeded": header };
+    const { records } = await attempted([{ ...RATE_LIMITED, headers }, OK]);
+    budgets.push({ header, budget: records[0]?.hold?.budget ?? null });
+  }
+
+  expect({ ...outcome, leaked: JSON.stringify(outcome.records).includes("u-0001") }).toEqual({
+    records: [HELD],
+    calls: 1,
+    sleeps: [],
+    leaked: false,
+  });
+  expect(budgets).toEqual(BUDGET_FORMS);
+});
+
+test("the hold is read from Retry-After, not from x-ratelimit-user-retry-after: with the two apart, the record carries Retry-After's seconds past the cap, and Retry-After within the cap is the sleep as today", async () => {
+  const apart = {
+    ...RATE_LIMITED,
+    headers: { "retry-after": "2000", "x-ratelimit-user-retry-after": "7" },
+  };
+  const within = {
+    ...RATE_LIMITED,
+    headers: { "retry-after": "5", "x-ratelimit-user-retry-after": "2000" },
+  };
+
+  expect([await attempted([apart, OK]), await attempted([within, OK])]).toEqual([
+    { records: [{ ...HELD, hold: { seconds: 2000, budget: null } }], calls: 1, sleeps: [] },
+    { records: [answeredAfter(2)], calls: 2, sleeps: [5000] },
+  ]);
+});
+
+test("what else is a hold: the ask in every form, a sleep up to the cap and a hold past it whatever the status, a 403 within the cap refused as today, a hold on the last allowed call over a spent record, and a hold after an ordinary attempt", async () => {
+  const forms = [];
+  for (const { name, status, headers } of HOLD_FORMS) {
+    const canned: Canned = { ...UNAVAILABLE, status, headers };
+    const outcome = await attempted([canned, OK], { randoms: [1] });
+    forms.push({ name, hold: outcome.records[0]?.hold ?? null, sleeps: outcome.sleeps });
+  }
+  const declined = sequence([
+    { file: "declined.json", status: 403, headers: { "retry-after": "5" } },
+    OK,
+  ]);
+  const client = gatewayClient(GATEWAY_ENV, declined.fetch);
+  const refused = await rejection(
+    Array.fromAsync(
+      classify([TEXT_REQUEST], { model: DECISIONS, client, clock: stoppedClock().clock }),
+    ),
+  );
+  const held61 = { ...RATE_LIMITED, headers: { "retry-after": "61" } };
+  const last = await attempted([held61], { policy: ONCE });
+  const afterOne = await attempted([UNAVAILABLE, held61], { randoms: [1] });
+
+  expect([forms, { ...refused, calls: declined.calls() }, last, afterOne]).toEqual([
+    HOLD_FORMS.map(({ name, hold, sleeps }) => ({ name, hold, sleeps })),
+    { message: `${ROUTE}: 403 The route declined.`, line: 1, calls: 1 },
+    { records: [{ ...HELD, hold: { seconds: 61, budget: null } }], calls: 1, sleeps: [] },
+    {
+      records: [{ ...HELD, hold: { seconds: 61, budget: null }, attempts: 2 }],
+      calls: 2,
+      sleeps: [1000],
+    },
+  ]);
+});
+
+test("the flags' seconds become whole milliseconds once: a retry-after-ms equal to a decimal cap sleeps inside the worker, where the cap times 1000 in floating point would make it a hold", async () => {
+  const policy = policyOf({ retries: 5, backoff: 0.1, backoffCap: 1.001 });
+  const equal = { ...RATE_LIMITED, headers: { "retry-after-ms": "1001" } };
+
+  expect([policy, await attempted([equal, OK], { policy })]).toEqual([
+    { retries: 5, backoffMs: 100, capMs: 1001 },
+    { records: [answeredAfter(2)], calls: 2, sleeps: [1001] },
+  ]);
 });
 
 test("the chat route shares the policy: a 429 then a 200 through it records attempts 2 as well", async () => {
@@ -490,35 +684,48 @@ test("--retries 0 fails on the first 429: the record carries the failure with at
   });
 });
 
-test("--backoff-cap 2 caps a Retry-After of 30 at 2 s, and --backoff 0.5 halves the first window: the flags reach the policy in milliseconds", async () => {
-  const limited = { ...RATE_LIMITED, headers: { "retry-after": "30" } };
-  const capped = await attempted([limited, OK], {
-    policy: policyOf({ retries: 5, backoff: 1, backoffCap: 2 }),
+test("--backoff-cap 2 makes a Retry-After of 30 a hold and sleeps a Retry-After of 2, and --backoff 0.5 halves the first window: the flags reach the policy in milliseconds", async () => {
+  const capped = policyOf({ retries: 5, backoff: 1, backoffCap: 2 });
+  const held = await attempted([{ ...RATE_LIMITED, headers: { "retry-after": "30" } }, OK], {
+    policy: capped,
+  });
+  const slept = await attempted([{ ...RATE_LIMITED, headers: { "retry-after": "2" } }, OK], {
+    policy: capped,
   });
   const halved = await attempted([UNAVAILABLE, OK], {
     policy: policyOf({ retries: 5, backoff: 0.5, backoffCap: 60 }),
     randoms: [1],
   });
 
-  expect([capped.sleeps, halved.sleeps]).toEqual([[2000], [500]]);
+  expect([held.records, held.sleeps, slept.sleeps, halved.sleeps]).toEqual([
+    [{ ...HELD, hold: { seconds: 30, budget: null } }],
+    [],
+    [2000],
+    [500],
+  ]);
 });
 
-test("through the command, --backoff-cap 0.5 holds a Retry-After of 30 to half a second: the run sleeps at least that and nothing like the 30 s asked, decimals taken", async () => {
-  using server = serve(RESPONSES, [{ ...RATE_LIMITED, headers: { "retry-after": "30" } }, OK]);
+test("through the command, --backoff-cap 0.5 makes a Retry-After of 30 a held record at once, decimals taken: nothing like the 30 s slept, exit 0, and the next request answered", async () => {
+  const held = {
+    ...RATE_LIMITED,
+    headers: { "retry-after": "30", "x-ratelimit-exceeded": "example-budget:u-0001" },
+  };
+  using server = serve(RESPONSES, [held, OK]);
 
   const started = performance.now();
   const result = await run(SCRIPT, ["--model", DECISIONS, "--backoff-cap", "0.5"], {
-    stdin: `${TEXT_LINE}\n`,
+    stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
     env: loopbackEnv(server),
   });
   const elapsed = performance.now() - started;
 
-  expect(result).toEqual({
+  expect({ ...result, calls: server.calls() }).toEqual({
     exitCode: 0,
-    stdout: `${JSON.stringify(answeredAfter(2))}\n`,
+    stdout: `${JSON.stringify({ ...HELD, hold: { seconds: 30, budget: "example-budget" } })}\n${JSON.stringify(ANSWERED)}\n`,
     stderr: "",
+    calls: 2,
   });
-  expect([elapsed >= 500, elapsed < 10_000]).toEqual([true, true]);
+  expect(elapsed < 10_000).toBe(true);
 }, 15_000);
 
 test("through the command, --backoff 0.5 with --retries 1 is taken with its decimal and the one retry made: a 503 then a 200 is attempts 2, exit 0", async () => {

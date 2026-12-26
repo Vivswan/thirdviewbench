@@ -7,6 +7,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { Ajv2020 } from "ajv/dist/2020.js";
+
 import { draftSchema } from "../generated/draft.schema.ts";
 import { DECISION_MODELS } from "../scripts/classify/catalog.ts";
 import { type Draft, type DraftRequest, draft } from "../scripts/draft.mts";
@@ -27,18 +29,24 @@ const EXPECTED: Draft[] = readFileSync(join(DATA, "expected.jsonl"), "utf8")
   .split("\n")
   .filter((line) => line !== "")
   .map((line) => JSON.parse(line));
-const TEXT_DRAFT = EXPECTED[0] as Draft;
-const FACTS_DRAFT = EXPECTED[1] as Draft;
-const NOT_JSON = EXPECTED[2] as Draft;
-const WRONG_SHAPE = EXPECTED[3] as Draft;
-const REFUSED = EXPECTED[4] as Draft;
-const SPENT = EXPECTED[5] as Draft;
-const REASONED = EXPECTED[6] as Draft;
+const TEXT_DRAFT = EXPECTED[0] as Answered;
+const FACTS_DRAFT = EXPECTED[1] as Answered;
+const NOT_JSON = EXPECTED[2] as Failed;
+const WRONG_SHAPE = EXPECTED[3] as Failed;
+const REFUSED = EXPECTED[4] as Failed;
+const SPENT = EXPECTED[5] as Failed;
+const REASONED = EXPECTED[6] as Answered;
+const HELD = EXPECTED[7] as Held;
 const TEXT: Canned = { file: "text.json" };
 const FACTS: Canned = { file: "facts.json" };
 const NO_WAIT = { "retry-after": "0" };
 const RATE_LIMITED: Canned = { file: "rate-limited.json", status: 429, headers: NO_WAIT };
 const UNAVAILABLE: Canned = { file: "unavailable.json", status: 503, headers: NO_WAIT };
+const HELD_429: Canned = {
+  file: "rate-limited.json",
+  status: 429,
+  headers: { "retry-after": "2000", "x-ratelimit-exceeded": "example-budget:u-0001" },
+};
 const SIX_FAILURES = Array.from({ length: 6 }, () => UNAVAILABLE);
 const [DECISIONS_ID = ""] = DECISION_MODELS.keys();
 const FACTS_SCHEMA = {
@@ -97,7 +105,16 @@ const ENVELOPES = [
     fault: "no list of choices",
   },
 ];
-const NO_TEXT: Draft["failure"] = { kind: "shape", status: null, message: "the reply has no text" };
+const NO_TEXT: Failed["failure"] = {
+  kind: "shape",
+  status: null,
+  message: "the reply has no text",
+};
+
+/** The record's three shapes, as the schema's oneOf types them, so a test can spread one and change a field of its own shape. */
+type Answered = Extract<Draft, { failure: null; hold: null }>;
+type Failed = Extract<Draft, { failure: object }>;
+type Held = Extract<Draft, { hold: object }>;
 
 /** One run against the loopback: what stdin holds, the route's answers in order, and the records due. */
 interface DraftCase {
@@ -211,6 +228,12 @@ const CASES: readonly DraftCase[] = [
     stdin: TEXT_LINE,
     answers: SIX_FAILURES,
     records: [SPENT],
+  },
+  {
+    name: "a 429 with a Retry-After past the cap, a held record after one call with the budget class kept and the per-user part after the last colon dropped, and the next request answered",
+    stdin: [TEXT_LINE, TEXT_LINE].join("\n"),
+    answers: [HELD_429, TEXT],
+    records: [HELD, TEXT_DRAFT],
   },
   {
     name: "a request with its own model and a reasoning effort, both named on the record",
@@ -517,6 +540,21 @@ test("the route receives the messages as given, the flag's model or the request'
     ["c-1", MODEL, null],
     ["r-1", "example-reasoner", "medium"],
   ]);
+});
+
+test("the schema itself refuses a record between the three shapes, as the contract does, so the worker's Ajv check catches a held record with a failure or an answer with a hold before it is written", () => {
+  const validate = new Ajv2020({ discriminator: true }).compile(draftSchema);
+  const between = [
+    { ...HELD, failure: SPENT.failure },
+    { ...TEXT_DRAFT, hold: HELD.hold },
+    { ...HELD, text: "kept" },
+    { ...SPENT, hold: HELD.hold },
+  ];
+
+  expect([
+    EXPECTED.map((record) => validate(record)),
+    between.map((record) => validate(record)),
+  ]).toEqual([EXPECTED.map(() => true), between.map(() => false)]);
 });
 
 test("the record's keys come in the contract's order, which the Python side reads back and the audit's test data will mirror", async () => {

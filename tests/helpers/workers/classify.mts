@@ -5,19 +5,23 @@
 //   [<question name>]  that yes-or-no question answers 0.9, every other one 0.1
 //   [refuse]           every question is refused
 //   [retried]          the answer came on the second attempt: attempts 2
+//   [retried x<k>]     the same for the first k requests that carry this text, then attempts 1
 //   [<status>]         a status classify retries (429, 408, 5xx) answered on every attempt: a failed
 //                      record, no answers, attempts --retries + 1. Any other status is refused as the
 //                      real worker refuses it: one JSON line on stderr naming the line, exit 1
 //   [<status> x<k>]    the same for the first k requests that carry this text, then answered. The
-//                      count is kept under $STAND_IN_COUNTS, one file per marker and text, across
-//                      processes
+//                      count sits under $STAND_IN_COUNTS, one file per marker and text, across runs
 //   [fail]             the run ends as on a refused request: one JSON line on stderr naming the
 //                      request's line, exit 1
 //   [crash]            the run dies: a plain line on stderr, exit 3
 //   [crash x<k>]       the same for the first k requests that carry this text, then answered
+//   [hold <s> x<k>]    the route held the first k requests that carry this text for <s> seconds on
+//                      the budget example-budget: a held record, no answers, attempts 1 (2 beside
+//                      [retried]), then answered. The count is required: a held request is resent
 //   [usage]            the run refuses as on a bad command line: a usage line on stderr, exit 2
-// A status marker is read before [fail], so one request can spend its retries while a later one of
-// the same turn is refused.
+// A hold marker is read before [crash] and a status marker, and a status marker before [fail], so
+// a held request can die on its resend, and one request can spend its retries while a later one
+// of the same turn is refused.
 // The usage is made visible: input_tokens is the state's characters plus 1000 per image,
 // output_tokens the question count.
 
@@ -37,6 +41,9 @@ const IMAGE_TOKENS = 1000;
 const ROUTE = "POST /v1/decisions";
 const STATUS_MARKER = /\[(?<status>\d{3})(?: x(?<count>\d+))?\]/;
 const CRASH_MARKER = /\[crash(?: x(?<count>\d+))?\]/;
+const HOLD_MARKER = /\[hold (?<seconds>\d+) x(?<count>\d+)\]/;
+const RETRIED_MARKER = /\[retried(?: x(?<count>\d+))?\]/;
+const BUDGET = "example-budget";
 
 /** The statuses the real worker retries: 429, 408 and every 5xx. */
 const RETRIED_STATUSES = new Set([408, 429]);
@@ -74,8 +81,36 @@ function answerOf(question: Question, text: string): Answer {
   return { type: "predicate", probability, confidence: null };
 }
 
+/** The calls the state says this request took: 2 under a retried marker that fires, else 1. */
+function attemptsOf(text: string): number {
+  return firing(RETRIED_MARKER, text) === undefined ? 1 : 2;
+}
+
+/** The seconds the state asks the route to hold this request for, or undefined. */
+function holdOf(text: string): number | undefined {
+  const match = firing(HOLD_MARKER, text);
+  if (match === undefined) return undefined;
+
+  return Number(match.groups?.seconds);
+}
+
 function retried(status: number): boolean {
   return status >= 500 || RETRIED_STATUSES.has(status);
+}
+
+function heldRecord(seconds: number, attempts: number, model: string): Classification {
+  return {
+    requested_model: model,
+    model: null,
+    backend: "decisions",
+    calibrated: true,
+    input_tokens: null,
+    output_tokens: null,
+    attempts,
+    failure: null,
+    hold: { seconds, budget: BUDGET },
+    answers: {},
+  };
 }
 
 function failedRecord(status: number, model: string, retries: number): Classification {
@@ -88,11 +123,17 @@ function failedRecord(status: number, model: string, retries: number): Classific
     output_tokens: null,
     attempts: retries + 1,
     failure: { kind: "status", status, message: `${ROUTE}: ${status} status code (no body)` },
+    hold: null,
     answers: {},
   };
 }
 
-function recordOf(request: ClassifyRequest, text: string, model: string): Classification {
+function recordOf(
+  request: ClassifyRequest,
+  text: string,
+  attempts: number,
+  model: string,
+): Classification {
   const images = request.images ?? [];
   return {
     requested_model: model,
@@ -101,8 +142,9 @@ function recordOf(request: ClassifyRequest, text: string, model: string): Classi
     calibrated: true,
     input_tokens: text.length + IMAGE_TOKENS * images.length,
     output_tokens: request.questions.length,
-    attempts: text.includes("[retried]") ? 2 : 1,
+    attempts,
     failure: null,
+    hold: null,
     answers: Object.fromEntries(request.questions.map((q) => [q.name, answerOf(q, text)])),
   };
 }
@@ -144,23 +186,25 @@ for await (const { text } of readLines("-", new AbortController().signal)) {
     process.exit(2);
   }
 
-  if (firing(CRASH_MARKER, stateText) !== undefined) {
+  const held = holdOf(stateText);
+  if (held === undefined && firing(CRASH_MARKER, stateText) !== undefined) {
     console.error("the stand-in crashed");
     process.exit(3);
   }
 
-  const status = statusOf(stateText);
+  const status = held === undefined ? statusOf(stateText) : undefined;
   if (status !== undefined && !retried(status)) {
     fail(`${ROUTE}: ${status} status code (no body)`, line);
   }
-  if (status === undefined && stateText.includes("[fail]")) {
+  if (held === undefined && status === undefined && stateText.includes("[fail]")) {
     fail(`${ROUTE}: the stand-in was asked to fail`, line);
   }
 
-  const record =
-    status === undefined
-      ? recordOf(request, stateText, model)
-      : failedRecord(status, model, retries);
+  // Read once per request: a counted marker fires for the record written, not for each builder tried.
+  const attempts = attemptsOf(stateText);
+  let record = recordOf(request, stateText, attempts, model);
+  if (held !== undefined) record = heldRecord(held, attempts, model);
+  else if (status !== undefined) record = failedRecord(status, model, retries);
   if (!validateClassification(record)) {
     fail(`the record fails the schema: ${AJV.errorsText(validateClassification.errors)}`, line);
   }

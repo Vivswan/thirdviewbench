@@ -35,9 +35,10 @@
     "backoff_cap": 60.0,
     "calls": 18,
     "attempts": 18,
-    "seconds": 30.0,
-    "calls_per_minute": 36.0,
+    "seconds": 570.0,
+    "calls_per_minute": 1.894736842105263,
     "failed": [],
-    "refused": []
+    "refused": [],
+    "holds": []
   }
 }

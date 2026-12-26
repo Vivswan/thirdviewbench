@@ -176,7 +176,8 @@ export function rooted(client: OpenAI, route: string): OpenAI {
  * the signal forwarded so an abort reaches the call in flight, and the owner's policy and the real
  * clock unless `options` bring their own.
  *
- * @returns the reply and the calls made, or the last failure once the attempts were spent
+ * @returns the reply and the calls made, the last failure once the attempts were spent, or the
+ *   hold the route asked for past the cap, for the worker to record and the caller to wait out
  */
 export function posted(route: string, body: object, options: Posting): Promise<Outcome<unknown>> {
   return withRetries(

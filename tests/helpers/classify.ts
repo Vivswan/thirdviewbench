@@ -58,6 +58,11 @@ export const IMAGE_REQUEST: ClassifyRequest = JSON.parse(IMAGE_LINE);
 /** The text request's one choice question, its last. */
 export const KIND = TEXT_REQUEST.questions.at(-1) as ChoiceQuestion;
 
+/** The record's three shapes, as the schema's oneOf types them, so a test can spread one and change a field of its own shape. */
+export type Answered = Extract<Classification, { failure: null; hold: null }>;
+export type Spent = Extract<Classification, { failure: object }>;
+export type Held = Extract<Classification, { hold: object }>;
+
 /** The records the canned replies must become, in the order of expected.jsonl. */
 export const EXPECTED: Classification[] = readFileSync(join(ROOT, DATA, "expected.jsonl"), "utf8")
   .split("\n")

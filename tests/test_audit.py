@@ -23,7 +23,14 @@ import thirdviewbench.audit.walk as walk_module
 from thirdviewbench.audit.known import read_known
 from thirdviewbench.audit.parallel import Ramp, in_flight
 from thirdviewbench.audit.questions import LEAVES, RESTATED
-from thirdviewbench.audit.retry import Answered, Clock, Death, Retry, resumed
+from thirdviewbench.audit.retry import (
+    Answered,
+    Clock,
+    Death,
+    Retry,
+    RunHold,
+    resumed,
+)
 from thirdviewbench.audit.run import (
     Audited,
     Options,
@@ -48,7 +55,7 @@ from thirdviewbench.contracts.audit import (
     Run,
     WorkerFailure,
 )
-from thirdviewbench.contracts.classify import Classification
+from thirdviewbench.contracts.classify import Classification, Hold
 from thirdviewbench.contracts.sessions import Turn
 from thirdviewbench.workers import ROOT, WorkerError
 
@@ -78,16 +85,16 @@ DIED = "sessions.mts exited 3: the stand-in died"
 # A line the sessions parser skips, having no sessionId, which the stand-in reads for the log's fate.
 UNREADABLE = b'{"stand-in": "[unreadable]"}\n'
 
-# Two retries, so a worker that dies loses a turn on its third run, and the jitter's draw at its top, so every wait is its base.
+# Two retries, so a worker that dies loses a turn on its third run, and the jitter's pick at its top, so every wait is its base.
 RETRY = Retry(retries=2, backoff=1.0, cap=60.0, uniform=max)
 
-# What every reading of the test clock moves it on by, so a run's wall time is its readings and its waits.
+# What every reading of the test clock moves it on by, so a run's wall time is its readings and its waits: one at the start, one per classify request at the hold's gate, one at the end.
 TICK = 30.0
 
-# The run's own line, as the expected run under one tick says it.
+# The run's own line, as the expected run says it: eighteen requests, so nineteen ticks before the end's reading.
 RUN_LINE = (
-    "run: 18 calls (18 route calls) in 0.5 min, 36.0 calls/min, peak 1 sessions in flight, "
-    "0 turn(s) failed, 0 log(s) refused"
+    "run: 18 calls (18 route calls) in 9.5 min, 1.9 calls/min, peak 1 sessions in flight, "
+    "0 turn(s) failed, 0 log(s) refused, 0 hold(s)"
 )
 
 # The expected files name the repository root as <root>, which every comparison fills in.
@@ -126,18 +133,20 @@ DIVERGENT = ONE.splitlines(keepends=True)[0] + b"".join(
 
 
 class FakeClock:
-    """A clock the tests drive: a reading moves it on by TICK and a sleep by its length, so no test waits and every wall time is pinned."""
+    """A clock the tests drive: a reading moves it on by TICK and a sleep by its length, so no test waits and every wall time is pinned. The sessions in flight read it from their own threads, so each move is under a lock."""
 
     def __init__(self) -> None:
         self.time = 0.0
         self.waits: list[float] = []
+        self.lock = threading.Lock()
 
     def now(self) -> float:
         """The time, moved on by TICK for the next reading."""
 
-        now = self.time
-        self.time += TICK
-        return now
+        with self.lock:
+            now = self.time
+            self.time += TICK
+            return now
 
     def sleep(self, seconds: float, stop: threading.Event) -> None:
         """Keep the wait and move the time on by it, unless the run is stopped."""
@@ -145,8 +154,9 @@ class FakeClock:
         if stop.is_set():
             return
 
-        self.waits.append(seconds)
-        self.time += seconds
+        with self.lock:
+            self.waits.append(seconds)
+            self.time += seconds
 
     def clock(self) -> Clock:
         """This clock as the run takes it."""
@@ -502,7 +512,8 @@ def test_a_turn_failed_past_the_retries_is_listed_and_audited_again_on_the_rerun
         parallel_end=1,
         calls=11,
         attempts=14,
-        calls_per_minute=22.0,
+        seconds=13 * TICK,
+        calls_per_minute=11 * 60 / (13 * TICK),
         failed=[
             FailedTurn(
                 **lost(SESSION_ONE, log, 2, "0a0a0005-0000-4000-8000-000000000000", 5),
@@ -531,6 +542,151 @@ def test_a_turn_failed_past_the_retries_is_listed_and_audited_again_on_the_rerun
         "0a0a0007",
         "0a0a0009",
     ]
+
+
+def test_a_retry_after_past_the_cap_pauses_the_run_once_and_the_held_call_goes_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A call the route holds past --backoff-cap pauses the run once for the hold's length, charges no attempt, lists one hold in counts.json, says so on stderr, and is answered after the pause with no turn lost and the ramp unmoved.
+
+    The incident: the gateway answered 429 on a per-user budget with a Retry-After far past any
+    backoff cap, counting down to one reset for every call in flight. Retried every cap seconds,
+    that spends the retries and loses turns by the hundred for the hold's length. The 429 test
+    above is the control: a 429 without a Retry-After fails past the retries and halves the ramp.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = marked("[hold 2000 x1]", tmp_path)
+    clock = FakeClock()
+
+    counts = audit(
+        replace(options(out, paths=(log,), clock=clock), parallel=2, parallel_cap=4)
+    )
+
+    # The pause ends 2000 s after the reading that began it, and the gate's own reading comes a tick later.
+    # The readings: the start, four gates before the hold, the take, the gate that sleeps and the one after it, eight gates after.
+    held = Hold(seconds=2000, budget="example-budget")
+    seconds = 2000.0 + 15 * TICK
+    hold_lines = [
+        line for line in capsys.readouterr().err.splitlines() if line.startswith("hold")
+    ]
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0a0a0003",
+        "0a0a0005",
+        "0a0a0007",
+        "0a0a0009",
+    ]
+    assert counts.run == run_under(
+        2,
+        4,
+        parallel_peak=1,
+        parallel_end=3,
+        calls=12,
+        attempts=12,
+        seconds=seconds,
+        calls_per_minute=12 * 60 / seconds,
+        failed=[],
+        holds=[held],
+    )
+    assert clock.waits == [2000.0 - TICK]
+    assert hold_lines == [
+        (
+            "hold: the route asked 2000 s (33.3 min) on the example-budget budget, "
+            "every session paused until then"
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("marker", "recorded", "find_attempts", "attempts", "lost_attempts", "waits"),
+    [
+        (
+            "[retried x1] [hold 2000 x1]",
+            ["0a0a0003", "0a0a0005", "0a0a0007", "0a0a0009"],
+            [2],
+            13,
+            None,
+            [2000.0 - TICK],
+        ),
+        (
+            "[retried x1] [hold 2000 x1] [crash]",
+            ["0a0a0003", "0a0a0007", "0a0a0009"],
+            [],
+            10,
+            1,
+            [2000.0 - TICK, 1.0, 2.0],
+        ),
+    ],
+    ids=["answered after the hold", "lost to a worker death after the hold"],
+)
+def test_the_calls_before_a_hold_ride_with_the_request_and_count_once(
+    marker: str,
+    recorded: list[str],
+    find_attempts: list[int],
+    attempts: int,
+    lost_attempts: int | None,
+    waits: list[float],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A call retried once and then held reports attempts 2: the call before the hold must reach the resumed call's record, the run's attempts, the ramp as retry pressure, and a turn lost to a worker death after the hold, each once.
+
+    The resumed answer takes one attempt of its own, so the record's two and the ramp's retry
+    pressure come from the carried call alone. Charged nowhere, Run.attempts and the turn's record
+    would disagree and the ramp would rise after a retry. Charged at the hold and again on the
+    record, they would count twice.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = marked(marker, tmp_path)
+    clock = FakeClock()
+
+    counts = audit(
+        replace(options(out, paths=(log,), clock=clock), parallel=2, parallel_cap=4)
+    )
+
+    records = records_of(out)
+    failed = []
+    if lost_attempts is not None:
+        failed = [
+            FailedTurn(
+                **lost(
+                    SESSION_ONE,
+                    log,
+                    2,
+                    "0a0a0005-0000-4000-8000-000000000000",
+                    lost_attempts,
+                ),
+                failures=[
+                    WorkerFailure(
+                        kind="worker",
+                        call="classify",
+                        failure="death",
+                        error=CRASHED,
+                        run=3,
+                    )
+                ],
+            )
+        ]
+    assert [record.uuid[:8] for record in records] == recorded
+    assert [
+        r.find.attempts for r in records if r.uuid[:8] == "0a0a0005"
+    ] == find_attempts
+    assert (counts.run.attempts, counts.run.parallel_end, counts.run.failed) == (
+        attempts,
+        2,
+        failed,
+    )
+    assert (counts.run.holds, clock.waits) == (
+        [Hold(seconds=2000, budget="example-budget")],
+        waits,
+    )
 
 
 @pytest.mark.parametrize(
@@ -819,6 +975,7 @@ def classification(**fields: object) -> Classification:
         "output_tokens": 11,
         "attempts": 1,
         "failure": None,
+        "hold": None,
         "answers": {
             name: {"type": "predicate", "probability": 0.1, "confidence": None}
             for name in ["pushback", *LEAVES, RESTATED]
@@ -1040,6 +1197,7 @@ def test_a_turn_lost_after_a_restart_keeps_the_failures_and_cost_of_the_earlier_
         2,
         refusal,
         ["find", "second_view", "third_view"],
+        0,
     )
 
     assert turn == Audited(
@@ -1086,7 +1244,7 @@ def test_a_resumed_run_hands_every_earlier_partial_to_the_group_that_loses_them(
     handed = [
         outcome
         for outcome in resumed(
-            ECHO, [], groups, Echoed, RETRY, clock.clock(), threading.Event()
+            ECHO, [], groups, Echoed, RETRY, clock.clock(), threading.Event(), RunHold()
         )
         if isinstance(outcome, Death)
     ]
@@ -1205,7 +1363,9 @@ def test_a_resumed_run_sends_no_request_once_stopped() -> None:
     ]
 
     handed = []
-    for outcome in resumed(ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop):
+    for outcome in resumed(
+        ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop, RunHold()
+    ):
         handed.append(outcome)
         stop.set()
 

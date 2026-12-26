@@ -29,7 +29,7 @@ import {
   posted,
   rooted,
 } from "./shared/gateway.ts";
-import type { Clock, Policy } from "./shared/retry.ts";
+import type { Clock, Hold, Policy } from "./shared/retry.ts";
 import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
 import { firstLine, until, wellFormedJson } from "./shared/stream.mts";
 
@@ -62,8 +62,10 @@ const HELP: HelpText = {
     "when given, the reply's text and, under the request's JSON Schema, its parsed JSON once it " +
     "satisfies it; one JSON line per request, in order. A 429, 408, 5xx, connection or timeout " +
     "failure is tried again with exponential backoff and full jitter, the route's Retry-After " +
-    "honoured, and a request whose attempts are spent, or whose reply is refused, not JSON or " +
-    "outside its schema, is recorded with failure set, not fatal. A seed is not taken: the SDK " +
+    "honoured within --backoff-cap, and a request whose attempts are spent, or whose reply is " +
+    "refused, not JSON or outside its schema, is recorded with failure set, not fatal. A " +
+    "Retry-After past the cap is a budget hold: the request is recorded with hold set, for the " +
+    "caller to wait out and ask again. A seed is not taken: the SDK " +
     "calls it best effort, and the route showed no reproduction at one seed and no " +
     "system_fingerprint",
   input: ["requests.jsonl", "the requests to draft"],
@@ -79,12 +81,12 @@ const HELP: HelpText = {
         "model, a schema (draft 2020-12 as Ajv reads it in strict mode, no format keyword), a " +
         "temperature, a max_tokens sent as max_completion_tokens, and a reasoning effort when wanted",
       record:
-        "its Draft, the text and its parsed JSON under a schema, or with failure set and no text " +
-        "once the attempts are spent or the reply is outside its schema, checked against " +
-        "generated/draft.schema.ts",
+        "its Draft, the text and its parsed JSON under a schema, or with no text and failure set " +
+        "once the attempts are spent or the reply is outside its schema, or hold set when the " +
+        "route's Retry-After is past the cap, checked against generated/draft.schema.ts",
     },
     "Exits:": {
-      0: "every request answered, or recorded with failure set",
+      0: "every request answered, or recorded with failure or hold set",
       1:
         "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
         'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
@@ -351,6 +353,7 @@ function answeredRecord(
     output_tokens: answered.output_tokens,
     attempts,
     failure: null,
+    hold: null,
   });
 }
 
@@ -372,6 +375,24 @@ function failedRecord(
     output_tokens: null,
     attempts,
     failure,
+    hold: null,
+  });
+}
+
+/** The record of a request the route held: the hold, with no model, text, JSON or tokens, for the caller to ask again after it. */
+function heldRecord(request: DraftRequest, hold: Hold, attempts: number, model: string): Draft {
+  return checkedRecord({
+    id: request.id,
+    requested_model: model,
+    reasoning: request.reasoning ?? null,
+    model: null,
+    text: "",
+    json: null,
+    input_tokens: null,
+    output_tokens: null,
+    attempts,
+    failure: null,
+    hold,
   });
 }
 
@@ -394,6 +415,7 @@ async function drafted(
 
   try {
     const outcome = await posted(ROUTE, bodyOf(request, model), options);
+    if ("hold" in outcome) return heldRecord(request, outcome.hold, outcome.attempts, model);
     if ("failure" in outcome)
       return failedRecord(request, outcome.failure, outcome.attempts, model);
 
@@ -415,8 +437,8 @@ async function drafted(
  * Draft a reply to every request in order with the model asked for, one call per request under
  * the retry policy.
  *
- * @yields one record per request, in request order, as soon as its route answers or it fails,
- *   until the requests end or `options.signal` aborts
+ * @yields one record per request, in request order, as soon as its route answers, it fails, or
+ *   the route holds it, then with hold set, until the requests end or `options.signal` aborts
  * @throws {UsageError} the client would not post the route from the host's root
  * @throws {DraftError} a request outside the contract, a route refusal the policy does not retry,
  *   a 200 outside the route's shape, or a record failing the schema, `line` and `id` naming the

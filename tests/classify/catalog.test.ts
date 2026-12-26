@@ -62,6 +62,7 @@ test("a backend a catalog holds under a made-up id is reached by that id with no
         output_tokens: null,
         attempts: 1,
         failure: null,
+        hold: null,
         answers: Object.fromEntries(
           names.map((name) => [
             name,

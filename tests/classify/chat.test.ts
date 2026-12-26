@@ -79,6 +79,7 @@ test("a question and a class named _proto pass the contract and come back whole,
       output_tokens: 40,
       attempts: 1,
       failure: null,
+      hold: null,
       answers: { _proto: { ...UNDERSCORE_ANSWER, confidence: null } },
     },
   ]);

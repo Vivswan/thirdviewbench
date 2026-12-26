@@ -330,8 +330,8 @@ def add_audit(commands: Commands) -> None:
         default=RETRY.backoff,
         metavar="SECONDS",
         help=(
-            "the base of classify's wait before a retry, doubled per retry, each wait a uniform draw "
-            f"from zero to the base, decimals allowed (default: {RETRY.backoff:g})"
+            "the base of classify's wait before a retry, doubled per retry, each wait picked "
+            f"uniformly from zero to the base, decimals allowed (default: {RETRY.backoff:g})"
         ),
     )
     parser.add_argument(
@@ -339,7 +339,10 @@ def add_audit(commands: Commands) -> None:
         type=seconds,
         default=RETRY.cap,
         metavar="SECONDS",
-        help=f"the cap on any one wait, Retry-After included (default: {RETRY.cap:g})",
+        help=(
+            "the cap on any one wait. A Retry-After past it is a budget hold: the whole run pauses "
+            f"once until that time, then the held call goes again (default: {RETRY.cap:g})"
+        ),
     )
     parser.add_argument(
         "--dry-run",

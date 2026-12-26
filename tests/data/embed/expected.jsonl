@@ -1,3 +1,4 @@
-{"id":"e-1","requested_model":"example-embedding-model","vector":[0.6,0.8],"input_tokens":8,"attempts":1,"failure":null}
-{"id":"e-2","requested_model":"text-embedding-3-small-inference","vector":[0.5,0.5,0.5,0.5],"input_tokens":9,"attempts":1,"failure":null}
-{"id":"e-1","requested_model":"example-embedding-model","vector":[],"input_tokens":null,"attempts":6,"failure":{"kind":"status","status":503,"message":"503 Service Unavailable"}}
+{"id":"e-1","requested_model":"example-embedding-model","vector":[0.6,0.8],"input_tokens":8,"attempts":1,"failure":null,"hold":null}
+{"id":"e-2","requested_model":"text-embedding-3-small-inference","vector":[0.5,0.5,0.5,0.5],"input_tokens":9,"attempts":1,"failure":null,"hold":null}
+{"id":"e-1","requested_model":"example-embedding-model","vector":[],"input_tokens":null,"attempts":6,"failure":{"kind":"status","status":503,"message":"503 Service Unavailable"},"hold":null}
+{"id":"e-1","requested_model":"example-embedding-model","vector":[],"input_tokens":null,"attempts":1,"failure":null,"hold":{"seconds":2000,"budget":"example-budget"}}

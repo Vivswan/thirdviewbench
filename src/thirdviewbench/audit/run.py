@@ -19,8 +19,10 @@ from thirdviewbench.audit.retry import (
     Answered,
     Clock,
     Death,
+    Held,
     Notice,
     Retry,
+    RunHold,
     failure_of,
     resumed,
 )
@@ -45,6 +47,7 @@ from thirdviewbench.contracts.classify import (
     Answer,
     Classification,
     ClassifyRequest,
+    Hold,
     PredicateAnswer,
 )
 from thirdviewbench.contracts.render import Render, RenderRequest
@@ -92,8 +95,8 @@ class Audited:
     pressure: Pressure
 
 
-# What a session's work hands back: its turns, and the notices from inside it.
-Outcome = Audited | Notice
+# What a session's work hands back: its turns, the calls the route held, and the notices from inside it.
+Outcome = Audited | Held | Notice
 
 
 @dataclass(frozen=True)
@@ -107,7 +110,7 @@ class Workers:
 
 @dataclass(frozen=True)
 class Options:
-    """One run's command line, with the dependencies a test replaces: the workers, the tokenizer, the jitter's draw, the clock."""
+    """One run's command line, with the dependencies a test replaces: the workers, the tokenizer, the jitter's pick, the clock."""
 
     paths: Sequence[Path]
     out: Path
@@ -142,15 +145,29 @@ def aside_line(aside: Aside) -> str:
     return f"log {aside.path} under path {aside.under} refused: {aside.error}"
 
 
+def hold_line(hold: Hold) -> str:
+    """The line said as the run's pause begins: how long the route asked for, and on which budget."""
+
+    budget = "a budget it did not name"
+    if hold.budget is not None:
+        budget = f"the {hold.budget} budget"
+
+    return (
+        f"hold: the route asked {hold.seconds:g} s ({hold.seconds / 60:.1f} min) on {budget}, "
+        "every session paused until then"
+    )
+
+
 @dataclass
 class Tally:
-    """What the run wrote, lost and went past so far, kept by the one thread that writes records.jsonl.
+    """What the run wrote, lost, went past and waited out so far, kept by the one thread that writes records.jsonl.
 
     Attributes:
         calls: the classify requests answered.
-        attempts: the route calls made for them, the failed turns' included.
+        attempts: the route calls made for them, the failed turns' and those before a hold included, a held call never.
         failed: the turns lost, in order.
         refused: the logs the sessions worker refused, in walk order.
+        holds: the budget holds the run paused on, in order.
         positives: per session id and log, the positive turns.
         failures: per session id and log, the turns lost.
     """
@@ -159,6 +176,7 @@ class Tally:
     attempts: int = 0
     failed: list[FailedTurn] = field(default_factory=list)
     refused: list[RefusedLog] = field(default_factory=list)
+    holds: list[Hold] = field(default_factory=list)
     positives: dict[tuple[str, Path], int] = field(default_factory=dict)
     failures: dict[tuple[str, Path], int] = field(default_factory=dict)
 
@@ -171,7 +189,7 @@ class Tally:
         say(aside_line(aside))
 
     def take(self, session: Session, outcome: Outcome | Ended, sink: IO[str]) -> None:
-        """Count a turn's calls and write its record or keep its failure, say a notice, or say a session's end."""
+        """Count a turn's calls and write its record or keep its failure, keep and say a hold once, say a notice, or say a session's end."""
 
         key = (session.id, session.path)
         match outcome:
@@ -186,6 +204,9 @@ class Tally:
                 say(
                     f"turn {failed.turn_index} of session {failed.session_id[:8]} failed, {reasons}"
                 )
+            case Held(hold=hold):
+                self.holds.append(hold)
+                say(hold_line(hold))
             case Notice():
                 say(outcome.text)
             case Ended():
@@ -473,11 +494,13 @@ def lost_turn(
     run: int,
     error: WorkerError,
     views: Sequence[View],
+    carried: int,
 ) -> Audited:
     """The turn as lost to a worker that died on it, timed out on it, or refused it on its run number `run`, with every call any run answered for it first.
 
     Their failures are listed before the worker's own, the answered ones and every reported attempt
-    counted once, and the ramp hears a retry at least. A render worker's death brings no calls.
+    counted once, `carried` the calls made before a hold that no record of the turn holds, and the
+    ramp hears a retry at least. A render worker's death brings no calls.
     """
 
     calls = [call for answered in runs for call in answered]
@@ -501,9 +524,9 @@ def lost_turn(
         pressure = "retried"
 
     return Audited(
-        failed_turn(unit, attempts_of(calls), failures),
+        failed_turn(unit, attempts_of(calls) + carried, failures),
         answered_of(calls),
-        attempts_of(calls),
+        attempts_of(calls) + carried,
         pressure,
     )
 
@@ -540,12 +563,14 @@ def turn_of(
 
 
 def audit_session(
-    session: Session, stop: threading.Event, options: Options
+    session: Session, stop: threading.Event, options: Options, run_hold: RunHold
 ) -> Iterator[Outcome]:
-    """The session's outcomes, one per unit in order: its record, or the turn as failed, and a notice for each worker run that died, until `stop` is set.
+    """The session's outcomes, one per unit in order: its record, or the turn as failed, a Held for each call the route held, and a notice for each worker run that died, until `stop` is set.
 
     The replies are rendered first, in a folder of this log's own under renders/, then classified in
     one worker run, each run resumed past a worker that dies or times out, or a request it refuses.
+    The classify requests pause with every other session's on a budget hold, the renders, which
+    post nothing to the gateway, never.
     """
 
     views = VIEWS[options.views]
@@ -563,13 +588,16 @@ def audit_session(
             options.retry,
             options.clock,
             stop,
+            None,
         ):
             if isinstance(outcome, Notice):
                 yield outcome
             elif isinstance(outcome, Death):
                 del renders[outcome.index]
                 unit = units[outcome.index]
-                yield lost_turn(unit, "render", [], outcome.runs, outcome.error, views)
+                yield lost_turn(
+                    unit, "render", [], outcome.runs, outcome.error, views, 0
+                )
             else:
                 (render,) = outcome.records
                 renders[outcome.index] = render
@@ -591,23 +619,35 @@ def audit_session(
         options.retry,
         options.clock,
         stop,
+        run_hold,
     ):
-        if isinstance(outcome, Notice):
+        if isinstance(outcome, Notice | Held):
             yield outcome
         elif isinstance(outcome, Death):
             unit = units[kept[outcome.index]]
             runs = [*outcome.earlier, outcome.answered]
-            yield lost_turn(unit, "classify", runs, outcome.runs, outcome.error, views)
+            yield lost_turn(
+                unit,
+                "classify",
+                runs,
+                outcome.runs,
+                outcome.error,
+                views,
+                outcome.carried,
+            )
         else:
             unit = units[kept[outcome.index]]
             yield turn_of(unit, renders[kept[outcome.index]], outcome, views, options)
 
 
 def pressure_of(outcome: Outcome) -> Pressure:
-    """What the outcome says of the route: a turn's calls' own word, and a worker run that died a retry."""
+    """What the outcome says of the route: a turn's calls' own word, a worker run that died a retry, and a hold nothing, since the route's budget is per user, not per session in flight."""
 
     if isinstance(outcome, Notice):
         return "retried"
+
+    if isinstance(outcome, Held):
+        return "none"
 
     return outcome.pressure
 
@@ -740,7 +780,7 @@ def plan(options: Options) -> Plan:
 
 
 def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
-    """The run's record for counts.json: its settings, where the ramp went, its throughput, the turns it lost, the logs it went past."""
+    """The run's record for counts.json: its settings, where the ramp went, its throughput, the turns it lost, the logs it went past, the holds it paused on."""
 
     rate = 0.0
     if seconds > 0:
@@ -760,6 +800,7 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
         calls_per_minute=rate,
         failed=list(tally.failed),
         refused=list(tally.refused),
+        holds=list(tally.holds),
     )
 
 
@@ -772,6 +813,8 @@ def audit(options: Options) -> Counts:
     and that folder's place among the paths given, and the walk goes on at the next log. A sessions
     worker that dies is run again from the log in hand, under the same retries, and past them the
     run ends.
+    A call the route holds, a Retry-After past --backoff-cap, pauses every session once until that
+    time, said on stderr and listed in the counts, and goes to the worker again after.
     When the run ends, every positive turn's uuid is held by a saved copy under sessions/: a positive
     no copy holds yet is copied from a log of this run's walk that holds it, and one no log holds
     either is listed in the counts and on stderr. counts.json is gone while the records are being
@@ -796,13 +839,8 @@ def audit(options: Options) -> Counts:
     sessions = claimed(pending(options, done, sources, walk_stop), done)
     ramp = Ramp(target=options.parallel, cap=options.parallel_cap)
     tally = Tally()
-    flight = in_flight(
-        sessions,
-        partial(audit_session, options=options),
-        pressure_of,
-        ramp,
-        walk_stop,
-    )
+    work = partial(audit_session, options=options, run_hold=RunHold())
+    flight = in_flight(sessions, work, pressure_of, ramp, walk_stop)
 
     # Left suspended by an early exit, the walk would hold the sessions worker unwaited and its requests
     # folder in place until garbage collection. The flight closes first, so its walk thread is done with
@@ -823,7 +861,8 @@ def audit(options: Options) -> Counts:
     say(
         f"run: {run.calls} calls ({run.attempts} route calls) in {run.seconds / 60:.1f} min, "
         f"{run.calls_per_minute:.1f} calls/min, peak {run.parallel_peak} sessions in flight, "
-        f"{len(run.failed)} turn(s) failed, {len(run.refused)} log(s) refused"
+        f"{len(run.failed)} turn(s) failed, {len(run.refused)} log(s) refused, "
+        f"{len(run.holds)} hold(s)"
     )
 
     written = read_records(path)

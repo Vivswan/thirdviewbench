@@ -8,6 +8,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { Ajv2020 } from "ajv/dist/2020.js";
+
 import { embeddingSchema } from "../generated/embed.schema.ts";
 import { type Embedding, type EmbedRequest, embed } from "../scripts/embed.mts";
 import { type Fetch, gatewayClient } from "../scripts/shared/gateway.ts";
@@ -26,16 +28,27 @@ const EXPECTED: Embedding[] = readFileSync(join(DATA, "expected.jsonl"), "utf8")
   .split("\n")
   .filter((line) => line !== "")
   .map((line) => JSON.parse(line));
-const PLAIN = EXPECTED[0] as Embedding;
-const SIZED = EXPECTED[1] as Embedding;
-const SPENT = EXPECTED[2] as Embedding;
+const PLAIN = EXPECTED[0] as Answered;
+const SIZED = EXPECTED[1] as Answered;
+const SPENT = EXPECTED[2] as Failed;
+const HELD = EXPECTED[3] as Held;
 const VECTOR: Canned = { file: "vector.json" };
 const VECTOR_4: Canned = { file: "vector-4.json" };
 const NO_WAIT = { "retry-after": "0" };
 const RATE_LIMITED: Canned = { file: "rate-limited.json", status: 429, headers: NO_WAIT };
 const UNAVAILABLE: Canned = { file: "unavailable.json", status: 503, headers: NO_WAIT };
+const HELD_429: Canned = {
+  file: "rate-limited.json",
+  status: 429,
+  headers: { "retry-after": "2000", "x-ratelimit-exceeded": "example-budget:u-0001" },
+};
 const SIX_FAILURES = Array.from({ length: 6 }, () => UNAVAILABLE);
 const OUTSIDE_SHAPE = "the route answered outside its shape";
+
+/** The record's three shapes, as the schema's oneOf types them, so a test can spread one and change a field of its own shape. */
+type Answered = Extract<Embedding, { failure: null; hold: null }>;
+type Failed = Extract<Embedding, { failure: object }>;
+type Held = Extract<Embedding, { hold: object }>;
 const ENVELOPES = [
   {
     name: "two embeddings where one text was sent",
@@ -108,6 +121,12 @@ const CASES: readonly EmbedCase[] = [
     stdin: PLAIN_LINE,
     answers: SIX_FAILURES,
     records: [SPENT],
+  },
+  {
+    name: "a 429 with a Retry-After past the cap, a held record after one call with the budget class kept and the per-user part after the last colon dropped, and the next request answered",
+    stdin: [PLAIN_LINE, PLAIN_LINE].join("\n"),
+    answers: [HELD_429, VECTOR],
+    records: [HELD, PLAIN],
   },
   {
     name: "request order kept around a spent request in the middle",
@@ -212,6 +231,21 @@ test("the route receives, at /embeddings, the text as a one-element list, never 
     },
   ]);
   expect(records).toEqual([PLAIN, SIZED]);
+});
+
+test("the schema itself refuses a record between the three shapes, as the contract does, so the worker's Ajv check catches a held record with a failure or an answer with a hold before it is written", () => {
+  const validate = new Ajv2020({ discriminator: true }).compile(embeddingSchema);
+  const between = [
+    { ...HELD, failure: SPENT.failure },
+    { ...PLAIN, hold: HELD.hold },
+    { ...HELD, vector: PLAIN.vector },
+    { ...SPENT, hold: HELD.hold },
+  ];
+
+  expect([
+    EXPECTED.map((record) => validate(record)),
+    between.map((record) => validate(record)),
+  ]).toEqual([EXPECTED.map(() => true), between.map(() => false)]);
 });
 
 test("the record's keys come in the contract's order, which the Python side reads back", async () => {

@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type OpenAI from "openai";
 
-import { classifyRequestSchema } from "../generated/classify.schema.ts";
+import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
 import type { Classification } from "../scripts/classify/backend.ts";
 import { classify } from "../scripts/classify.mts";
 import { type Fetch, gatewayClient } from "../scripts/shared/gateway.ts";
@@ -580,3 +580,23 @@ for (const { name, line, answers, stderr } of OPEN_STDIN) {
     expect([exit, ...output]).toEqual([1, "", stderr]);
   }, 10000);
 }
+
+test("the schema itself refuses a record between the three shapes, as the contract does, so the worker's Ajv check catches a held record with a failure or an answer with a hold before it is written", () => {
+  const validate = new Ajv2020({ discriminator: true }).compile(classificationSchema);
+  const [answered, spent, held] = [EXPECTED[0], EXPECTED[4], EXPECTED[5]] as [
+    Classification,
+    Classification,
+    Classification,
+  ];
+  const between = [
+    { ...held, failure: spent.failure },
+    { ...answered, hold: held.hold },
+    { ...held, answers: answered.answers },
+    { ...spent, hold: held.hold },
+  ];
+
+  expect([
+    EXPECTED.map((record) => validate(record)),
+    between.map((record) => validate(record)),
+  ]).toEqual([EXPECTED.map(() => true), between.map(() => false)]);
+});

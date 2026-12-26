@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from thirdviewbench.contracts.classify import Hold
+
 # The three classify calls of a turn, in the order asked.
 View = Literal["find", "second_view", "third_view"]
 
@@ -168,7 +170,7 @@ class RefusedLog(BaseModel):
 
 
 class Run(BaseModel):
-    """What one run of the audit did: its settings, the sessions in flight, its throughput, the turns it could not record, and the logs it could not read."""
+    """What one run of the audit did: its settings, the sessions in flight, its throughput, the turns it could not record, the logs it could not read, and the holds it waited out."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -211,6 +213,9 @@ class Run(BaseModel):
     )
     refused: list[RefusedLog] = Field(
         description="The logs the sessions worker could not read this run, in walk order. A rerun reads them again."
+    )
+    holds: list[Hold] = Field(
+        description="The budget holds this run waited out, in order: each a Retry-After past --backoff-cap, which paused every session until that time, the held call asked again after and charged to no attempt."
     )
 
     @model_validator(mode="after")

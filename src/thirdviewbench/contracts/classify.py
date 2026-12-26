@@ -6,6 +6,14 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from thirdviewbench.contracts.shapes import (
+    NO_KEYS,
+    NULL,
+    SOME_KEYS,
+    STRING,
+    three_shapes,
+)
+
 # Python's re and JavaScript read this alike: (?![\s\S]) is the end of input, [\s\S] any character.
 NAME_PATTERN = r"^(?!__proto__(?![\s\S]))[\s\S]+(?![\s\S])"
 
@@ -170,10 +178,36 @@ class Failure(BaseModel):
         return self
 
 
-class Classification(BaseModel):
-    """One record per request: the route that answered and one answer per question, or the error that failed every attempt."""
+class Hold(BaseModel):
+    """A budget hold the route asked for: a Retry-After past the cap, which the caller waits out as a whole before asking the call again."""
 
     model_config = ConfigDict(extra="forbid")
+
+    seconds: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+        description="How long the route asked to wait, in seconds from its answer, past the cap and finite.",
+    )
+    budget: str | None = Field(
+        description="The budget class the route named in x-ratelimit-exceeded, everything before its last colon, None when it named none. The per-user part after the last colon is never kept."
+    )
+
+
+class Classification(BaseModel):
+    """One record per request: the route that answered and one answer per question, the error that failed every attempt, or the hold the route asked for."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra=three_shapes(
+            {"model": STRING, "answers": SOME_KEYS},
+            {
+                "model": NULL,
+                "input_tokens": NULL,
+                "output_tokens": NULL,
+                "answers": NO_KEYS,
+            },
+        ),
+    )
 
     requested_model: str = Field(description="The --model flag as given.")
     model: str | None = Field(
@@ -196,28 +230,37 @@ class Classification(BaseModel):
         description="The calls made to the route for this request, 1 when the first was answered.",
     )
     failure: Failure | None = Field(
-        description="The last error when every attempt failed, None when answered."
+        description="The last error when every attempt failed, None when answered or held."
+    )
+    hold: Hold | None = Field(
+        description="The hold the route asked for, a Retry-After past the cap, None when answered or failed. The caller asks a held request again after the hold."
     )
     answers: dict[str, Answer] = Field(
-        description="One answer per question, keyed by the question's name, empty when the request failed."
+        description="One answer per question, keyed by the question's name, empty when the request failed or was held."
     )
 
     @model_validator(mode="after")
-    def answered_or_failed(self) -> Self:
-        """Refuse a record between the two shapes, which the schema cannot say."""
+    def one_shape(self) -> Self:
+        """Refuse a record between the three shapes, answered, failed or held, as the schema's oneOf refuses it under Ajv: pydantic reads the fields, not the oneOf."""
 
+        if self.failure is not None and self.hold is not None:
+            raise ValueError("a request fails or is held, never both")
+
+        unanswered = self.failure is not None or self.hold is not None
         answered = self.model is not None and len(self.answers) > 0
-        if self.failure is None and not answered:
+        if not unanswered and not answered:
             raise ValueError(
                 "an answered request names its model and answers its questions"
             )
 
-        if self.failure is not None and len(self.answers) > 0:
-            raise ValueError("a failed request answers no question")
+        if unanswered and len(self.answers) > 0:
+            raise ValueError("a failed or held request answers no question")
 
         counted = self.input_tokens is not None or self.output_tokens is not None
-        if self.failure is not None and (self.model is not None or counted):
-            raise ValueError("a failed request names no model and counts no tokens")
+        if unanswered and (self.model is not None or counted):
+            raise ValueError(
+                "a failed or held request names no model and counts no tokens"
+            )
 
         return self
 

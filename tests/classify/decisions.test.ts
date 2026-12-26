@@ -94,6 +94,7 @@ test("numeric class names reach the route in the order offered, which an object 
       output_tokens: 0,
       attempts: 1,
       failure: null,
+      hold: null,
       answers: {
         kind: {
           type: "choice",
@@ -124,6 +125,7 @@ test("a question and a class named _proto pass the contract and come back whole"
       output_tokens: 0,
       attempts: 1,
       failure: null,
+      hold: null,
       answers: { _proto: { ...UNDERSCORE_ANSWER, confidence: 0.8 } },
     },
   ]);

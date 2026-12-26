@@ -53,9 +53,9 @@ function run(command: readonly string[], cwd: string): { exit: number | null; ou
 
 /** The version of `name` installed here, so the scratch package typechecks with the same one. */
 function installedVersion(name: string): string {
-  const manifest = readFileSync(join(ROOT, "node_modules", name, "package.json"), "utf8");
+  const packageJson = readFileSync(join(ROOT, "node_modules", name, "package.json"), "utf8");
 
-  return (JSON.parse(manifest) as { version: string }).version;
+  return (JSON.parse(packageJson) as { version: string }).version;
 }
 
 /** The first JSON line of `text`, the record a script printed. */
@@ -69,7 +69,7 @@ test("an isolated install typechecks each export under both tsconfigs and render
   expect(packed.exit, packed.output).toBe(0);
 
   const [tarball] = readdirSync(tree.path).filter((name) => name.endsWith(".tgz"));
-  const manifest = {
+  const packageJson = {
     name: "consumer",
     private: true,
     type: "module",
@@ -78,7 +78,7 @@ test("an isolated install typechecks each export under both tsconfigs and render
       TYPE_PACKAGES.map((name) => [name, installedVersion(name)]),
     ),
   };
-  writeFileSync(join(tree.path, "package.json"), JSON.stringify(manifest));
+  writeFileSync(join(tree.path, "package.json"), JSON.stringify(packageJson));
   writeFileSync(join(tree.path, "consumer.ts"), CONSUMER);
 
   const installed = run(["bun", "install", "--linker=isolated"], tree.path);

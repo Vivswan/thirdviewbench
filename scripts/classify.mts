@@ -36,7 +36,7 @@ import {
   posted,
   rooted,
 } from "./shared/gateway.ts";
-import type { Clock, Failure, Outcome, Policy } from "./shared/retry.ts";
+import type { Clock, Failure, Hold, Outcome, Policy } from "./shared/retry.ts";
 import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
 import { errorCode, firstLine, until } from "./shared/stream.mts";
 
@@ -56,8 +56,10 @@ const HELP: HelpText = {
     "answers every question of each request line in one call, a choice with a probability per " +
     "class and a yes-or-no with the probability of yes; one JSON line per request, in order. A " +
     "429, 408, 5xx, connection or timeout failure is tried again with exponential backoff and " +
-    "full jitter, the route's Retry-After honoured, and a request whose attempts are spent is " +
-    "recorded with failure set, not fatal",
+    "full jitter, the route's Retry-After honoured within --backoff-cap, and a request whose " +
+    "attempts are spent is recorded with failure set, not fatal. A Retry-After past the cap is a " +
+    "budget hold: the request is recorded with hold set, the seconds and the budget class, for the " +
+    "caller to wait out and ask again",
   input: ["requests.jsonl", "the requests to answer"],
   footer: {
     [`Credentials: the environment alone, set by ${PROFILE_EVAL}`]: {
@@ -69,11 +71,12 @@ const HELP: HelpText = {
       request:
         "the ClassifyRequest of src/thirdviewbench/contracts/classify.py: a state, its questions",
       record:
-        "its Classification, one answer per question, or with failure set and no answers once a " +
-        "request's attempts are spent, checked against generated/classify.schema.ts",
+        "its Classification, one answer per question, or with no answers and failure set once a " +
+        "request's attempts are spent or hold set when the route's Retry-After is past the cap, " +
+        "checked against generated/classify.schema.ts",
     },
     "Exits:": {
-      0: "every request answered, or recorded with failure set once its attempts were spent",
+      0: "every request answered, or recorded with failure set once spent, or with hold set once held",
       1:
         "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
         'failure_line.py: {"error": <message>, "path": <requests>, "kind": "refused", "line": ' +
@@ -126,7 +129,7 @@ function dataUrl(path: string): string {
   }
 }
 
-/** The backend's answers for one request: the body it builds, posted to its route under the retry policy, and its reading of the reply, or the last failure once the attempts were spent. */
+/** The backend's answers for one request: the body it builds, posted to its route under the retry policy, and its reading of the reply, or the last failure once the attempts were spent, or the hold the route asked for. */
 async function asked(
   request: ClassifyRequest,
   backend: Backend,
@@ -135,9 +138,9 @@ async function asked(
   const images = (request.images ?? []).map(dataUrl);
   const body = backend.body(request, options.model, images);
   const outcome = await posted(backend.route, body, options);
-  if ("failure" in outcome) return outcome;
+  if (!("value" in outcome)) return outcome;
 
-  // An answered record names its model, which the contract holds and the schema cannot: a 200 without one is outside the route's shape.
+  // An answered record names its model: a 200 without one is outside the route's shape, said here by name rather than as the schema failure checkedRecord would raise.
   const answered = backend.answers(outcome.value, request);
   if (typeof answered.model !== "string" || answered.model === "") {
     throw new ClassifyError("the route answered outside its shape: no model name");
@@ -189,6 +192,7 @@ function answeredRecord(
     output_tokens: answered.output_tokens,
     attempts,
     failure: null,
+    hold: null,
     answers: answered.answers,
   });
 }
@@ -209,6 +213,23 @@ function exhaustedRecord(
     output_tokens: null,
     attempts,
     failure,
+    hold: null,
+    answers: {},
+  });
+}
+
+/** The record of a request the route held: the hold, with no model, tokens or answers, for the caller to ask again after it. */
+function heldRecord(hold: Hold, attempts: number, backend: Backend, model: string): Classification {
+  return checkedRecord({
+    requested_model: model,
+    model: null,
+    backend: backend.name,
+    calibrated: backend.calibrated,
+    input_tokens: null,
+    output_tokens: null,
+    attempts,
+    failure: null,
+    hold,
     answers: {},
   });
 }
@@ -262,6 +283,8 @@ async function answered(
 
   try {
     const outcome = await asked(request, backend, options);
+    if ("hold" in outcome)
+      return heldRecord(outcome.hold, outcome.attempts, backend, options.model);
     if ("failure" in outcome) {
       return exhaustedRecord(outcome.failure, outcome.attempts, backend, options.model);
     }
@@ -278,9 +301,9 @@ async function answered(
  * gives its id, the repository's own catalog when none is given. One call per request answers all
  * of its questions.
  *
- * @yields one record per request, in request order, each as soon as its route answers or its
- *   attempts are spent, then with failure set and no answers, until the requests end or
- *   `options.signal` aborts
+ * @yields one record per request, in request order, each as soon as its route answers, its
+ *   attempts are spent, then with failure set and no answers, or the route holds it, then with
+ *   hold set and no answers, until the requests end or `options.signal` aborts
  * @throws {UsageError} the client would not post the backend's route from the host's root, before
  *   any request is read
  * @throws {ClassifyError} an image cannot be read, the route refuses with a status the policy does

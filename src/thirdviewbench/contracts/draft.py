@@ -4,6 +4,15 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from thirdviewbench.contracts.classify import Hold
+from thirdviewbench.contracts.shapes import (
+    NO_TEXT,
+    NULL,
+    SOME_TEXT,
+    STRING,
+    three_shapes,
+)
+
 
 class Message(BaseModel):
     """One message of the conversation sent to the route, as chat completions take it."""
@@ -81,10 +90,22 @@ class DraftFailure(BaseModel):
 
 
 class Draft(BaseModel):
-    """One record per request: the model's reply, or the failure that ended the request."""
+    """One record per request: the model's reply, the failure that ended the request, or the hold the route asked for."""
 
     model_config = ConfigDict(
-        extra="forbid", serialize_by_alias=True, validate_by_name=True
+        extra="forbid",
+        serialize_by_alias=True,
+        validate_by_name=True,
+        json_schema_extra=three_shapes(
+            {"model": STRING, "text": SOME_TEXT},
+            {
+                "model": NULL,
+                "text": NO_TEXT,
+                "json": NULL,
+                "input_tokens": NULL,
+                "output_tokens": NULL,
+            },
+        ),
     )
 
     id: str = Field(description="The request's id, as given.")
@@ -95,9 +116,11 @@ class Draft(BaseModel):
         description="The reasoning effort asked, as the request gave it, None when none was."
     )
     model: str | None = Field(
-        description="The model as the response reports it, None when the request failed."
+        description="The model as the response reports it, None when the request failed or was held."
     )
-    text: str = Field(description="The reply's text, empty when the request failed.")
+    text: str = Field(
+        description="The reply's text, empty when the request failed or was held."
+    )
     parsed: Any = Field(
         alias="json",
         description="The reply parsed as JSON when the request carried a schema the reply satisfied, None otherwise.",
@@ -113,21 +136,28 @@ class Draft(BaseModel):
         description="The calls made to the route for this request, 1 when the first was answered.",
     )
     failure: DraftFailure | None = Field(
-        description="The last error when the request failed, None when answered."
+        description="The last error when the request failed, None when answered or held."
+    )
+    hold: Hold | None = Field(
+        description="The hold the route asked for, a Retry-After past the cap, None when answered or failed. The caller asks a held request again after the hold."
     )
 
     @model_validator(mode="after")
-    def answered_or_failed(self) -> Self:
-        """Refuse a record between the two shapes, which the schema cannot say."""
+    def one_shape(self) -> Self:
+        """Refuse a record between the three shapes, answered, failed or held, as the schema's oneOf refuses it under Ajv: pydantic reads the fields, not the oneOf."""
 
-        if self.failure is None and (self.model is None or self.text == ""):
+        if self.failure is not None and self.hold is not None:
+            raise ValueError("a request fails or is held, never both")
+
+        unanswered = self.failure is not None or self.hold is not None
+        if not unanswered and (self.model is None or self.text == ""):
             raise ValueError("an answered request names its model and carries its text")
 
         emptied = self.model is None and self.text == "" and self.parsed is None
         counted = self.input_tokens is not None or self.output_tokens is not None
-        if self.failure is not None and (not emptied or counted):
+        if unanswered and (not emptied or counted):
             raise ValueError(
-                "a failed request names no model, carries no text or JSON and counts no tokens"
+                "a failed or held request names no model, carries no text or JSON and counts no tokens"
             )
 
         return self

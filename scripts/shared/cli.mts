@@ -205,12 +205,12 @@ function seconds(text: string): number {
   return Number(figure);
 }
 
-/** The policy the three flags name, the seconds made milliseconds. */
+/** The policy the three flags name, the seconds made whole milliseconds once, so a route's retry-after-ms equal to a decimal cap stays within it. */
 export function policyOf(flags: RetryFlags): Policy {
   return {
     retries: flags.retries,
-    backoffMs: flags.backoff * 1000,
-    capMs: flags.backoffCap * 1000,
+    backoffMs: Math.round(flags.backoff * 1000),
+    capMs: Math.round(flags.backoffCap * 1000),
   };
 }
 
@@ -235,7 +235,11 @@ export function withRetryOptions(program: Command): Command {
         .default(DEFAULT_POLICY.backoffMs / 1000),
     )
     .addOption(
-      new Option("--backoff-cap <seconds>", "the cap on any one sleep, Retry-After included")
+      new Option(
+        "--backoff-cap <seconds>",
+        "the cap on any one sleep. A Retry-After past it is a budget hold, recorded with hold set " +
+          "for the caller to wait out",
+      )
         .argParser(seconds)
         .default(DEFAULT_POLICY.capMs / 1000),
     );
