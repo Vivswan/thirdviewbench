@@ -1,27 +1,48 @@
 #!/usr/bin/env bun
-// One state and its questions, answered in one call by one of three routes of the Copilot API,
-// chosen by --model: a choice with a probability per class, a yes-or-no with the probability of yes.
-// The request and the record are the pydantic models in src/thirdviewbench/contracts/classify.py,
-// read here through generated/classify.schema.ts.
+// One state and its questions, answered in one call by a route of the Copilot API, chosen by --model
+// through the catalog in scripts/classify/: a choice with a probability per class, a yes-or-no with
+// the probability of yes. The request and the record are the pydantic models in
+// src/thirdviewbench/contracts/classify.py, read here through generated/classify.schema.ts.
 
 import { readFileSync } from "node:fs";
 
-import type { ValidateFunction } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Command } from "commander";
-import type { FromSchema } from "json-schema-to-ts";
-import OpenAI, { APIError, type ClientOptions } from "openai";
+import { APIError, type default as OpenAI } from "openai";
 
 import { classificationSchema, classifyRequestSchema } from "../generated/classify.schema.ts";
+import {
+  type Answered,
+  type Backend,
+  type Classification,
+  ClassifyError,
+  type ClassifyRequest,
+  classesOf,
+} from "./classify/backend.ts";
+import { backendFor, type Catalog, DECISION_MODELS } from "./classify/catalog.ts";
+import {
+  ENV_API_KEY,
+  ENV_HEADERS,
+  ENV_URL,
+  gatewayClient,
+  PROFILE_EVAL,
+  rooted,
+  UsageError,
+} from "./classify/gateway.ts";
 import { command, EXIT_FAILED, type HelpText, refuse } from "./shared/cli.mts";
 import { readLines, until } from "./shared/stream.mts";
 
-const ENV_API_KEY = "AGY_LLM_GATEWAY_API_KEY";
-const ENV_URL = "AGY_LLM_GATEWAY_URL";
-const ENV_HEADERS = "AGY_LLM_GATEWAY_HEADERS";
-const PROFILE_EVAL = 'eval "$(~/.copilot-env/bin/agent profile env)"';
+export type { Classification, ClassifyRequest } from "./classify/backend.ts";
+
+/** The flag as commander spells it, in the help and in its errors. */
 const MODEL_FLAG = "--model <id>";
 
+/** The decision models as the --model help lists them, each by its id and route, from the catalog alone. */
+const DECISION_MODEL_HELP = [...DECISION_MODELS]
+  .map(([id, backend]) => `${id} (POST ${backend.route})`)
+  .join(", ");
+
+/** What the help says beyond the flags: the description, the input, the credentials, the records, the exits. */
 const HELP: HelpText = {
   description:
     "answers every question of each request line in one call, a choice with a probability per " +
@@ -45,123 +66,36 @@ const HELP: HelpText = {
       1:
         'one JSON line on stderr, {"error": <message>, "path": <requests>, "line": <n or null>}, ' +
         "when the requests could not be read, a line is not a request, an image cannot be read, " +
-        "systemone is given an image, the route answers with an error, or a record fails the " +
-        "schema, with every record answered before the failure already on stdout",
+        "the route answers with an error, or a record fails the schema, with every record " +
+        "answered before the failure already on stdout",
       2: "usage, a missing --model or environment variable included",
     },
   },
 };
 
-const SCHEMA_FAILURE_CODE = "invalid_request_body";
-const DECISION_BACKENDS = new Map<string, Backend>([
-  ["microsoft-decision-1-1", "systemone"],
-  ["gpt-6-luna-decisions", "decisions"],
-]);
-const ROUTES: Record<Backend, string> = {
-  systemone: "/v1/systemone",
-  decisions: "/v1/decisions",
-  chat: "/chat/completions",
-};
-
-const PREDICATE_REPLY_SCHEMA = {
-  type: "object",
-  properties: { probability: { type: "number", minimum: 0, maximum: 1 } },
-  required: ["probability"],
-  additionalProperties: false,
-};
-
+// The contract's two schemas, compiled once: the request is checked before any call, the record before it is written.
 const AJV = new Ajv2020({ discriminator: true });
 const validateRequest = AJV.compile<ClassifyRequest>(classifyRequestSchema);
 const validateClassification = AJV.compile<Classification>(classificationSchema);
-
-// Three facts the code cannot show.
-//   MAX_RETRIES       the SDK retries 408, 409, 429, 5xx and connection errors: 0.5 s, doubled, 8 s cap
-//   SYSTEMONE_YES_NO  systemone's yes-or-no question type, and the answer field holding its probability
-//   REPLY_VALIDATORS  Ajv keeps every schema it compiles, so one validator per reply schema is kept here
-const MAX_RETRIES = 3;
-const SYSTEMONE_YES_NO = "noul";
-const REPLY_VALIDATORS = new Map<string, ValidateFunction<ChatReply>>();
-
-/** One request, the shape generated/classify.schema.ts declares. */
-export type ClassifyRequest = FromSchema<typeof classifyRequestSchema>;
-
-/** One record written, the shape generated/classify.schema.ts declares. */
-export type Classification = FromSchema<typeof classificationSchema>;
-
-/** The fetch the client calls; a test's stands in for the global one. */
-export type Fetch = NonNullable<ClientOptions["fetch"]>;
-
-type Question = ClassifyRequest["questions"][number];
-type ChoiceQuestion = Extract<Question, { type: "choice" }>;
-type Answer = Classification["answers"][string];
-type Answers = Record<string, Answer>;
-type Backend = Classification["backend"];
 
 /** The flags, as commander hands them to `main`. */
 interface Flags {
   readonly model: string;
 }
 
-/** What `classify` needs beyond the requests: the model asked for, the client that reaches the host, and a way to stop. */
+/** What `classify` needs beyond the requests: the model asked for, the client that reaches the host, which backend each model reaches, and a way to stop. */
 export interface ClassifyOptions {
+  /** The model id, as --model gives it. */
   readonly model: string;
+
+  /** The client every route is posted through, its base URL the host alone, as gatewayClient builds it. */
   readonly client: OpenAI;
+
+  /** Which backend each decision model id reaches; the repository's own catalog when absent. */
+  readonly catalog?: Catalog;
 
   /** Aborted, the run ends: no further question is asked and the one in flight is abandoned. */
   readonly signal?: AbortSignal;
-}
-
-type Usage = Pick<Classification, "input_tokens" | "output_tokens">;
-
-/** What a route answers, before the request's own fields complete the record. */
-interface Answered extends Usage {
-  readonly model: string;
-  readonly answers: Answers;
-}
-
-/** One systemone answer: a choice's fields, or the probability of yes under the route's own name for it. */
-interface SystemoneAnswer {
-  readonly type: string;
-  readonly choice?: string;
-  readonly confidence?: number;
-  readonly probabilities?: Record<string, number>;
-  readonly noul?: number;
-}
-
-/** The systemone response, whose `model` carries a dot where the request's id carries a dash. */
-interface SystemoneResponse {
-  readonly answers: Record<string, SystemoneAnswer>;
-  readonly usage?: { readonly input_tokens?: number; readonly output_tokens?: number };
-  readonly model: string;
-}
-
-interface ChatChoiceReply {
-  readonly choice: string;
-  readonly probabilities: Record<string, number>;
-}
-
-interface ChatPredicateReply {
-  readonly probability: number;
-}
-
-/** The JSON object a chat model is asked to reply with: one entry per question name. */
-type ChatReply = Record<string, ChatChoiceReply | ChatPredicateReply>;
-
-/** A refusal before any request is sent: an environment variable the command cannot go without. */
-class UsageError extends Error {}
-
-/** A failure the command reports as one JSON line on stderr, naming the 1-based request it failed on when it failed on one. */
-class ClassifyError extends Error {
-  constructor(
-    message: string,
-    readonly line: number | null = null,
-  ) {
-    super(message);
-  }
-}
-
-function backendFor(model: string): Backend {
-  return DECISION_BACKENDS.get(model) ?? "chat";
 }
 
 /** The PNG at `path` as a data URL. A path that cannot be read is refused by its code. */
@@ -174,390 +108,27 @@ function dataUrl(path: string): string {
   }
 }
 
-/** The question's class values, in the order offered. */
-function classesOf(question: ChoiceQuestion): string[] {
-  return question.choices.map((choice) => choice.value);
-}
-
-/** The own property `key` of a route's object, or undefined: a name the prototype also has, `constructor` say, never reads through to it. */
-function own<T>(record: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(record, key) ? record[key] : undefined;
-}
-
-/** One probability per class of the question; a class the answer leaves out is refused. */
-function probabilitiesOf(
-  question: ChoiceQuestion,
-  listed: (cls: string) => number | undefined,
-): Record<string, number> {
-  return Object.fromEntries(
-    classesOf(question).map((cls) => {
-      const probability = listed(cls);
-      if (probability === undefined) {
-        throw new ClassifyError(
-          `the answer to ${question.name} lists no probability for the class ${cls}`,
-        );
-      }
-
-      return [cls, probability];
-    }),
-  );
-}
-
-/** One answer per question, keyed by the question's name. */
-function answersOf(request: ClassifyRequest, answerFor: (question: Question) => Answer): Answers {
-  return Object.fromEntries(
-    request.questions.map((question) => [question.name, answerFor(question)]),
-  );
-}
-
-function refused(request: ClassifyRequest): Answers {
-  return answersOf(request, () => ({ type: "refusal" }));
-}
-
-function systemoneQuestion(question: Question): Record<string, unknown> {
-  if (question.type === "predicate") {
-    return { type: SYSTEMONE_YES_NO, instructions: question.instructions };
-  }
-
-  return {
-    type: "choice",
-    instructions: question.instructions,
-    criteria: Object.fromEntries(
-      question.choices.map(({ value, description }) => [value, description]),
-    ),
-  };
-}
-
-function systemoneBody(request: ClassifyRequest, model: string): Record<string, unknown> {
-  return {
-    model,
-    state: request.state,
-    questions: Object.fromEntries(
-      request.questions.map((question) => [question.name, systemoneQuestion(question)]),
-    ),
-  };
-}
-
-function systemoneAnswer(answer: SystemoneAnswer, question: Question): Answer {
-  if (question.type === "predicate") {
-    if (answer.noul === undefined) {
-      throw new ClassifyError(
-        `systemone gave no ${SYSTEMONE_YES_NO} probability for ${question.name}`,
-      );
-    }
-
-    return { type: "predicate", probability: answer.noul, confidence: null };
-  }
-
-  const { choice, probabilities } = answer;
-  if (choice === undefined || probabilities === undefined) {
-    throw new ClassifyError(`systemone gave no choice for ${question.name}`);
-  }
-
-  return {
-    type: "choice",
-    choice,
-    probabilities: probabilitiesOf(question, (cls) => own(probabilities, cls)),
-    confidence: answer.confidence ?? null,
-  };
-}
-
-function systemoneAnswers(response: SystemoneResponse, request: ClassifyRequest): Answered {
-  const answers = answersOf(request, (question) => {
-    const answer = own(response.answers, question.name);
-    if (answer === undefined) {
-      throw new ClassifyError(`systemone answered no question named ${question.name}`);
-    }
-
-    return systemoneAnswer(answer, question);
-  });
-
-  return {
-    model: response.model,
-    answers,
-    input_tokens: response.usage?.input_tokens ?? null,
-    output_tokens: response.usage?.output_tokens ?? null,
-  };
-}
-
-/** systemone's answers. The route's image field never reaches the model, so a request with images is refused. */
-async function askSystemone(request: ClassifyRequest, options: ClassifyOptions): Promise<Answered> {
-  const images = request.images ?? [];
-  if (images.length > 0) {
-    throw new ClassifyError(
-      `systemone reads text only and ${images.length} image(s) were given: use a decisions or chat model`,
-    );
-  }
-
-  const body = systemoneBody(request, options.model);
-  const response = await options.client.post<SystemoneResponse>("/systemone", {
-    body,
-    signal: options.signal,
-  });
-
-  return systemoneAnswers(response, request);
-}
-
-function decisionsBody(
-  request: ClassifyRequest,
-  model: string,
-  images: readonly string[],
-): OpenAI.DecisionCreateParams {
-  const content: OpenAI.DecisionInputPart[] = [{ type: "input_json", data: request.state }];
-  for (const image_url of images) content.push({ type: "input_image", image_url });
-
-  return {
-    model,
-    input: [{ role: "user", content }],
-    questions: request.questions,
-  };
-}
-
-function decisionsAnswer(answer: OpenAI.Decision["answers"][number], question: Question): Answer {
-  if (answer.type === "refusal") return { type: "refusal" };
-
-  if (answer.type !== question.type) {
-    throw new ClassifyError(
-      `decisions answered ${question.name} as a ${answer.type} question, not the ${question.type} asked`,
-    );
-  }
-
-  if (answer.type === "predicate") {
-    return { type: "predicate", probability: answer.probability, confidence: null };
-  }
-
-  if (answer.type !== "choice" || question.type !== "choice") {
-    throw new ClassifyError(`decisions answered ${question.name} as a ${answer.type} question`);
-  }
-
-  const listed = new Map(answer.probabilities.map((p) => [String(p.value), p.probability]));
-  return {
-    type: "choice",
-    choice: String(answer.choice),
-    probabilities: probabilitiesOf(question, (cls) => listed.get(cls)),
-    confidence: answer.confidence,
-  };
-}
-
-function decisionsAnswers(response: OpenAI.Decision, request: ClassifyRequest): Answered {
-  const byName = new Map(response.answers.map((answer) => [answer.name, answer]));
-  const answers = answersOf(request, (question) => {
-    const answer = byName.get(question.name);
-    if (answer === undefined) {
-      throw new ClassifyError(`decisions answered no question named ${question.name}`);
-    }
-
-    return decisionsAnswer(answer, question);
-  });
-
-  return {
-    model: response.model,
-    answers,
-    input_tokens: response.usage.input_tokens,
-    output_tokens: response.usage.output_tokens,
-  };
-}
-
-async function askDecisions(request: ClassifyRequest, options: ClassifyOptions): Promise<Answered> {
-  const images = (request.images ?? []).map(dataUrl);
-  const response = await options.client.decisions.create(
-    decisionsBody(request, options.model, images),
-    { signal: options.signal },
-  );
-
-  return decisionsAnswers(response, request);
-}
-
-/** The JSON Schema of a choice question's reply: the choice one of the classes, a non-negative number for every class, nothing else. */
-function choiceReplySchema(question: ChoiceQuestion): Record<string, unknown> {
-  const classes = classesOf(question);
-  return {
-    type: "object",
-    properties: {
-      choice: { type: "string", enum: classes },
-      probabilities: {
-        type: "object",
-        properties: Object.fromEntries(classes.map((cls) => [cls, { type: "number", minimum: 0 }])),
-        required: classes,
-        additionalProperties: false,
-      },
-    },
-    required: ["choice", "probabilities"],
-    additionalProperties: false,
-  };
-}
-
-/** The JSON Schema of a chat reply: one entry per question name, nothing else. */
-function replySchema(request: ClassifyRequest): Record<string, unknown> {
-  return {
-    type: "object",
-    properties: Object.fromEntries(
-      request.questions.map((question) => [
-        question.name,
-        question.type === "choice" ? choiceReplySchema(question) : PREDICATE_REPLY_SCHEMA,
-      ]),
-    ),
-    required: request.questions.map((question) => question.name),
-    additionalProperties: false,
-  };
-}
-
-function questionPrompt(question: Question): string[] {
-  const lines = [`Question ${question.name}: ${question.instructions}`];
-  if (question.type === "predicate") {
-    lines.push("Answer yes or no, as the probability of yes.");
-    return lines;
-  }
-
-  lines.push("Classes:");
-  for (const { value, description } of question.choices) lines.push(`- ${value}: ${description}`);
-  return lines;
-}
-
-function chatPrompt(request: ClassifyRequest): string {
-  return [
-    "Answer every question about the state below.",
-    "",
-    ...request.questions.flatMap((question) => [...questionPrompt(question), ""]),
-    "State:",
-    ...Object.entries(request.state).map(([name, value]) => `${name}: ${value}`),
-    "",
-    'Reply with a JSON object keyed by question name: a choice question takes "choice", the class, and "probabilities", a probability for every class; a yes-or-no question takes "probability", the probability of yes.',
-  ].join("\n");
-}
-
-function chatBody(
-  request: ClassifyRequest,
-  model: string,
-  images: readonly string[],
-): OpenAI.ChatCompletionCreateParamsNonStreaming {
-  const content: OpenAI.ChatCompletionContentPart[] = [{ type: "text", text: chatPrompt(request) }];
-  for (const url of images) content.push({ type: "image_url", image_url: { url } });
-
-  return {
-    model,
-    messages: [{ role: "user", content }],
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: "classification", strict: true, schema: replySchema(request) },
-    },
-  };
-}
-
-function replyValidator(request: ClassifyRequest): ValidateFunction<ChatReply> {
-  const schema = replySchema(request);
-  const key = JSON.stringify(schema);
-  const known = REPLY_VALIDATORS.get(key);
-  if (known !== undefined) return known;
-
-  const validate = AJV.compile<ChatReply>(schema);
-  REPLY_VALIDATORS.set(key, validate);
-  return validate;
-}
-
-/** The reply's JSON object, refused when the text is not JSON or does not fit the schema the model was given. */
-function chatReply(text: string, request: ClassifyRequest): ChatReply {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new ClassifyError(`chat replied with text that is not JSON: ${text.slice(0, 80)}`);
-  }
-
-  const validateReply = replyValidator(request);
-  if (!validateReply(parsed)) {
-    throw new ClassifyError(
-      `chat replied outside its schema: ${AJV.errorsText(validateReply.errors)}`,
-    );
-  }
-
-  return parsed;
-}
-
-/** The probabilities scaled to sum to one, since a chat model's figures are its own words. */
-function normalized(probabilities: Record<string, number>): Record<string, number> {
-  const total = Object.values(probabilities).reduce((sum, p) => sum + p, 0);
-  if (total === 0) throw new ClassifyError("chat gave every class a probability of zero");
-
-  return Object.fromEntries(Object.entries(probabilities).map(([cls, p]) => [cls, p / total]));
-}
-
-function chatAnswer(entry: ChatReply[string], question: Question): Answer {
-  if (question.type === "predicate") {
-    if (!("probability" in entry)) {
-      throw new ClassifyError(`chat gave no probability for ${question.name}`);
-    }
-
-    return { type: "predicate", probability: entry.probability, confidence: null };
-  }
-
-  if (!("choice" in entry)) throw new ClassifyError(`chat gave no choice for ${question.name}`);
-
-  return {
-    type: "choice",
-    choice: entry.choice,
-    probabilities: normalized(probabilitiesOf(question, (cls) => own(entry.probabilities, cls))),
-    confidence: null,
-  };
-}
-
-function chatAnswers(response: OpenAI.ChatCompletion, request: ClassifyRequest): Answered {
-  const usage = {
-    input_tokens: response.usage?.prompt_tokens ?? null,
-    output_tokens: response.usage?.completion_tokens ?? null,
-  };
-  const message = response.choices[0]?.message;
-  if (message === undefined) throw new ClassifyError("chat answered with no choices");
-  if (message.refusal) return { model: response.model, answers: refused(request), ...usage };
-  if (message.content === null) throw new ClassifyError("chat answered with no text");
-
-  const reply = chatReply(message.content, request);
-  const answers = answersOf(request, (question) => {
-    const entry = own(reply, question.name);
-    if (entry === undefined) {
-      throw new ClassifyError(`chat answered no question named ${question.name}`);
-    }
-
-    return chatAnswer(entry, question);
-  });
-
-  return { model: response.model, answers, ...usage };
-}
-
-async function askChat(request: ClassifyRequest, options: ClassifyOptions): Promise<Answered> {
-  const images = (request.images ?? []).map(dataUrl);
-  const response = await options.client.chat.completions.create(
-    chatBody(request, options.model, images),
-    { signal: options.signal },
-  );
-
-  return chatAnswers(response, request);
-}
-
-/** The client for the backend's route: chat sits at the host's root, the two decision routes under the /v1 of the client's baseURL. */
-function clientFor(client: OpenAI, backend: Backend): OpenAI {
-  if (backend !== "chat") return client;
-  return client.withOptions({ baseURL: new URL(client.baseURL).origin });
-}
-
-function ask(
+/** The backend's answers for one request: the body it builds, posted to its route, and its reading of the reply. */
+async function asked(
   request: ClassifyRequest,
   backend: Backend,
   options: ClassifyOptions,
 ): Promise<Answered> {
-  if (backend === "systemone") return askSystemone(request, options);
-  if (backend === "decisions") return askDecisions(request, options);
-  return askChat(request, options);
+  const images = (request.images ?? []).map(dataUrl);
+  const body = backend.body(request, options.model, images);
+  const reply = await options.client.post<unknown>(backend.route, {
+    body,
+    signal: options.signal,
+  });
+
+  return backend.answers(reply, request);
 }
 
-/** The route's error as one message. Copilot's /v1/decisions reports a body outside its schema as invalid JSON. */
+/** The route's error as one message: the backend's own reading of it where it has one, else the message as sent. */
 function routeMessage(error: APIError, backend: Backend): string {
-  const route = `POST ${ROUTES[backend]}`;
-  if (backend === "decisions" && error.code === SCHEMA_FAILURE_CODE) {
-    return `${route}: ${error.message} (the route says this of a body outside its schema, not of malformed JSON)`;
-  }
+  const message = backend.explanation?.(error) ?? error.message;
 
-  return `${route}: ${error.message}`;
+  return `POST ${backend.route}: ${message}`;
 }
 
 /** One request's failure, naming its line: a route's error by its message, anything else as an answer outside the route's shape. */
@@ -574,8 +145,8 @@ function recordOf(answered: Answered, backend: Backend, model: string): Classifi
   const record: Classification = {
     requested_model: model,
     model: answered.model,
-    backend,
-    calibrated: backend !== "chat",
+    backend: backend.name,
+    calibrated: backend.calibrated,
     input_tokens: answered.input_tokens,
     output_tokens: answered.output_tokens,
     answers: answered.answers,
@@ -637,7 +208,7 @@ async function answered(
   checked(request, line);
 
   try {
-    return recordOf(await ask(request, backend, options), backend, options.model);
+    return recordOf(await asked(request, backend, options), backend, options.model);
   } catch (error) {
     if (options.signal?.aborted) return undefined;
     throw failedAt(error, line, backend);
@@ -645,22 +216,24 @@ async function answered(
 }
 
 /**
- * Answer every request in order with the model asked for, through the route its id selects:
- * microsoft-decision-1-1 on /v1/systemone, gpt-6-luna-decisions on /v1/decisions, any other id on
- * /chat/completions. One call per request answers all of its questions.
+ * Answer every request in order with the model asked for, through the backend `options.catalog`
+ * gives its id, the repository's own catalog when none is given. One call per request answers all
+ * of its questions.
  *
  * @yields one record per request, in request order, each as soon as its route answers, until the
  *   requests end or `options.signal` aborts
- * @throws {ClassifyError} an image cannot be read or is given to systemone, the route answers with
- *   an error, or a record fails the schema; `line` is the request's 1-based position, and every
- *   record before it was already yielded
+ * @throws {UsageError} the client would not post the backend's route from the host's root, before
+ *   any request is read
+ * @throws {ClassifyError} an image cannot be read, the route answers with an error, or a record
+ *   fails the schema; `line` is the request's 1-based position, and every record before it was
+ *   already yielded
  */
 export async function* classify(
   requests: Iterable<ClassifyRequest> | AsyncIterable<ClassifyRequest>,
   options: ClassifyOptions,
 ): AsyncGenerator<Classification> {
-  const backend = backendFor(options.model);
-  const routed = { ...options, client: clientFor(options.client, backend) };
+  const backend = backendFor(options.model, options.catalog ?? DECISION_MODELS);
+  const routed = { ...options, client: rooted(options.client, backend.route) };
   let line = 0;
 
   for await (const request of until(requests, options.signal)) {
@@ -670,75 +243,6 @@ export async function* classify(
 
     yield record;
   }
-}
-
-function required(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name];
-  if (value === undefined || value === "") throw new UsageError(`${name} is not set`);
-  return value;
-}
-
-/** The scheme and authority of the gateway URL. A value that is not an http or https URL is refused without being printed. */
-function hostOf(url: string): string {
-  let parsed: URL | undefined;
-  try {
-    parsed = new URL(url);
-  } catch {
-    parsed = undefined;
-  }
-
-  if (parsed === undefined || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
-    throw new UsageError(`${ENV_URL} is not an http or https URL`);
-  }
-
-  return parsed.origin;
-}
-
-function headersOf(text: string): Record<string, string> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    parsed = undefined;
-  }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new UsageError(`${ENV_HEADERS} is not a JSON object`);
-  }
-
-  return parsed as Record<string, string>;
-}
-
-/**
- * The client for the host the environment names, sending its bearer token and its headers on every
- * request and nothing read from an OPENAI_* variable. The SDK's own retries cover 429 and 5xx
- * (MAX_RETRIES).
- *
- * @param fetch - stands in for the global fetch; the tests answer through it without a network
- * @throws {UsageError} a variable is missing, AGY_LLM_GATEWAY_URL is not an http or https URL, or
- *   AGY_LLM_GATEWAY_HEADERS is not a JSON object
- */
-export function gatewayClient(env: NodeJS.ProcessEnv, fetch?: Fetch): OpenAI {
-  const apiKey = required(env, ENV_API_KEY);
-  const host = hostOf(required(env, ENV_URL));
-  const headers = headersOf(required(env, ENV_HEADERS));
-
-  // The SDK merges OPENAI_CUSTOM_HEADERS from process.env into every request, with no option to refuse it.
-  delete process.env.OPENAI_CUSTOM_HEADERS;
-
-  // Every option the SDK would otherwise fill from an OPENAI_* variable is pinned here.
-  return new OpenAI({
-    apiKey,
-    baseURL: `${host}/v1`,
-    defaultHeaders: headers,
-    organization: null,
-    project: null,
-    adminAPIKey: null,
-    webhookSecret: null,
-    logLevel: "off",
-    maxRetries: MAX_RETRIES,
-    fetch,
-  });
 }
 
 /** One line parsed, refused by its line when it is not JSON; the contract is checked where the request is answered. */
@@ -831,8 +335,7 @@ if (import.meta.main) {
   await command(HELP)
     .requiredOption(
       MODEL_FLAG,
-      "microsoft-decision-1-1 (POST /v1/systemone, text only), gpt-6-luna-decisions " +
-        "(POST /v1/decisions), or a chat model that supports Structured Outputs (a JSON schema " +
+      `${DECISION_MODEL_HELP}, or a chat model that supports Structured Outputs (a JSON schema ` +
         "response format) and, when images are given, vision (POST /chat/completions)",
     )
     .action(main)

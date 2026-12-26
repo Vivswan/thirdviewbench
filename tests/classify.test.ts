@@ -1,143 +1,50 @@
-// The classify script against its hand-written test data, with nothing beyond the loopback: the
-// body each route must receive, the record each canned answer must become, and the exit code,
-// stdout, and stderr line the Python side reads. The routes are answered by a fetch handed to the
-// script's own client builder, or by a loopback server where the whole command must run.
+// The classify command and its contract against the hand-written test data, with nothing beyond the
+// loopback: a request refused by its line, usage, the gateway's boundary, and the exit code, stdout,
+// and stderr line the Python side reads, streamed as the records come. Each backend's own wire pins
+// live under tests/classify/. The routes are answered by a fetch handed to the script's own client
+// builder, or by a loopback server where the whole command must run.
 
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type OpenAI from "openai";
 
 import { classifyRequestSchema } from "../generated/classify.schema.ts";
+import type { Classification } from "../scripts/classify/backend.ts";
+import { type Fetch, gatewayClient } from "../scripts/classify/gateway.ts";
+import { classify } from "../scripts/classify.mts";
 import {
-  type Classification,
-  type ClassifyRequest,
-  classify,
-  type Fetch,
-  gatewayClient,
-} from "../scripts/classify.mts";
+  answerOf,
+  type Canned,
+  CHAT,
+  DATA,
+  DECISIONS,
+  DECISIONS_400,
+  EXPECTED,
+  fakeRoutes,
+  GATEWAY_ENV,
+  HOST,
+  KIND,
+  rejection,
+  TEXT_LINE,
+  TEXT_REQUEST,
+  withQuestions,
+} from "./helpers/classify.ts";
 import { type Case, type Env, type Run, run, spawn, textOf } from "./helpers/cli.ts";
 import { counting } from "./helpers/source.ts";
 
-const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/classify.mts";
-const DATA = "tests/data/classify";
-const REQUESTS = `${DATA}/requests.jsonl`;
 const MISSING = `${DATA}/missing.jsonl`;
 
-const SYSTEMONE = "microsoft-decision-1-1";
-const DECISIONS = "gpt-6-luna-decisions";
-const CHAT = "example-vision-model";
-
-// A loopback port nothing listens on: every test answers through the fake fetch or refuses before any request.
-const HOST = "http://127.0.0.1:9";
-const GATEWAY_ENV = {
-  AGY_LLM_GATEWAY_API_KEY: "test-token",
-  AGY_LLM_GATEWAY_URL: `${HOST}/chat/completions#`,
-  AGY_LLM_GATEWAY_HEADERS:
-    '{"Openai-Intent":"test-intent","Copilot-Integration-Id":"test-integration"}',
-};
-const GATEWAY_HEADERS = {
-  authorization: "Bearer test-token",
-  "openai-intent": "test-intent",
-  "copilot-integration-id": "test-integration",
-};
 const LEAK_NAMES = ["openai-organization", "openai-project", "x-invented"];
+const TOKEN = "example-token";
 const NAME_PATTERN = classifyRequestSchema.$defs.Choice.properties.value.pattern;
 
-// The real route's 400 for a body outside its schema: a plain-text content type around an OpenAI-shaped error.
-const DECISIONS_400: Canned = {
-  file: "decisions-400.json",
-  status: 400,
-  contentType: "text/plain; charset=utf-8",
-};
-
-const [TEXT_LINE = "", IMAGE_LINE = ""] = readFileSync(join(ROOT, REQUESTS), "utf8").split("\n");
 const ROUTE_FAILURE_400 = `{"error":"POST /v1/decisions: 400 The request body is not valid JSON. (the route says this of a body outside its schema, not of malformed JSON)","path":"-","line":2}\n`;
-const TEXT_REQUEST: ClassifyRequest = JSON.parse(TEXT_LINE);
-const IMAGE_REQUEST: ClassifyRequest = JSON.parse(IMAGE_LINE);
-const KIND = TEXT_REQUEST.questions.at(-1) as Extract<Question, { type: "choice" }>;
-const EXPECTED: Classification[] = readFileSync(join(ROOT, DATA, "expected.jsonl"), "utf8")
-  .split("\n")
-  .filter((line) => line !== "")
-  .map((line) => JSON.parse(line));
-const DOT_DATA_URL = `data:image/png;base64,${readFileSync(join(ROOT, DATA, "dot.png")).toString("base64")}`;
-const DECISIONS_RECORD = `${JSON.stringify(EXPECTED[1])}\n`;
-const CHAT_RECORD = `${JSON.stringify(EXPECTED[3])}\n`;
-
-// A question and a class named with one underscore, which the contract takes and both routes carry whole.
-const UNDERSCORE_LINE = withQuestions([
-  {
-    ...KIND,
-    name: "_proto",
-    choices: [
-      { value: "_proto", description: "one underscore" },
-      { value: "other", description: "any other" },
-    ],
-  },
-]);
-const UNDERSCORE_ANSWER = {
-  type: "choice",
-  choice: "_proto",
-  probabilities: { _proto: 0.8, other: 0.2 },
-};
-const UNDERSCORE_DECISIONS = `${JSON.stringify({ requested_model: DECISIONS, model: "gpt-6-luna", backend: "decisions", calibrated: true, input_tokens: 150, output_tokens: 0, answers: { _proto: { ...UNDERSCORE_ANSWER, confidence: 0.8 } } })}\n`;
-const UNDERSCORE_CHAT = `${JSON.stringify({ requested_model: CHAT, model: "example-vision-model-2026-01-01", backend: "chat", calibrated: false, input_tokens: 200, output_tokens: 40, answers: { _proto: { ...UNDERSCORE_ANSWER, confidence: null } } })}\n`;
-
-const ANSWERS: readonly AnswerCase[] = [
-  {
-    name: "systemone's noul answers and choice answer, keyed by name",
-    model: SYSTEMONE,
-    route: "/v1/systemone",
-    body: "systemone.json",
-    response: "systemone.json",
-    expected: 0,
-  },
-  {
-    name: "decisions' predicate and choice answers, listed out of the question order and the probabilities out of the class order",
-    model: DECISIONS,
-    route: "/v1/decisions",
-    body: "decisions.json",
-    response: "decisions.json",
-    expected: 1,
-  },
-  {
-    name: "a decisions refusal of one question beside the others' answers",
-    model: DECISIONS,
-    route: "/v1/decisions",
-    body: "decisions.json",
-    response: "decisions-refusal.json",
-    expected: 2,
-  },
-  {
-    name: "a chat JSON answer, the choice weights normalized to sum to one, the yes probabilities as given",
-    model: CHAT,
-    route: "/chat/completions",
-    body: "chat.json",
-    response: "chat.json",
-    expected: 3,
-  },
-  {
-    name: "a chat refusal, which refuses every question",
-    model: CHAT,
-    route: "/chat/completions",
-    body: "chat.json",
-    response: "chat-refusal.json",
-    expected: 4,
-  },
-];
+const DECISIONS_RECORD = `${JSON.stringify(EXPECTED[0])}\n`;
+const CHAT_RECORD = `${JSON.stringify(EXPECTED[2])}\n`;
 
 const RUNS: readonly Case[] = [
-  {
-    name: "systemone given an image: refused before any request, naming the backend",
-    args: ["--model", SYSTEMONE],
-    stdin: `${IMAGE_LINE}\n`,
-    exitCode: 1,
-    stdout: "",
-    stderr: `{"error":"systemone reads text only and 1 image(s) were given: use a decisions or chat model","path":"-","line":1}\n`,
-  },
   {
     name: "a line that is not a request",
     args: ["--model", DECISIONS],
@@ -308,36 +215,7 @@ const LOOPBACK: readonly LoopbackCase[] = [
     stdout: CHAT_RECORD,
     stderr: "",
   },
-  {
-    name: "a chat reply with a negative weight is refused",
-    model: CHAT,
-    answers: [{ file: "chat-negative.json" }],
-    stdin: `${TEXT_LINE}\n`,
-    exitCode: 1,
-    stdout: "",
-    stderr: `{"error":"chat replied outside its schema: data/kind/probabilities/structure must be >= 0","path":"-","line":1}\n`,
-  },
-  {
-    name: "a question and a class named _proto pass the contract and come back whole from decisions",
-    model: DECISIONS,
-    answers: [{ file: "decisions-underscore.json" }],
-    stdin: `${UNDERSCORE_LINE}\n`,
-    exitCode: 0,
-    stdout: UNDERSCORE_DECISIONS,
-    stderr: "",
-  },
-  {
-    name: "a question and a class named _proto pass the contract and come back whole from chat, its reply schema included",
-    model: CHAT,
-    answers: [{ file: "chat-underscore.json" }],
-    stdin: `${UNDERSCORE_LINE}\n`,
-    exitCode: 0,
-    stdout: UNDERSCORE_CHAT,
-    stderr: "",
-  },
 ];
-
-type Question = ClassifyRequest["questions"][number];
 
 /** One run behind `head -n 1`: what stdin holds, how many answers the route has ready, and the fact the case names. */
 interface HeadCase {
@@ -352,16 +230,6 @@ interface OpenStdinCase {
   readonly line: string;
   readonly answers: readonly Canned[];
   readonly stderr: string;
-}
-
-/** One canned answer: the body the route must receive for the text request and the record the answer must become. */
-interface AnswerCase {
-  readonly name: string;
-  readonly model: string;
-  readonly route: string;
-  readonly body: string;
-  readonly response: string;
-  readonly expected: number;
 }
 
 /** A loopback route answering its calls in order, counting them, stopped when disposed. */
@@ -379,39 +247,6 @@ interface LoopbackCase extends Run {
   readonly env?: Env;
 }
 
-/** What the fake fetch answers on one route: a file under responses/, with the real route's status and content type. */
-interface Canned {
-  readonly file: string;
-  readonly status?: number;
-  readonly contentType?: string;
-}
-
-/** One request as the client sent it, the body parsed back. */
-interface Sent {
-  readonly method: string;
-  readonly url: string;
-  readonly headers: Record<string, string>;
-  readonly body: unknown;
-}
-
-interface DecisionsBody {
-  readonly input: readonly [{ readonly content: unknown[] }];
-  readonly questions: readonly [{ readonly choices: unknown }];
-}
-
-interface ChatBody {
-  readonly messages: readonly [{ readonly content: unknown[] }];
-}
-
-function readJson<T>(name: string): T {
-  return JSON.parse(readFileSync(join(ROOT, DATA, name), "utf8"));
-}
-
-/** The text request with its questions replaced, as one stdin line. */
-function withQuestions(questions: readonly Question[]): string {
-  return JSON.stringify({ ...TEXT_REQUEST, questions });
-}
-
 function loopbackEnv(server: Loopback): Env {
   return { AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${server.port}/chat/completions#` };
 }
@@ -421,15 +256,7 @@ function envOf(env?: Env): Env {
   return { PATH: process.env.PATH, HOME: process.env.HOME, ...GATEWAY_ENV, ...env };
 }
 
-/** The HTTP answer a canned response stands for. */
-function answerOf(canned: Canned): Response {
-  return new Response(readFileSync(join(ROOT, DATA, "responses", canned.file)), {
-    status: canned.status ?? 200,
-    headers: { "content-type": canned.contentType ?? "application/json" },
-  });
-}
-
-/** A loopback route answering its calls in order from the canned responses, each after `delayMs`; a call past the last is a 404. */
+/** A loopback route answering its calls in order from the canned replies, each after `delayMs`; a call past the last is a 404. */
 function serve(answers: readonly Canned[], delayMs = 0): Loopback {
   let calls = 0;
   const server = Bun.serve({
@@ -447,48 +274,12 @@ function serve(answers: readonly Canned[], delayMs = 0): Loopback {
   return { port: server.port ?? 0, calls: () => calls, [Symbol.dispose]: () => server.stop(true) };
 }
 
-/** A fetch that answers each route from its canned response and records what the client sent it. */
-function fakeRoutes(routes: Record<string, Canned>): { fetch: Fetch; sent: Sent[] } {
-  const sent: Sent[] = [];
-  const fetch: Fetch = async (input, init) => {
-    const url = String(input);
-    sent.push({
-      method: init?.method ?? "GET",
-      url,
-      headers: Object.fromEntries(new Headers(init?.headers)),
-      body: JSON.parse(String(init?.body)),
-    });
-
-    const canned = routes[new URL(url).pathname];
-    if (canned === undefined) throw new Error(`no canned answer for ${url}`);
-
-    return answerOf(canned);
-  };
-
-  return { fetch, sent };
-}
-
-/** A client whose decisions route answers from the canned response. */
+/** A client whose decisions route answers from the canned reply. */
 function decisionsClient(): OpenAI {
   return gatewayClient(
     GATEWAY_ENV,
     fakeRoutes({ "/v1/decisions": { file: "decisions.json" } }).fetch,
   );
-}
-
-function gatewayHeadersOf(headers: Record<string, string>): Record<string, string | undefined> {
-  return Object.fromEntries(Object.keys(GATEWAY_HEADERS).map((name) => [name, headers[name]]));
-}
-
-async function rejection(promise: Promise<unknown>): Promise<{ message: string; line: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    const { message, line } = error as { message: string; line: unknown };
-    return { message, line };
-  }
-
-  throw new Error("resolved");
 }
 
 /** The stream's text up to the point `enough` first holds of it, or to its end. */
@@ -506,62 +297,6 @@ async function readUntil(
 
   return text;
 }
-
-for (const { name, model, route, body, response, expected } of ANSWERS) {
-  test(`the wire contract of one route drifts silently in either direction: ${name}`, async () => {
-    const fake = fakeRoutes({ [route]: { file: response } });
-    const client = gatewayClient(GATEWAY_ENV, fake.fetch);
-
-    const records = await Array.fromAsync(classify([TEXT_REQUEST], { model, client }));
-
-    expect(fake.sent.map((sent) => ({ ...sent, headers: gatewayHeadersOf(sent.headers) }))).toEqual(
-      [
-        {
-          method: "POST",
-          url: `${HOST}${route}`,
-          headers: GATEWAY_HEADERS,
-          body: readJson(`bodies/${body}`),
-        },
-      ],
-    );
-    expect(records).toEqual([EXPECTED[expected] as Classification]);
-  });
-}
-
-test("an image reaches each route in the part it takes, as a data URL: decisions input_image, chat image_url", async () => {
-  const decisions = fakeRoutes({ "/v1/decisions": { file: "decisions.json" } });
-  const chat = fakeRoutes({ "/chat/completions": { file: "chat.json" } });
-
-  await Array.fromAsync(
-    classify([IMAGE_REQUEST], {
-      model: DECISIONS,
-      client: gatewayClient(GATEWAY_ENV, decisions.fetch),
-    }),
-  );
-  await Array.fromAsync(
-    classify([IMAGE_REQUEST], { model: CHAT, client: gatewayClient(GATEWAY_ENV, chat.fetch) }),
-  );
-
-  const decisionsBody = readJson<DecisionsBody>("bodies/decisions.json");
-  decisionsBody.input[0].content.push({ type: "input_image", image_url: DOT_DATA_URL });
-  const chatBody = readJson<ChatBody>("bodies/chat.json");
-  chatBody.messages[0].content.push({ type: "image_url", image_url: { url: DOT_DATA_URL } });
-  expect(decisions.sent.map((sent) => sent.body)).toEqual([decisionsBody]);
-  expect(chat.sent.map((sent) => sent.body)).toEqual([chatBody]);
-});
-
-test("a decisions 400 with the code invalid_request_body reads as a schema failure, since the route words it as bad JSON", async () => {
-  const fake = fakeRoutes({ "/v1/decisions": DECISIONS_400 });
-  const client = gatewayClient(GATEWAY_ENV, fake.fetch);
-
-  expect(
-    await rejection(Array.fromAsync(classify([TEXT_REQUEST], { model: DECISIONS, client }))),
-  ).toEqual({
-    message:
-      "POST /v1/decisions: 400 The request body is not valid JSON. (the route says this of a body outside its schema, not of malformed JSON)",
-    line: 1,
-  });
-});
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
   test(`the exit code and stderr line the Python side reads: ${name}`, async () => {
@@ -625,51 +360,70 @@ test("the three variables are the whole boundary: OPENAI_* variables in the proc
   }
 });
 
+test("a client that would not post the route from the host's root is refused before any request, the fault named and the value shown only as a bare path, never a token in a query or credentials, nor through the SDK's own error for a base it cannot build from", async () => {
+  const refused = [
+    { base: `${HOST}/v1`, fault: "carries the path /v1" },
+    { base: `${HOST}/#`, fault: "carries a fragment" },
+    { base: `${HOST}/ `, fault: "has surrounding whitespace" },
+    { base: `${HOST}/?api_key=${TOKEN}`, fault: "carries a query" },
+    { base: `http://user:${TOKEN}@127.0.0.1:9`, fault: "carries credentials" },
+    { base: `https://user:${TOKEN}@example.com `, fault: "carries credentials" },
+  ];
+  let sent = 0;
+  const fetch: Fetch = async () => {
+    sent += 1;
+    return Response.json({});
+  };
+
+  const failures = [];
+  for (const { base } of refused) {
+    const client = gatewayClient(GATEWAY_ENV, fetch).withOptions({ baseURL: base });
+    const failure = await rejection(
+      Array.fromAsync(classify([TEXT_REQUEST], { model: DECISIONS, client })),
+    );
+    failures.push(failure.message);
+  }
+
+  expect([failures, sent, failures.some((message) => message.includes(TOKEN))]).toEqual([
+    refused.map(
+      ({ fault }) =>
+        `the client's base URL ${fault}: the routes are posted from the host's root, as gatewayClient builds the client`,
+    ),
+    0,
+    false,
+  ]);
+});
+
+test("a base URL the SDK normalises to the host alone is accepted and posts the route there: an uppercase host, the default port, an empty query", async () => {
+  const accepted = [
+    { base: "http://LOCALHOST:9", posted: "http://localhost:9/v1/decisions" },
+    { base: "http://localhost:80", posted: "http://localhost/v1/decisions" },
+    { base: `${HOST}/?`, posted: `${HOST}/v1/decisions` },
+  ];
+
+  const results = [];
+  for (const { base } of accepted) {
+    const fake = fakeRoutes({ "/v1/decisions": { file: "decisions.json" } });
+    const client = gatewayClient(GATEWAY_ENV, fake.fetch).withOptions({ baseURL: base });
+    const records = await Array.fromAsync(classify([TEXT_REQUEST], { model: DECISIONS, client }));
+    results.push({ posted: fake.sent.map((request) => request.url), records });
+  }
+
+  expect(results).toEqual(
+    accepted.map(({ posted }) => ({ posted: [posted], records: [EXPECTED[0] as Classification] })),
+  );
+});
+
 test("a probability outside [0, 1] from any route fails the record's schema, since the contract bounds it", async () => {
-  const fake = fakeRoutes({ "/v1/systemone": { file: "systemone-out-of-range.json" } });
+  const fake = fakeRoutes({ "/v1/decisions": { file: "decisions-out-of-range.json" } });
   const client = gatewayClient(GATEWAY_ENV, fake.fetch);
 
   expect(
-    await rejection(Array.fromAsync(classify([TEXT_REQUEST], { model: SYSTEMONE, client }))),
+    await rejection(Array.fromAsync(classify([TEXT_REQUEST], { model: DECISIONS, client }))),
   ).toEqual({
     message: "the record fails the schema: data/answers/kind/probabilities/length must be <= 1",
     line: 1,
   });
-});
-
-test("numeric class names reach the route in the order offered, which an object keyed by them would not keep", async () => {
-  const fake = fakeRoutes({ "/v1/decisions": { file: "decisions-numeric.json" } });
-  const client = gatewayClient(GATEWAY_ENV, fake.fetch);
-  const choices = [
-    { value: "5", description: "five" },
-    { value: "3", description: "three" },
-    { value: "1", description: "one" },
-  ];
-  const request: ClassifyRequest = JSON.parse(withQuestions([{ ...KIND, choices }]));
-
-  const records = await Array.fromAsync(classify([request], { model: DECISIONS, client }));
-
-  expect(fake.sent.map((sent) => (sent.body as DecisionsBody).questions[0].choices)).toEqual([
-    choices,
-  ]);
-  expect(records).toEqual([
-    {
-      requested_model: DECISIONS,
-      model: "gpt-6-luna",
-      backend: "decisions",
-      calibrated: true,
-      input_tokens: 150,
-      output_tokens: 0,
-      answers: {
-        kind: {
-          type: "choice",
-          choice: "3",
-          probabilities: { "5": 0.2, "3": 0.7, "1": 0.1 },
-          confidence: 0.7,
-        },
-      },
-    },
-  ]);
 });
 
 test("the name pattern reads the same in Ajv as in Python's re: a name ending in a newline passes, __proto__ fails", () => {

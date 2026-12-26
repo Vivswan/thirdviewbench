@@ -76,11 +76,11 @@ class ClassifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     state: dict[str, str] = Field(
-        description="Named text fields: the systemone state object as is, one decisions input_json part, 'name: value' lines for chat."
+        description="Named text fields: one decisions input_json part, 'name: value' lines for chat."
     )
     images: list[str] = Field(
         default_factory=list,
-        description="PNG paths, each sent as a data URL; systemone refuses a request that has any.",
+        description="PNG paths, each sent as a data URL.",
     )
     questions: list[Question] = Field(
         min_length=1,
@@ -150,11 +150,11 @@ class Classification(BaseModel):
 
     requested_model: str = Field(description="The --model flag as given.")
     model: str = Field(description="The model as the response reports it.")
-    backend: Literal["systemone", "decisions", "chat"] = Field(
+    backend: Literal["decisions", "chat"] = Field(
         description="The route that answered."
     )
     calibrated: bool = Field(
-        description="True for the two decision models, false for chat, whose probabilities are the model's own words, choice weights normalized to sum to one."
+        description="True for a decision model, false for chat, whose probabilities are the model's own words, choice weights normalized to sum to one."
     )
     input_tokens: int | None = Field(
         description="The response's input token count, None when it reports none."

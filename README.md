@@ -14,7 +14,9 @@ Bun scripts, each one JSON Lines stream in and one out. The Python side will spa
   - **`--help`** lists the flags and exit codes.
 - **`bun scripts/classify.mts --model <id> [<requests.jsonl>]`:** a list of choice or yes-or-no questions per request, answered in one call by the Copilot API route the model id selects, stdin when no file is given.
   - **In:** one `ClassifyRequest` of `src/thirdviewbench/contracts/classify.py` per line: a state, its questions (a choice over classes listed in order, or a yes-or-no), and any images.
-  - **Out:** one `Classification` per line, one answer per question, from `microsoft-decision-1-1` (systemone, text only), `gpt-6-luna-decisions` (decisions), or a chat model that supports Structured Outputs (a JSON schema response format) and, when images are given, vision.
+  - **Out:** one `Classification` per line, one answer per question, from `gpt-6-luna-decisions` (POST /v1/decisions, the model's calibrated probabilities) or a chat model that supports Structured Outputs (a JSON schema response format) and, when images are given, vision (POST /chat/completions).
+  - **Adding a model:** a decision model is one entry in `scripts/classify/catalog.ts`, which maps a model id to its backend. A chat model needs nothing, since any id the catalog does not name reaches chat.
+  - **Adding a route:** one module beside the others under `scripts/classify/`, its catalog entry, and its name in the `backend` literal of `src/thirdviewbench/contracts/classify.py`, re-emitted by `bun run bootstrap`.
   - **Credentials:** the environment alone, set by `eval "$(~/.copilot-env/bin/agent profile env)"`.
   - **`--help`** lists the flags, the variables, and the exit codes.
 - **`bun scripts/render.mts --out <dir> [--force] [<requests.jsonl>]`:** each reply rendered to two PNG files under `<dir>`, stdin when no file is given.
