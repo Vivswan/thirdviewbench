@@ -30,6 +30,8 @@
     "parallel_cap": 3,
     "parallel_peak": 1,
     "parallel_end": 3,
+    "classify_window": 1,
+    "render_window": 1,
     "retries": 2,
     "backoff": 1.0,
     "backoff_cap": 60.0,

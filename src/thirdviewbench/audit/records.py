@@ -32,13 +32,11 @@ def done_turns(records: Sequence[AuditRecord]) -> dict[str, set[str]]:
 
 
 def calls_of(record: AuditRecord) -> list[Call]:
-    """The calls the record holds: two under --views text, three under both."""
+    """The calls the record holds: one under --views find, two under text, three under both."""
 
-    calls = [record.find, record.second_view]
-    if record.third_view is not None:
-        calls.append(record.third_view)
+    views = (record.find, record.second_view, record.third_view)
 
-    return calls
+    return [call for call in views if call is not None]
 
 
 def counts_of(

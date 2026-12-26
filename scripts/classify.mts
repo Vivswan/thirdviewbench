@@ -26,7 +26,9 @@ import {
   policyOf,
   type RetryFlags,
   refuse,
+  type WindowFlag,
   withRetryOptions,
+  withWindowOption,
 } from "./shared/cli.mts";
 import {
   ENV_API_KEY,
@@ -37,7 +39,7 @@ import {
   rooted,
 } from "./shared/gateway.ts";
 import type { Clock, Failure, Hold, Outcome, Policy } from "./shared/retry.ts";
-import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
+import { gatewayClientOrRefusal, runWorker, windowed } from "./shared/runner.mts";
 import { errorCode, firstLine, until } from "./shared/stream.mts";
 
 export type { Classification, ClassifyRequest } from "./classify/backend.ts";
@@ -58,7 +60,7 @@ const HELP: HelpText = {
     "429, 408, 5xx, connection or timeout failure is tried again with exponential backoff and " +
     "full jitter, the route's Retry-After honoured within --backoff-cap, and a request whose " +
     "attempts are spent is recorded with failure set, not fatal. A Retry-After past the cap is a " +
-    "budget hold: the request is recorded with hold set, the seconds and the budget class, for the " +
+    "budget hold: the request is recorded with hold set, the reset instant and the budget class, for the " +
     "caller to wait out and ask again",
   input: ["requests.jsonl", "the requests to answer"],
   footer: {
@@ -95,7 +97,7 @@ const validateRequest = AJV.compile<ClassifyRequest>(classifyRequestSchema);
 const validateClassification = AJV.compile<Classification>(classificationSchema);
 
 /** The flags, as commander hands them to `main`. */
-interface Flags extends RetryFlags {
+interface Flags extends RetryFlags, WindowFlag {
   readonly model: string;
 }
 
@@ -118,6 +120,9 @@ export interface ClassifyOptions {
 
   /** The sleep, the random number and the wall clock the retries use; the real ones when absent. */
   readonly clock?: Clock;
+
+  /** How many requests are answered at once, their records in request order; one when absent. */
+  readonly window?: number;
 }
 
 /** The PNG at `path` as a data URL. A path that cannot be read is refused by its code. */
@@ -299,7 +304,7 @@ async function answered(
 /**
  * Answer every request in order with the model asked for, through the backend `options.catalog`
  * gives its id, the repository's own catalog when none is given. One call per request answers all
- * of its questions.
+ * of its questions, up to `options.window` calls at once.
  *
  * @yields one record per request, in request order, each as soon as its route answers, its
  *   attempts are spent, then with failure set and no answers, or the route holds it, then with
@@ -316,15 +321,13 @@ export async function* classify(
 ): AsyncGenerator<Classification> {
   const backend = backendFor(options.model, options.catalog ?? DECISION_MODELS);
   const routed = { ...options, client: rooted(options.client, backend.route) };
-  let line = 0;
 
-  for await (const request of until(requests, options.signal)) {
-    line += 1;
-    const record = await answered(request, line, backend, routed);
-    if (record === undefined) return;
-
-    yield record;
-  }
+  yield* windowed(
+    until(requests, options.signal),
+    (request, line) => answered(request, line, backend, routed),
+    options.window ?? 1,
+    options.signal,
+  );
 }
 
 /** The command past its flags: an empty model id and the environment refused before any output, then the run the workers share. */
@@ -337,16 +340,24 @@ async function main(path: string, flags: Flags, program: Command): Promise<void>
     failure: (message, line) => new ClassifyError(message, line),
     fields: (error) => ({ line: error.line }),
     records: (requests: AsyncIterable<ClassifyRequest>, signal) =>
-      classify(requests, { model: flags.model, client, signal, policy: policyOf(flags) }),
+      classify(requests, {
+        model: flags.model,
+        client,
+        signal,
+        policy: policyOf(flags),
+        window: flags.window,
+      }),
   });
 }
 
 if (import.meta.main) {
-  await withRetryOptions(
-    command(HELP).requiredOption(
-      MODEL_FLAG,
-      `${DECISION_MODEL_HELP}, or a chat model that supports Structured Outputs (a JSON schema ` +
-        "response format) and, when images are given, vision (POST /chat/completions)",
+  await withWindowOption(
+    withRetryOptions(
+      command(HELP).requiredOption(
+        MODEL_FLAG,
+        `${DECISION_MODEL_HELP}, or a chat model that supports Structured Outputs (a JSON schema ` +
+          "response format) and, when images are given, vision (POST /chat/completions)",
+      ),
     ),
   )
     .action(main)

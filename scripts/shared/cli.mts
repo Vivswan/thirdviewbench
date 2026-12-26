@@ -61,6 +61,11 @@ export interface RetryFlags {
   readonly backoffCap: number;
 }
 
+/** The window flag, as commander hands it over: the requests handled at once. */
+export interface WindowFlag {
+  readonly window: number;
+}
+
 /** What a script's help says beyond its flags. */
 export interface HelpText {
   /** The paragraph under the usage line. */
@@ -195,6 +200,16 @@ function wholeNumber(text: string): number {
   return Number(digits);
 }
 
+/** A whole number, one or more, for a flag; anything else is refused as commander refuses an invalid argument. */
+function atLeastOne(text: string): number {
+  const digits = text.trim();
+  if (!WHOLE_NUMBER.test(digits) || !Number.isFinite(Number(digits)) || Number(digits) < 1) {
+    throw new InvalidArgumentError("a whole number, one or more");
+  }
+
+  return Number(digits);
+}
+
 /** A number of seconds, zero or more, decimals allowed, for a flag; anything else is refused as commander refuses an invalid argument. */
 function seconds(text: string): number {
   const figure = text.trim();
@@ -212,6 +227,19 @@ export function policyOf(flags: RetryFlags): Policy {
     backoffMs: Math.round(flags.backoff * 1000),
     capMs: Math.round(flags.backoffCap * 1000),
   };
+}
+
+/** `program` with the window flag every worker takes: how many requests it handles at once, one unless told more, the records in request order either way. */
+export function withWindowOption(program: Command): Command {
+  return program.addOption(
+    new Option(
+      "--window <n>",
+      "the requests handled at once, each a call or a browser context of its own, the records " +
+        "written in request order",
+    )
+      .argParser(atLeastOne)
+      .default(1),
+  );
 }
 
 /** `program` with the three retry flags every worker that posts to the gateway takes, their defaults the owner's numbers. */

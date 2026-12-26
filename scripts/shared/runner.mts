@@ -1,7 +1,9 @@
 // The run of a worker's command, which classify, draft and embed share: the requests parsed line by line as
-// they arrive, each record written before the next line is read, a reader that leaves ending the
-// run quietly, and a failure of the worker's own as one JSON line on stderr at EXIT_FAILED. The
-// worker brings its failure class, the fields its stderr line carries, and its records.
+// they arrive, up to a window of them handled at once with their records written in request order and
+// none once the run is aborted, a reader that leaves ending the run quietly, and a failure of the
+// worker's own as one JSON line on stderr at EXIT_FAILED. The worker brings its failure class, the
+// fields its stderr line carries, and its records. The window itself is here too, for every worker,
+// render included.
 
 import type { Command } from "commander";
 import type OpenAI from "openai";
@@ -64,6 +66,152 @@ async function* readRequests<Request, Failure extends Error>(
   }
 }
 
+/** Which settled first: the earliest handle in flight, or the pull of the next item. */
+type Settled = "head" | "pulled";
+
+/** The handles in flight, at most the window's size, and the one pull of the next item outstanding, so whichever settles first is taken first; nothing more once the signal aborts. */
+class Window<Item, Result> {
+  readonly inFlight: Promise<Result | undefined>[] = [];
+  pull: Promise<IteratorResult<Item>> | undefined;
+  exhausted = false;
+  line = 0;
+
+  constructor(
+    readonly iterator: AsyncIterator<Item>,
+    readonly handle: (item: Item, line: number) => Promise<Result | undefined>,
+    readonly size: number,
+    readonly signal?: AbortSignal,
+  ) {}
+
+  /** Whether the run was aborted, after which nothing is pulled, started or taken. */
+  get aborted(): boolean {
+    return this.signal?.aborted === true;
+  }
+
+  /** Whether a result is still to come: the run not aborted, and an item in flight or more to pull. */
+  get open(): boolean {
+    return !this.aborted && (!this.exhausted || this.inFlight.length > 0);
+  }
+
+  /** Start the next pull while a slot is free, the source has more, and no pull is outstanding; a next() that throws instead of rejecting is taken as a rejection, so it is delivered in its turn. */
+  pulling(): void {
+    if (this.exhausted || this.pull !== undefined || this.inFlight.length >= this.size) return;
+
+    try {
+      this.pull = this.iterator.next();
+    } catch (error) {
+      this.pull = Promise.reject(error);
+    }
+  }
+
+  /** Wait for whichever settles first, the earliest handle or the pull, without taking either. */
+  async settled(): Promise<Settled> {
+    const racing: Promise<Settled>[] = [];
+    const head = this.inFlight[0];
+    if (head !== undefined)
+      racing.push(
+        head.then(
+          () => "head",
+          () => "head",
+        ),
+      );
+    if (this.pull !== undefined)
+      racing.push(
+        this.pull.then(
+          () => "pulled",
+          () => "pulled",
+        ),
+      );
+
+    return Promise.race(racing);
+  }
+
+  /** Put `promise` in flight, its rejection kept for its turn rather than reported unhandled. */
+  flown(promise: Promise<Result | undefined>): void {
+    promise.catch(() => undefined);
+    this.inFlight.push(promise);
+  }
+
+  /** Take the settled pull: the next item into flight under its line, the source's end as exhausted, or the source's failure as a rejection in that item's turn; an item pulled as the run aborted is never started. */
+  async taken(): Promise<void> {
+    if (this.pull === undefined) return;
+
+    const pulled = this.pull;
+    this.pull = undefined;
+    try {
+      const next = await pulled;
+      if (next.done === true || this.aborted) {
+        this.exhausted = true;
+        return;
+      }
+
+      this.line += 1;
+      this.flown(this.handle(next.value, this.line));
+    } catch (error) {
+      this.exhausted = true;
+      this.flown(Promise.reject(error));
+    }
+  }
+
+  /** The next result in the items' order, pulling and starting along the way, or undefined once the run is over: the source spent and nothing in flight, or the run aborted, when the head is left untaken, a rejection included. */
+  async next(): Promise<Result | undefined> {
+    while (this.open) {
+      this.pulling();
+      if ((await this.settled()) === "pulled") {
+        await this.taken();
+        continue;
+      }
+
+      if (this.aborted) return undefined;
+
+      return await this.inFlight.shift();
+    }
+
+    return undefined;
+  }
+
+  /** The source's own return on an early exit, as for await has it: awaited, unless a pull is still pending, behind which it would queue, so then it is only started. */
+  async closed(): Promise<void> {
+    if (this.pull === undefined) await this.iterator.return?.();
+    else void Promise.resolve(this.iterator.return?.()).catch(() => undefined);
+  }
+}
+
+/**
+ * `handle` over each item of `source`, up to `window` at once, the results yielded in the items'
+ * order: a result as soon as the earliest handle settles, an item pulled only while a slot is free
+ * and one pull at a time, a handle's rejection thrown in its turn after every result before it, and
+ * the source's own failure on a pull thrown in that item's turn too. An undefined result, a handle
+ * that saw the run abort, ends the run, as does `signal` aborting: nothing more is pulled or started.
+ *
+ * @param handle - the item's handler, given the item's 1-based line
+ * @throws {RangeError} `window` is not a whole number of one or more, before any pull
+ */
+export async function* windowed<Item, Result>(
+  source: AsyncIterable<Item>,
+  handle: (item: Item, line: number) => Promise<Result | undefined>,
+  window: number,
+  signal?: AbortSignal,
+): AsyncGenerator<Result> {
+  if (!Number.isInteger(window) || window < 1) {
+    throw new RangeError(`a window is a whole number of requests, one or more, not ${window}`);
+  }
+
+  const flight = new Window(source[Symbol.asyncIterator](), handle, window, signal);
+
+  try {
+    while (flight.open) {
+      const result = await flight.next();
+      // A result settled as the run aborted stays unwritten: the records before the abort are the run's whole output.
+      if (result === undefined || flight.aborted) return;
+
+      yield result;
+    }
+  } finally {
+    await flight.closed();
+  }
+}
+
 /** The gateway client, or the refusal naming the eval line that sets what is missing. */
 export function gatewayClientOrRefusal(program: Command, env: NodeJS.ProcessEnv): OpenAI {
   try {
@@ -118,5 +266,7 @@ export async function runWorker<Request, Written, Failure extends Error>(
     };
     console.error(JSON.stringify(line));
     process.exitCode = EXIT_FAILED;
+    // The requests still in flight beside the failed one end now: their records would never be written.
+    reader.abort();
   }
 }

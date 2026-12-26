@@ -26,10 +26,11 @@ export interface Canned {
   readonly headers?: Record<string, string>;
 }
 
-/** A loopback route answering its calls in order, counting them, stopped when disposed. */
+/** A loopback route answering its calls in order, counting them and the most in flight at once, stopped when disposed. */
 export interface Loopback extends Disposable {
   readonly port: number;
   readonly calls: () => number;
+  readonly peak: () => number;
 }
 
 /** The HTTP answer `canned` stands for, its body the file under `folder`. */
@@ -40,22 +41,39 @@ export function answerOf(folder: string, canned: Canned): Response {
   });
 }
 
-/** A loopback route answering its calls in order from the canned replies under `folder`, each after `delayMs`; a call past the last is a 404. */
-export function serve(folder: string, answers: readonly Canned[], delayMs = 0): Loopback {
+/** A loopback route answering its calls in order from the canned replies under `folder`, each after `delayMs`, a number or a function of the call's 1-based number; a call past the last is a 404. */
+export function serve(
+  folder: string,
+  answers: readonly Canned[],
+  delayMs: number | ((call: number) => number) = 0,
+): Loopback {
   let calls = 0;
+  let inFlight = 0;
+  let peak = 0;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch() {
       const canned = answers[calls];
       calls += 1;
-      await Bun.sleep(delayMs);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      try {
+        await Bun.sleep(typeof delayMs === "number" ? delayMs : delayMs(calls));
+      } finally {
+        inFlight -= 1;
+      }
       if (canned === undefined) return new Response("no canned answer", { status: 404 });
       return answerOf(folder, canned);
     },
   });
 
-  return { port: server.port ?? 0, calls: () => calls, [Symbol.dispose]: () => server.stop(true) };
+  return {
+    port: server.port ?? 0,
+    calls: () => calls,
+    peak: () => peak,
+    [Symbol.dispose]: () => server.stop(true),
+  };
 }
 
 /** The script's whole environment for a run against `server`: PATH and HOME, the gateway's three variables with the URL pointed at the loopback, then `env`; nothing else of the test's own reaches it. */

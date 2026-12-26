@@ -13,21 +13,37 @@ import sys
 import threading
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
+from helpers.audit import FakeClock
 
-from thirdviewbench.audit.retry import RETRY_AFTER_GRAIN, Clock, RunHold, pause
+from thirdviewbench.audit.retry import (
+    RETRY_AFTER_GRAIN,
+    Clock,
+    Held,
+    RunHold,
+    begun,
+    pause,
+)
 from thirdviewbench.contracts.classify import Hold
 
-# A hold of the gateway's kind, far past any cap.
-LONG = Hold(seconds=2000, budget=None)
+# The gated clock's start, and a hold of the gateway's kind resetting far past any cap from there.
+START = 100.0
+LONG = Hold(reset_at=START + 2000.0, budget=None)
+
+
+def resetting(instant: float) -> Hold:
+    """A hold naming `instant` as its reset, as the worker stamps it from its clock and the route's Retry-After."""
+
+    return Hold(reset_at=instant, budget=None)
 
 
 class GatedClock:
     """A clock whose sleeps block until the test opens its gate, so threads can be caught inside one pause: the time stands still until then, and each sleep that ends moves it to that sleep's end, never back, unless the run was stopped."""
 
     def __init__(self) -> None:
-        self.time = 100.0
+        self.time = START
         self.waits: list[float] = []
         self.arrived = threading.Semaphore(0)
         self.gate = threading.Event()
@@ -76,11 +92,17 @@ class JumpingClock:
         self.local = threading.local()
 
     def now(self) -> float:
-        """The time, logged under the session's name with the hold it is taking, if any."""
+        """The time, logged under the session's name with the reset instant of the hold it is taking, if any."""
 
         with self.lock:
             self.log.append((self.local.name, "read", self.local.taking, self.time))
             self.local.last = self.time
+            return self.time
+
+    def peek(self) -> float:
+        """The time as the worker reads its own clock, unlogged, which a hold's reset instant counts from."""
+
+        with self.lock:
             return self.time
 
     def sleep(self, seconds: float, stop: threading.Event) -> None:
@@ -113,10 +135,13 @@ class JumpingClock:
 def replayed(
     log: Sequence[tuple[str, str, float | None, float]],
 ) -> tuple[dict[str, list[bool]], list[str]]:
-    """The run hold's rule replayed over the readings in lock order: which take began a pause, and the waits that returned with no reading of their own or with the deadline ahead and no stop yet.
+    """The run hold's rule replayed over the readings in lock order, each take's reading beside the reset instant it took: which take began a pause, and the waits that returned with no reading of their own or with the deadline ahead and no stop yet.
 
     Every wait reads the clock against the deadline at least once, its last reading the one it
     returned on, so a return with no reading since the session's last is a wait that did nothing.
+
+    A hold whose reset has passed by the take's reading begins nothing, and one within the grain
+    of a pause in effect joins it.
 
     Returns:
         Per session, whether each of its holds began a pause, and the faults.
@@ -141,10 +166,13 @@ def replayed(
         elif taking is None:
             last_read[name] = (time, deadline)
         else:
-            joined = time < deadline and time + taking <= deadline + RETRY_AFTER_GRAIN
+            stale = taking <= time
+            joined = stale or (
+                time < deadline and taking <= deadline + RETRY_AFTER_GRAIN
+            )
             began.setdefault(name, []).append(not joined)
             if not joined:
-                deadline = time + taking
+                deadline = taking
 
     return began, faults
 
@@ -162,7 +190,7 @@ def test_one_pause_serves_a_sleeper_a_sender_and_a_hold_mid_pause_and_a_later_de
     run_hold = RunHold()
     stop = threading.Event()
 
-    def sleeper() -> bool:
+    def sleeper() -> float | None:
         began = run_hold.take(LONG, clock.clock())
         run_hold.wait(clock.clock(), stop)
         return began
@@ -176,31 +204,31 @@ def test_one_pause_serves_a_sleeper_a_sender_and_a_hold_mid_pause_and_a_later_de
         assert clock.sleeping(1)
         two = pool.submit(sender)
         assert clock.sleeping(1)
-        joined = run_hold.take(Hold(seconds=1985, budget=None), clock.clock())
+        joined = run_hold.take(resetting(START + 1985), clock.clock())
         clock.gate.set()
         freed = (one.result(timeout=5), two.result(timeout=5))
 
-    later = run_hold.take(Hold(seconds=1800, budget=None), clock.clock())
+    later = run_hold.take(resetting(clock.time + 1800), clock.clock())
 
-    assert (freed, joined, later) == ((True, 2100.0), False, True)
+    assert (freed, joined, later) == ((2000.0, 2100.0), None, 1800.0)
     assert (clock.waits, clock.time) == ([2000.0, 2000.0], 2100.0)
 
 
 def test_identical_holds_a_few_ticks_apart_join_one_pause_and_one_past_the_grain_begins_another() -> (
     None
 ):
-    """Two responses with one Retry-After a few ticks apart name one reset: the second joins with no second hold and no extra sleep, while one ending more than a second past the deadline begins another, slept out by the same waiter.
+    """Two responses with one Retry-After a few ticks apart name one reset: the second joins with no second hold and no extra sleep, while one resetting more than a second past the deadline begins another, slept out by the same waiter.
 
-    Retry-After counts whole seconds, so ends within a second of each other are one reset. Read
-    to the millisecond, the later arrival would be a second hold in counts and a sleep of a few
-    ticks after the first.
+    Retry-After counts whole seconds, so reset instants within a second of each other are one
+    reset. Read to the millisecond, the later arrival would be a second hold in counts and a sleep
+    of a few ticks after the first.
     """
 
     clock = GatedClock()
     run_hold = RunHold()
     stop = threading.Event()
 
-    def sleeper() -> bool:
+    def sleeper() -> float | None:
         began = run_hold.take(LONG, clock.clock())
         run_hold.wait(clock.clock(), stop)
         return began
@@ -209,13 +237,13 @@ def test_identical_holds_a_few_ticks_apart_join_one_pause_and_one_past_the_grain
         one = pool.submit(sleeper)
         assert clock.sleeping(1)
         clock.time += 0.025
-        joined = run_hold.take(LONG, clock.clock())
+        joined = run_hold.take(resetting(clock.time + 2000), clock.clock())
         clock.time += 1.0
-        later = run_hold.take(LONG, clock.clock())
+        later = run_hold.take(resetting(clock.time + 2000), clock.clock())
         clock.gate.set()
         began = one.result(timeout=5)
 
-    assert (began, joined, later) == (True, False, True)
+    assert (began, joined, later) == (2000.0, None, 2000.0)
     assert clock.waits == pytest.approx([2000.0, 1.025])
 
 
@@ -225,7 +253,7 @@ def test_identical_holds_a_few_ticks_apart_join_one_pause_and_one_past_the_grain
 def test_a_hold_after_the_pause_ended_begins_its_own_whatever_the_expired_deadline(
     seconds: float,
 ) -> None:
-    """A hold answered to a request sent once a pause ended must begin a pause of its own, with a sleep of its own, though its end falls within a second of the expired deadline: the grain joins holds to a pause in effect alone.
+    """A hold answered to a request sent once a pause ended must begin a pause of its own, with a sleep of its own, though its reset falls within a second of the expired deadline: the grain joins holds to a pause in effect alone.
 
     Under a quarter-second cap, two consecutive 429s asking half a second each, the second to a
     request sent after the first pause ended, were one hold and one sleep: the second joined the
@@ -240,17 +268,17 @@ def test_a_hold_after_the_pause_ended_begins_its_own_whatever_the_expired_deadli
 
     began = []
     for _response in range(2):
-        began.append(run_hold.take(Hold(seconds=seconds, budget=None), clock.clock()))
+        began.append(run_hold.take(resetting(clock.time + seconds), clock.clock()))
         run_hold.wait(clock.clock(), stop)
         clock.time += 0.02
 
-    assert (began, clock.waits) == ([True, True], [seconds, seconds])
+    assert (began, clock.waits) == ([seconds, seconds], [seconds, seconds])
 
 
 def test_a_hold_after_the_deadline_passed_with_no_reading_to_let_it_go_begins_its_own() -> (
     None
 ):
-    """A hold taken after the deadline passed but before any wait read it, every session mid-request at the reset, must begin its own pause though its end is within the grain of the stale deadline: the clock tells the pause in effect.
+    """A hold taken after the deadline passed but before any wait read it, every session mid-request at the reset, must begin its own pause though its reset is within the grain of the stale deadline: the clock tells the pause in effect.
 
     Told by the kept deadline alone, the hold would join a pause long over, and the resend would
     go out at once.
@@ -259,19 +287,60 @@ def test_a_hold_after_the_deadline_passed_with_no_reading_to_let_it_go_begins_it
     clock = GatedClock()
     clock.gate.set()
     run_hold = RunHold()
-    short = Hold(seconds=0.5, budget=None)
 
-    first = run_hold.take(short, clock.clock())
+    first = run_hold.take(resetting(clock.time + 0.5), clock.clock())
     clock.time += 0.52
-    second = run_hold.take(short, clock.clock())
+    second = run_hold.take(resetting(clock.time + 0.5), clock.clock())
 
-    assert (first, second, run_hold.deadline) == (True, True, pytest.approx(101.02))
+    assert (first, second, run_hold.deadline) == (
+        0.5,
+        pytest.approx(0.5),
+        pytest.approx(101.02),
+    )
+
+
+def test_a_hold_whose_reset_has_passed_begins_nothing_and_leaves_the_deadline() -> None:
+    """A hold read after its reset instant begins no pause and records nothing, where one naming a reset ahead begins its own.
+
+    Delivered behind a slow sibling or read after the pause it named ended, the reset is over: there
+    is nothing to wait, and the request goes out again at once. Taken as a pause of its own, the
+    stale hold would be said and counted a second time for one reset, with nothing left to sleep.
+    """
+
+    clock = GatedClock()
+    clock.gate.set()
+    run_hold = RunHold()
+    stop = threading.Event()
+
+    stale = run_hold.take(resetting(clock.time - 0.5), clock.clock())
+    run_hold.wait(clock.clock(), stop)
+    began = run_hold.take(resetting(clock.time + 2), clock.clock())
+    run_hold.wait(clock.clock(), stop)
+    late = run_hold.take(resetting(clock.time - 0.1), clock.clock())
+    ahead = run_hold.take(resetting(clock.time + 0.5), clock.clock())
+
+    assert (stale, began, late, ahead) == (None, 2.0, None, 0.5)
+    assert (clock.waits, run_hold.deadline) == ([2.0], pytest.approx(START + 2.5))
+
+
+def test_the_pause_said_is_the_one_begun_from_the_reading_that_began_it() -> None:
+    """The seconds a Held carries come from the reading that began the pause, never a later one: on a clock that moves between readings, a reset ten seconds ahead is said as ten.
+
+    Said from a reading of its own after the take, on a clock moving thirty seconds per reading, the
+    same hold came out as twenty seconds past.
+    """
+
+    hold = resetting(10.0)
+
+    said = list(begun(RunHold(), hold, FakeClock().clock(), Path("classify.mts")))
+
+    assert said == [Held(hold, 10.0)]
 
 
 def test_a_later_hold_taken_while_the_waiters_sleep_keeps_every_one_to_the_new_deadline() -> (
     None
 ):
-    """A hold with a later end taken while the waiters sleep must hold the pause to the new deadline for every one of them: each wakes at the old deadline, reads the new one and sleeps the rest, freed at the new deadline and never at the old.
+    """A hold with a later reset taken while the waiters sleep must hold the pause to the new deadline for every one of them: each wakes at the old deadline, reads the new one and sleeps the rest, freed at the new deadline and never at the old.
 
     A waiter that took its first reading for the whole pause would be out against a live deadline
     moved under its feet.
@@ -281,7 +350,7 @@ def test_a_later_hold_taken_while_the_waiters_sleep_keeps_every_one_to_the_new_d
     run_hold = RunHold()
     stop = threading.Event()
 
-    def sleeper() -> bool:
+    def sleeper() -> float | None:
         began = run_hold.take(LONG, clock.clock())
         run_hold.wait(clock.clock(), stop)
         return began
@@ -295,12 +364,12 @@ def test_a_later_hold_taken_while_the_waiters_sleep_keeps_every_one_to_the_new_d
         assert clock.sleeping(1)
         two = pool.submit(sender)
         assert clock.sleeping(1)
-        moved = run_hold.take(Hold(seconds=3900, budget=None), clock.clock())
+        moved = run_hold.take(resetting(clock.time + 3900), clock.clock())
         clock.gate.set()
         freed = (one.result(timeout=5), two.result(timeout=5))
 
     # Both sleep the first pause, and whichever wakes first sleeps the rest, which the jump spares the other.
-    assert (freed, moved) == ((True, 4000.0), True)
+    assert (freed, moved) == ((2000.0, 4000.0), 3900.0)
     assert (clock.waits[:2], set(clock.waits[2:])) == ([2000.0, 2000.0], {1900.0})
 
 
@@ -351,7 +420,7 @@ def test_a_hold_past_the_longest_event_wait_is_slept_in_pieces_none_past_it() ->
     stop = threading.Event()
     longest = threading.TIMEOUT_MAX
 
-    run_hold.take(Hold(seconds=1e10, budget=None), clock.clock())
+    run_hold.take(resetting(clock.time + 1e10), clock.clock())
     run_hold.wait(clock.clock(), stop)
 
     assert clock.waits == [longest, 1e10 - longest]
@@ -396,11 +465,12 @@ def test_random_holds_senders_moves_and_a_stop_across_threads_keep_every_rule(
                 continue
 
             if op == "hold":
-                seconds = rng.choice([0.5, 1.0, 2.0, 2.5, 5.0, 60.0])
-                clock.local.taking = seconds
-                began = run_hold.take(Hold(seconds=seconds, budget=None), clock.clock())
+                # The reset instant as the worker stamps it: its own reading of the clock, before the take's, plus the route's ask.
+                reset = clock.peek() + rng.choice([0.5, 1.0, 2.0, 2.5, 5.0, 60.0])
+                clock.local.taking = reset
+                began = run_hold.take(resetting(reset), clock.clock())
                 clock.local.taking = None
-                actual[name].append(began)
+                actual[name].append(began is not None)
 
             run_hold.wait(clock.clock(), stop)
             clock.note("returned")

@@ -19,7 +19,9 @@ import {
   policyOf,
   type RetryFlags,
   refuse,
+  type WindowFlag,
   withRetryOptions,
+  withWindowOption,
 } from "./shared/cli.mts";
 import {
   ENV_API_KEY,
@@ -30,7 +32,7 @@ import {
   rooted,
 } from "./shared/gateway.ts";
 import type { Clock, Hold, Policy } from "./shared/retry.ts";
-import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
+import { gatewayClientOrRefusal, runWorker, windowed } from "./shared/runner.mts";
 import { firstLine, until, wellFormedJson } from "./shared/stream.mts";
 
 /** One request, the shape generated/draft.schema.ts declares. */
@@ -111,7 +113,7 @@ const validateDraft = AJV.compile<Draft>(draftSchema);
 const REPLY_VALIDATORS = new Map<string, ValidateFunction>();
 
 /** The flags, as commander hands them to `main`. */
-interface Flags extends RetryFlags {
+interface Flags extends RetryFlags, WindowFlag {
   readonly model: string;
 }
 
@@ -131,6 +133,9 @@ export interface DraftOptions {
 
   /** The sleep, the random number and the wall clock the retries use; the real ones when absent. */
   readonly clock?: Clock;
+
+  /** How many requests are answered at once, their records in request order; one when absent. */
+  readonly window?: number;
 }
 
 /** What the route answered for one request, read off the chat completion. */
@@ -449,15 +454,12 @@ export async function* draft(
   options: DraftOptions,
 ): AsyncGenerator<Draft> {
   const routed = { ...options, client: rooted(options.client, ROUTE) };
-  let line = 0;
-
-  for await (const request of until(requests, options.signal)) {
-    line += 1;
-    const record = await drafted(request, line, routed);
-    if (record === undefined) return;
-
-    yield record;
-  }
+  yield* windowed(
+    until(requests, options.signal),
+    (request, line) => drafted(request, line, routed),
+    options.window ?? 1,
+    options.signal,
+  );
 }
 
 /** The command past its flags: an empty or decision model id and the environment refused before any output, then the run the workers share. */
@@ -473,13 +475,24 @@ async function main(path: string, flags: Flags, program: Command): Promise<void>
     failure: (message, line) => new DraftError(message, line),
     fields: (error) => ({ line: error.line, id: error.id }),
     records: (requests: AsyncIterable<DraftRequest>, signal) =>
-      draft(requests, { model: flags.model, client, signal, policy: policyOf(flags) }),
+      draft(requests, {
+        model: flags.model,
+        client,
+        signal,
+        policy: policyOf(flags),
+        window: flags.window,
+      }),
   });
 }
 
 if (import.meta.main) {
-  await withRetryOptions(
-    command(HELP).requiredOption(MODEL_FLAG, "a chat model of the gateway, POST /chat/completions"),
+  await withWindowOption(
+    withRetryOptions(
+      command(HELP).requiredOption(
+        MODEL_FLAG,
+        "a chat model of the gateway, POST /chat/completions",
+      ),
+    ),
   )
     .action(main)
     .parseAsync();

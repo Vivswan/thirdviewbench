@@ -46,6 +46,8 @@ const OK: Canned = { file: "decisions.json" };
 const UNAVAILABLE: Canned = { file: "unavailable.json", status: 503 };
 const RATE_LIMITED: Canned = { file: "rate-limited.json", status: 429 };
 const NOW = Date.UTC(2026, 0, 3, 9, 0, 0);
+// The same instant in seconds, which a hold's reset instant counts from.
+const NOW_S = NOW / 1000;
 const ANSWERED = EXPECTED[0] as Answered;
 const CHAT_ANSWERED = EXPECTED[2] as Answered;
 const SPENT = EXPECTED[4] as Spent;
@@ -85,28 +87,28 @@ const HOLD_FORMS: readonly {
     name: "delay-seconds past the cap",
     status: 429,
     headers: { "retry-after": "61" },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
   {
     name: "a 503 past the cap, held like a 429",
     status: 503,
     headers: { "retry-after": "61" },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
   {
     name: "a 403 past the cap, held where the status alone is refused",
     status: 403,
     headers: { "retry-after": "61" },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
   {
     name: "retry-after-ms past the cap, the seconds fractional",
     status: 429,
     headers: { "retry-after-ms": "60500" },
-    hold: { seconds: 60.5, budget: null },
+    hold: { reset_at: NOW_S + 60.5, budget: null },
     sleeps: [],
   },
   {
@@ -127,21 +129,21 @@ const HOLD_FORMS: readonly {
     name: "the IMF-fixdate past the cap",
     status: 429,
     headers: { "retry-after": new Date(NOW + 61_000).toUTCString() },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
   {
     name: "the RFC 850 form past the cap",
     status: 429,
     headers: { "retry-after": "Saturday, 03-Jan-26 09:01:01 GMT" },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
   {
     name: "the asctime form past the cap",
     status: 429,
     headers: { "retry-after": "Sat Jan  3 09:01:01 2026" },
-    hold: { seconds: 61, budget: null },
+    hold: { reset_at: NOW_S + 61, budget: null },
     sleeps: [],
   },
 ];
@@ -376,7 +378,7 @@ test("a 429 with Retry-After then a 200: one retry after the route's own delay, 
   });
 });
 
-test("a 429 whose Retry-After is past the cap is a hold, not a sleep or a spent request: one call, the held record with the seconds and the budget class, the per-user part never kept, the class read from each form of the header", async () => {
+test("a 429 whose Retry-After is past the cap is a hold, not a sleep or a spent request: one call, the held record with the reset instant and the budget class, the per-user part never kept, the class read from each form of the header", async () => {
   const held = { ...RATE_LIMITED, headers: BUDGET_HEADERS };
 
   const outcome = await attempted([held, OK]);
@@ -384,7 +386,7 @@ test("a 429 whose Retry-After is past the cap is a hold, not a sleep or a spent 
   for (const { header } of BUDGET_FORMS) {
     const headers = { "retry-after": "2000", "x-ratelimit-exceeded": header };
     const { records } = await attempted([{ ...RATE_LIMITED, headers }, OK]);
-    budgets.push({ header, budget: records[0]?.hold?.budget ?? null });
+    budgets.push({ header, hold: records[0]?.hold ?? null });
   }
 
   expect({ ...outcome, leaked: JSON.stringify(outcome.records).includes("u-0001") }).toEqual({
@@ -393,10 +395,15 @@ test("a 429 whose Retry-After is past the cap is a hold, not a sleep or a spent 
     sleeps: [],
     leaked: false,
   });
-  expect(budgets).toEqual(BUDGET_FORMS);
+  expect(budgets).toEqual(
+    BUDGET_FORMS.map(({ header, budget }) => ({
+      header,
+      hold: { reset_at: NOW_S + 2000, budget },
+    })),
+  );
 });
 
-test("the hold is read from Retry-After, not from x-ratelimit-user-retry-after: with the two apart, the record carries Retry-After's seconds past the cap, and Retry-After within the cap is the sleep as today", async () => {
+test("the hold is read from Retry-After, not from x-ratelimit-user-retry-after: with the two apart, the record carries Retry-After's reset past the cap, and Retry-After within the cap is the sleep as today", async () => {
   const apart = {
     ...RATE_LIMITED,
     headers: { "retry-after": "2000", "x-ratelimit-user-retry-after": "7" },
@@ -407,7 +414,11 @@ test("the hold is read from Retry-After, not from x-ratelimit-user-retry-after: 
   };
 
   expect([await attempted([apart, OK]), await attempted([within, OK])]).toEqual([
-    { records: [{ ...HELD, hold: { seconds: 2000, budget: null } }], calls: 1, sleeps: [] },
+    {
+      records: [{ ...HELD, hold: { reset_at: NOW_S + 2000, budget: null } }],
+      calls: 1,
+      sleeps: [],
+    },
     { records: [answeredAfter(2)], calls: 2, sleeps: [5000] },
   ]);
 });
@@ -436,9 +447,9 @@ test("what else is a hold: the ask in every form, a sleep up to the cap and a ho
   expect([forms, { ...refused, calls: declined.calls() }, last, afterOne]).toEqual([
     HOLD_FORMS.map(({ name, hold, sleeps }) => ({ name, hold, sleeps })),
     { message: `${ROUTE}: 403 The route declined.`, line: 1, calls: 1 },
-    { records: [{ ...HELD, hold: { seconds: 61, budget: null } }], calls: 1, sleeps: [] },
+    { records: [{ ...HELD, hold: { reset_at: NOW_S + 61, budget: null } }], calls: 1, sleeps: [] },
     {
-      records: [{ ...HELD, hold: { seconds: 61, budget: null }, attempts: 2 }],
+      records: [{ ...HELD, hold: { reset_at: NOW_S + 61, budget: null }, attempts: 2 }],
       calls: 2,
       sleeps: [1000],
     },
@@ -698,7 +709,7 @@ test("--backoff-cap 2 makes a Retry-After of 30 a hold and sleeps a Retry-After 
   });
 
   expect([held.records, held.sleeps, slept.sleeps, halved.sleeps]).toEqual([
-    [{ ...HELD, hold: { seconds: 30, budget: null } }],
+    [{ ...HELD, hold: { reset_at: NOW_S + 30, budget: null } }],
     [],
     [2000],
     [500],
@@ -713,18 +724,25 @@ test("through the command, --backoff-cap 0.5 makes a Retry-After of 30 a held re
   using server = serve(RESPONSES, [held, OK]);
 
   const started = performance.now();
+  const before = Date.now() / 1000;
   const result = await run(SCRIPT, ["--model", DECISIONS, "--backoff-cap", "0.5"], {
     stdin: `${TEXT_LINE}\n${TEXT_LINE}\n`,
     env: loopbackEnv(server),
   });
+  const after = Date.now() / 1000;
   const elapsed = performance.now() - started;
+  const [heldLine = "", ...rest] = result.stdout.split("\n");
+  const written = JSON.parse(heldLine) as HeldRecord;
+  const reset = written.hold.reset_at;
 
-  expect({ ...result, calls: server.calls() }).toEqual({
+  expect({ ...result, stdout: rest.join("\n"), written, calls: server.calls() }).toEqual({
     exitCode: 0,
-    stdout: `${JSON.stringify({ ...HELD, hold: { seconds: 30, budget: "example-budget" } })}\n${JSON.stringify(ANSWERED)}\n`,
+    stdout: `${JSON.stringify(ANSWERED)}\n`,
+    written: { ...HELD, hold: { reset_at: reset, budget: "example-budget" } },
     stderr: "",
     calls: 2,
   });
+  expect(before + 30 <= reset && reset <= after + 30).toBe(true);
   expect(elapsed < 10_000).toBe(true);
 }, 15_000);
 

@@ -10,6 +10,8 @@
 //   [timeout x<k>]  the same for the first k requests that carry this text, then answered. The
 //                   count is kept under $STAND_IN_COUNTS, one file per marker and text, across
 //                   processes
+// --window is taken as the real worker takes it and changes nothing here: the records come in
+// order whatever the window, and no reply takes time.
 
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -36,16 +38,22 @@ const validateRender = AJV.compile<Render>(renderSchema);
 type RenderRequest = FromSchema<typeof renderRequestSchema>;
 type Render = FromSchema<typeof renderSchema>;
 
-function fail(error: string): never {
-  const report: FailureLine = { error, path: "-", kind: "refused" };
+function fail(error: string, line?: number): never {
+  const report: FailureLine = { error, path: "-", kind: "refused", line };
   console.error(JSON.stringify(report));
   process.exit(1);
 }
 
 /** The run's end on a screenshot that timed out on the reply, worded as the real worker words Playwright's first line. */
-function timeOut(textHash: string): never {
+function timeOut(textHash: string, line: number): never {
   const error = `reply ${textHash}: page.screenshot: Timeout 30000ms exceeded.`;
-  const report: FailureLine = { error, path: "-", kind: "timeout", text_hash: textHash };
+  const report: FailureLine = {
+    error,
+    path: "-",
+    kind: "timeout",
+    line,
+    text_hash: textHash,
+  };
   console.error(JSON.stringify(report));
   process.exit(1);
 }
@@ -73,7 +81,11 @@ function recordOf(text: string, out: string): Render {
 
 const { values } = parseArgs({
   args: process.argv.slice(2),
-  options: { out: { type: "string" }, force: { type: "boolean", default: false } },
+  options: {
+    out: { type: "string" },
+    force: { type: "boolean", default: false },
+    window: { type: "string", default: "1" },
+  },
   strict: true,
 });
 if (values.out === undefined) fail("--out <dir> is required");
@@ -88,11 +100,13 @@ let line = 0;
 for await (const { text } of readLines("-", new AbortController().signal)) {
   line += 1;
   const request: unknown = JSON.parse(text);
-  if (!validateRequest(request)) fail(`line ${line}: ${AJV.errorsText(validateRequest.errors)}`);
-  if (firing(TIMEOUT_MARKER, request.text) !== undefined) timeOut(textHashOf(request.text));
+  if (!validateRequest(request)) {
+    fail(`line ${line}: ${AJV.errorsText(validateRequest.errors)}`, line);
+  }
+  if (firing(TIMEOUT_MARKER, request.text) !== undefined) timeOut(textHashOf(request.text), line);
 
   const record = recordOf(request.text, values.out);
-  if (!validateRender(record)) fail(`line ${line}: ${AJV.errorsText(validateRender.errors)}`);
+  if (!validateRender(record)) fail(`line ${line}: ${AJV.errorsText(validateRender.errors)}`, line);
 
   await Bun.write(Bun.stdout, `${JSON.stringify(record)}\n`);
 }

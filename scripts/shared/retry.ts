@@ -2,8 +2,9 @@
 // exponential backoff with full jitter, the route's own Retry-After in the sleep's place, every sleep
 // and the attempts capped, a spent request recorded rather than fatal. A Retry-After past the cap is
 // a budget hold, handed back for the caller to wait out as a whole, since the gateway's per-user
-// budget resets at one instant for every call in flight. The SDK's own retries are off, so no second
-// policy stacks under this one.
+// budget resets at one instant for every call in flight. The hold carries that instant, read off the
+// clock as the route answered, so the holds for one reset agree however late each is read. The SDK's
+// own retries are off, so no second policy stacks under this one.
 
 import { setTimeout as sleepFor } from "node:timers/promises";
 
@@ -92,7 +93,7 @@ export interface Policy {
   readonly capMs: number;
 }
 
-/** What the policy takes from outside the run, injected so a test waits for nothing: the sleep, the random number in [0, 1) the jitter scales, and the wall clock an HTTP-date is read against. */
+/** What the policy takes from outside the run, injected so a test waits for nothing: the sleep, the random number in [0, 1) the jitter scales, and the wall clock an HTTP-date is read against and a hold's reset instant is read off. */
 export interface Clock {
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   random(): number;
@@ -106,9 +107,9 @@ export interface Failure {
   readonly message: string;
 }
 
-/** A budget hold the route asked for: a Retry-After past the cap, in seconds, and the budget class its headers name, null when they name none. */
+/** A budget hold the route asked for: a Retry-After past the cap, as the instant the budget resets in seconds since the Unix epoch, and the budget class its headers name, null when they name none. */
 export interface Hold {
-  readonly seconds: number;
+  readonly reset_at: number;
   readonly budget: string | null;
 }
 
@@ -249,15 +250,16 @@ function budgetOf(headers: Headers | undefined): string | null {
   return COLONS_ALONE.test(cls) ? null : cls;
 }
 
-/** The hold the route asked for when `askedMs` is past the cap: its seconds and the budget class the headers name. Undefined within the cap, or with no ask. */
+/** The hold the route asked for when `askedMs` is past the cap: the reset instant, `now` plus the ask, in seconds since the epoch, and the budget class the headers name. Undefined within the cap, or with no ask. */
 function holdOf(
   askedMs: number | undefined,
   headers: Headers | undefined,
   policy: Policy,
+  now: number,
 ): Hold | undefined {
   if (askedMs === undefined || askedMs <= policy.capMs) return undefined;
 
-  return { seconds: askedMs / 1000, budget: budgetOf(headers) };
+  return { reset_at: (now + askedMs) / 1000, budget: budgetOf(headers) };
 }
 
 /** The sleep after `failed` calls: the route's own ask, `askedMs`, within the cap since a larger one is a hold, else a random share of the window, the base doubled per failed call, capped. */
@@ -288,8 +290,9 @@ function afterFailure<T>(
   clock: Clock,
 ): Outcome<T> | number {
   const headers = headersOf(error);
-  const askedMs = routeDelayMs(headers, clock.now());
-  const hold = holdOf(askedMs, headers, policy);
+  const now = clock.now();
+  const askedMs = routeDelayMs(headers, now);
+  const hold = holdOf(askedMs, headers, policy, now);
   if (hold !== undefined) return { hold, attempts: attempt };
 
   const failure = retriedFailure(error);

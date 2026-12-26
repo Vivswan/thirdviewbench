@@ -126,13 +126,15 @@ def worked[Outcome, Aside](
     events: Queue[Event[Outcome, Aside]],
     stop: threading.Event,
 ) -> None:
-    """One session's work on its own thread: every outcome onto the queue until `stop` is set, then the mark that it is over. An error stays with the thread's future."""
+    """One session's work on its own thread: every outcome onto the queue, then the mark that it is over. An error stays with the thread's future.
+
+    The work ends on its own once `stop` is set, asking its workers for nothing more and handing on
+    what they answered, so an answer already received is never dropped.
+    """
 
     try:
         for outcome in work(session, stop):
             events.put((session, outcome))
-            if stop.is_set():
-                break
     finally:
         events.put((session, OVER))
 

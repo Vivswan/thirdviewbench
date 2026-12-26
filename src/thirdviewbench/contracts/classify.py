@@ -179,14 +179,15 @@ class Failure(BaseModel):
 
 
 class Hold(BaseModel):
-    """A budget hold the route asked for: a Retry-After past the cap, which the caller waits out as a whole before asking the call again."""
+    """A budget hold the route asked for: a Retry-After past the cap, as the instant the budget resets, which the caller waits out as a whole before asking the call again."""
 
     model_config = ConfigDict(extra="forbid")
 
-    seconds: float = Field(
+    reset_at: float = Field(
         gt=0,
+        strict=True,
         allow_inf_nan=False,
-        description="How long the route asked to wait, in seconds from its answer, past the cap and finite.",
+        description="The instant the route's budget resets, in seconds since the Unix epoch: the worker's clock as the route answered plus its Retry-After, or the HTTP-date it named. The holds for one reset carry one instant, however late each is read.",
     )
     budget: str | None = Field(
         description="The budget class the route named in x-ratelimit-exceeded, everything before its last colon, None when it named none. The per-user part after the last colon is never kept."

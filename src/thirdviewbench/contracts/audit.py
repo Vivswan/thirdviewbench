@@ -1,6 +1,6 @@
 """The records the audit writes: one per human turn in records.jsonl, the counts over them in counts.json, a dry run's plan."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -78,9 +78,11 @@ class AuditRecord(BaseModel):
         description="How many human turns back the reply sat: 0 when it came right before this turn."
     )
     find: Call = Field(description="The call that saw the reply as text and the turn.")
-    second_view: Call = Field(description="The call that saw the reply as text alone.")
+    second_view: Call | None = Field(
+        description="The call that saw the reply as text alone, None under --views find."
+    )
     third_view: ThirdView | None = Field(
-        description="The call that saw the reply rendered, None under --views text."
+        description="The call that saw the reply rendered, None under --views text or find."
     )
     threshold: float = Field(
         description="The threshold `positive` was read under. One per records.jsonl, which a run under another refuses to extend."
@@ -88,6 +90,15 @@ class AuditRecord(BaseModel):
     positive: bool = Field(
         description="True when the find call's overall probability reached the threshold."
     )
+
+    @model_validator(mode="after")
+    def views_as_a_ladder(self) -> Self:
+        """Refuse a third view without the second, which no --views asks: the views are find, then text, then both."""
+
+        if self.second_view is None and self.third_view is not None:
+            raise ValueError("a third view comes with the second")
+
+        return self
 
 
 class Recall(BaseModel):
@@ -128,7 +139,7 @@ class WorkerFailure(BaseModel):
     error: str = Field(description="The failure as the worker's exit worded it.")
     run: int = Field(
         ge=1,
-        description="The worker run the death, timeout or refusal came on, counted per request group from 1.",
+        description="The worker run the death, timeout or refusal came on, counted per request group from 1 over every run that sent it, a run that died on a group ahead of it in the window included.",
     )
 
 
@@ -187,6 +198,14 @@ class Run(BaseModel):
         ge=1,
         description="The sessions the ramp would have in flight when the run ended, from 1 to the cap.",
     )
+    classify_window: int = Field(
+        ge=1,
+        description="--classify-window: the classify requests in flight at once within one session.",
+    )
+    render_window: int = Field(
+        ge=1,
+        description="--render-window: the replies rendering at once within one session.",
+    )
     retries: int = Field(
         ge=0,
         description="--retries: classify's retries after the first attempt of a call.",
@@ -215,7 +234,7 @@ class Run(BaseModel):
         description="The logs the sessions worker could not read this run, in walk order. A rerun reads them again."
     )
     holds: list[Hold] = Field(
-        description="The budget holds this run waited out, in order: each a Retry-After past --backoff-cap, which paused every session until that time, the held call asked again after and charged to no attempt."
+        description="The budget holds this run waited out, in order: each a Retry-After past --backoff-cap as the instant the budget resets, which paused every session until then, the held call asked again after and charged to no attempt."
     )
 
     @model_validator(mode="after")

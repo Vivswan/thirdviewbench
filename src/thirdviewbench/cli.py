@@ -13,6 +13,7 @@ from thirdviewbench.audit.run import (
     DEFAULT_PARALLEL,
     DEFAULT_PARALLEL_CAP,
     DEFAULT_THRESHOLD,
+    DEFAULT_WINDOW,
     Options,
     audit,
     plan,
@@ -203,6 +204,8 @@ def run_audit(args: argparse.Namespace) -> None:
         views=args.views,
         parallel=args.parallel,
         parallel_cap=args.parallel_cap,
+        classify_window=args.classify_window,
+        render_window=args.render_window,
         retry=Retry(retries=args.retries, backoff=args.backoff, cap=args.backoff_cap),
     )
 
@@ -248,7 +251,7 @@ def add_audit(commands: Commands) -> None:
 
     parser = commands.add_parser(
         "audit",
-        help="one record per human turn of the session logs: eleven yes-or-no questions, three classify calls",
+        help="one record per human turn of the session logs: eleven yes-or-no questions, up to three classify calls",
     )
     parser.description = (
         "The defaults are the normal run, so a bare command with the logs resumes it. "
@@ -292,9 +295,13 @@ def add_audit(commands: Commands) -> None:
     )
     parser.add_argument(
         "--views",
-        choices=["text", "both"],
+        choices=["find", "text", "both"],
         default="both",
-        help="the prediction calls. text asks the second view alone, both renders the reply for the third too (default: both)",
+        help=(
+            "the prediction calls, a ladder: find asks the find call alone, one request per turn "
+            "and no render; text asks the second view too; both renders the reply for the third "
+            "(default: both)"
+        ),
     )
     parser.add_argument(
         "--parallel",
@@ -313,6 +320,26 @@ def add_audit(commands: Commands) -> None:
         default=DEFAULT_PARALLEL_CAP,
         metavar="N",
         help=f"the most sessions in flight at once (default: {DEFAULT_PARALLEL_CAP})",
+    )
+    parser.add_argument(
+        "--classify-window",
+        type=at_least_one,
+        default=DEFAULT_WINDOW,
+        metavar="N",
+        help=(
+            "classify requests in flight at once within one session, each a gateway call under the "
+            f"retry policy, the records kept in request order (default: {DEFAULT_WINDOW})"
+        ),
+    )
+    parser.add_argument(
+        "--render-window",
+        type=at_least_one,
+        default=DEFAULT_WINDOW,
+        metavar="N",
+        help=(
+            "replies rendering at once within one session, each in a browser context of its own "
+            f"(default: {DEFAULT_WINDOW})"
+        ),
     )
     parser.add_argument(
         "--retries",

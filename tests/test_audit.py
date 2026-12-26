@@ -6,31 +6,81 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import threading
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
+from queue import Queue
 
 import pytest
+from helpers.audit import (
+    AGENT_LOG,
+    CRASHED,
+    DATA,
+    DIED,
+    DIVERGENT,
+    ECHO,
+    EXPECTED_COUNTS,
+    EXPECTED_LINES,
+    EXPECTED_RECORDS,
+    EXPECTED_RUN,
+    FAILING,
+    FORBIDDEN,
+    LOGS,
+    ONE,
+    REFUSED,
+    RETRY,
+    RUN_LINE,
+    SESSION_ONE,
+    SESSION_THREE,
+    SESSION_TWO,
+    SESSIONS_STAND_IN,
+    TICK,
+    TWO,
+    UNREADABLE,
+    WORDS,
+    WORKERS,
+    FakeClock,
+    InterruptingClock,
+    PausingClock,
+    StillClock,
+    a_turn,
+    by_session,
+    copies,
+    copy_name,
+    long_session,
+    lost,
+    marked,
+    no_encoding,
+    options,
+    peaks,
+    records_of,
+    records_text,
+    renders,
+    run_under,
+)
 from pydantic import BaseModel, RootModel, ValidationError
 
 import thirdviewbench.audit.walk as walk_module
 from thirdviewbench.audit.known import read_known
-from thirdviewbench.audit.parallel import Ramp, in_flight
+from thirdviewbench.audit.parallel import OVER, Event, Ramp, in_flight, worked
 from thirdviewbench.audit.questions import LEAVES, RESTATED
 from thirdviewbench.audit.retry import (
     Answered,
     Clock,
     Death,
+    Held,
+    Pacing,
     Retry,
     RunHold,
     resumed,
 )
 from thirdviewbench.audit.run import (
     Audited,
-    Options,
     Views,
     Workers,
     audit,
@@ -52,247 +102,14 @@ from thirdviewbench.contracts.audit import (
     Run,
     WorkerFailure,
 )
-from thirdviewbench.contracts.classify import Classification, Hold
+from thirdviewbench.contracts.classify import (
+    Classification,
+    ClassifyRequest,
+    Hold,
+    PredicateQuestion,
+)
 from thirdviewbench.contracts.sessions import Turn
 from thirdviewbench.workers import ROOT, WorkerError
-
-DATA = ROOT / "tests" / "data" / "audit"
-LOGS = DATA / "sessions"
-SESSION_ONE = "11111111-1111-4111-8111-111111111111"
-ONE = (LOGS / "one.jsonl").read_bytes()
-TWO = (LOGS / "two.jsonl").read_bytes()
-AGENT_LOG = LOGS / "agent-0a0a0a0a.jsonl"
-
-STAND_INS = ROOT / "tests" / "helpers" / "workers"
-FORBIDDEN = STAND_INS / "forbidden.mts"
-WORKERS = Workers(classify=STAND_INS / "classify.mts", render=STAND_INS / "render.mts")
-
-# A count with no encoding to load, so the tests pin numbers a reader can check by eye.
-WORDS = Tokenizer("words", lambda text: len(text.split()))
-KNOWN = read_known(DATA / "known.tsv")
-SESSION_TWO = "22222222-2222-4222-8222-222222222222"
-SESSION_THREE = "33333333-3333-4333-8333-333333333333"
-FAILING = (DATA / "failing.jsonl").read_bytes()
-CRASHED = "classify.mts exited 3: the stand-in crashed"
-REFUSED = "classify.mts exited 1: POST /v1/decisions: the stand-in was asked to fail"
-ECHO = STAND_INS / "echo.mts"
-SESSIONS_STAND_IN = STAND_INS / "sessions.mts"
-DIED = "sessions.mts exited 3: the stand-in died"
-
-# A line the sessions parser skips, having no sessionId, which the stand-in reads for the log's fate.
-UNREADABLE = b'{"stand-in": "[unreadable]"}\n'
-
-# Two retries, so a worker that dies loses a turn on its third run, and the jitter's pick at its top, so every wait is its base.
-RETRY = Retry(retries=2, backoff=1.0, cap=60.0, uniform=max)
-
-# What every reading of the test clock moves it on by, so a run's wall time is its readings and its waits: one at the start, one per classify request at the hold's gate, one at the end.
-TICK = 30.0
-
-# The run's own line, as the expected run says it: eighteen requests, so nineteen ticks before the end's reading.
-RUN_LINE = (
-    "run: 18 calls (18 route calls) in 9.5 min, 1.9 calls/min, peak 1 sessions in flight, "
-    "0 turn(s) failed, 0 log(s) refused, 0 hold(s)"
-)
-
-# The expected files name the repository root as <root>, which every comparison fills in.
-EXPECTED_RECORDS = (
-    (DATA / "records.jsonl").read_text(encoding="utf-8").replace("<root>", str(ROOT))
-)
-EXPECTED_COUNTS = (DATA / "counts.json").read_text(encoding="utf-8")
-EXPECTED_LINES = EXPECTED_RECORDS.splitlines(keepends=True)
-EXPECTED_RUN = Counts.model_validate_json(EXPECTED_COUNTS).run
-
-# A copy of session one that shares its first turn and then diverges: another reply, then a positive turn.
-DIVERGENT = ONE.splitlines(keepends=True)[0] + b"".join(
-    json.dumps(record).encode() + b"\n"
-    for record in (
-        {
-            "type": "assistant",
-            "sessionId": SESSION_ONE,
-            "uuid": "0a0a0011-0000-4000-8000-000000000000",
-            "timestamp": "2026-01-03T09:00:06.000Z",
-            "message": {
-                "id": "msg_a9",
-                "role": "assistant",
-                "model": "example-model",
-                "content": [{"type": "text", "text": "Different."}],
-            },
-        },
-        {
-            "type": "user",
-            "sessionId": SESSION_ONE,
-            "uuid": "0a0a0012-0000-4000-8000-000000000000",
-            "timestamp": "2026-01-03T09:01:00.000Z",
-            "message": {"role": "user", "content": "Fine. [pushback]"},
-        },
-    )
-)
-
-
-class FakeClock:
-    """A clock the tests drive: a reading moves it on by TICK and a sleep by its length, so no test waits and every wall time is pinned. The sessions in flight read it from their own threads, so each move is under a lock."""
-
-    def __init__(self) -> None:
-        self.time = 0.0
-        self.waits: list[float] = []
-        self.lock = threading.Lock()
-
-    def now(self) -> float:
-        """The time, moved on by TICK for the next reading."""
-
-        with self.lock:
-            now = self.time
-            self.time += TICK
-            return now
-
-    def sleep(self, seconds: float, stop: threading.Event) -> None:
-        """Keep the wait and move the time on by it, unless the run is stopped."""
-
-        if stop.is_set():
-            return
-
-        with self.lock:
-            self.waits.append(seconds)
-            self.time += seconds
-
-    def clock(self) -> Clock:
-        """This clock as the run takes it."""
-
-        return Clock(now=self.now, sleep=self.sleep)
-
-
-def options(
-    out: Path,
-    *,
-    paths: tuple[Path, ...] = (LOGS,),
-    views: Views = "both",
-    threshold: float = 0.5,
-    limit: int | None = None,
-    clock: FakeClock | None = None,
-    workers: Workers = WORKERS,
-    tokenizer: Tokenizer = WORDS,
-) -> Options:
-    """One run's options over the hand-written logs, every worker but sessions a stand-in, under RETRY, one session at a time with a cap of three, and a clock of the test's or a fresh one."""
-
-    if clock is None:
-        clock = FakeClock()
-
-    return Options(
-        paths=paths,
-        out=out,
-        known=KNOWN,
-        model="stand-in-model",
-        threshold=threshold,
-        limit=limit,
-        views=views,
-        parallel=1,
-        parallel_cap=3,
-        retry=RETRY,
-        clock=clock.clock(),
-        workers=workers,
-        tokenizer=tokenizer,
-    )
-
-
-def run_under(parallel: int, parallel_cap: int, **changes: object) -> Run:
-    """The expected run's record under another ramp, and any other field changed."""
-
-    return EXPECTED_RUN.model_copy(
-        update={"parallel": parallel, "parallel_cap": parallel_cap, **changes}
-    )
-
-
-def by_session(lines: Sequence[str]) -> dict[str, list[str]]:
-    """The record lines per session id, in file order."""
-
-    grouped: dict[str, list[str]] = {}
-    for line in lines:
-        grouped.setdefault(json.loads(line)["session_id"], []).append(line)
-
-    return grouped
-
-
-def renders(out: Path) -> list[str]:
-    """The folder names under renders/, sorted."""
-
-    return sorted(path.name for path in (out / "renders").iterdir())
-
-
-def marked(marker: str, tmp_path: Path, after: bytes = b'"Thanks.') -> Path:
-    """A copy of the first log with `marker` written after the text `after`, the "Thanks." turn's by default, under tmp_path."""
-
-    log = tmp_path / "logs" / "one.jsonl"
-    log.parent.mkdir(exist_ok=True)
-    log.write_bytes(ONE.replace(after, after + b" " + marker.encode()))
-    return log
-
-
-def lost(
-    session_id: str, path: Path, turn_index: int, uuid: str, attempts: int
-) -> dict[str, object]:
-    """The fields of a lost turn but its failures, for a FailedTurn literal."""
-
-    return {
-        "session_id": session_id,
-        "path": str(path),
-        "turn_index": turn_index,
-        "uuid": uuid,
-        "attempts": attempts,
-    }
-
-
-def records_text(out: Path) -> str:
-    """records.jsonl as written, empty when the run wrote none."""
-
-    path = out / "records.jsonl"
-    if not path.exists():
-        return ""
-
-    return path.read_text(encoding="utf-8")
-
-
-def copy_name(content: bytes) -> str:
-    """The name a copy of these bytes of session one takes under sessions/."""
-
-    return f"{SESSION_ONE}-{sha256(content).hexdigest()[:8]}.jsonl"
-
-
-def copies(out: Path) -> list[str]:
-    """The names under sessions/, sorted, or none when the folder is not there."""
-
-    folder = out / "sessions"
-    if not folder.exists():
-        return []
-
-    return sorted(path.name for path in folder.iterdir())
-
-
-def records_of(out: Path) -> list[AuditRecord]:
-    """records.jsonl as written, parsed."""
-
-    return [
-        AuditRecord.model_validate_json(line) for line in records_text(out).splitlines()
-    ]
-
-
-def no_encoding(text: str) -> int:
-    """A count whose encoding never loads."""
-
-    raise RuntimeError(f"no encoding to count {len(text)} characters with")
-
-
-def a_turn(index: int, replies: list[str]) -> Turn:
-    """A turn of one hand-built session, with or without replies of its own."""
-
-    return Turn(
-        session_id="s",
-        path="s.jsonl",
-        turn_index=index,
-        uuid=f"u{index}",
-        timestamp="t",
-        text="hi",
-        assistant_texts=replies,
-    )
 
 
 def test_a_run_writes_the_records_the_counts_and_the_flagged_log(
@@ -555,18 +372,18 @@ def test_a_retry_after_past_the_cap_pauses_the_run_once_and_the_held_call_goes_a
     counts_folder = tmp_path / "counts"
     counts_folder.mkdir()
     monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
     out = tmp_path / "out"
     log = marked("[hold 2000 x1]", tmp_path)
-    clock = FakeClock()
+    clock = StillClock()
 
     counts = audit(
         replace(options(out, paths=(log,), clock=clock), parallel=2, parallel_cap=4)
     )
 
-    # The pause ends 2000 s after the reading that began it, and the gate's own reading comes a tick later.
-    # The readings: the start, four gates before the hold, the take, the gate that sleeps and the one after it, eight gates after.
-    held = Hold(seconds=2000, budget="example-budget")
-    seconds = 2000.0 + 15 * TICK
+    # The stand-in's clock stands at 0, so the reset is at 2000, and the pause is the run's only passage of time.
+    held = Hold(reset_at=2000, budget="example-budget")
+    seconds = 2000.0
     hold_lines = [
         line for line in capsys.readouterr().err.splitlines() if line.startswith("hold")
     ]
@@ -588,10 +405,10 @@ def test_a_retry_after_past_the_cap_pauses_the_run_once_and_the_held_call_goes_a
         failed=[],
         holds=[held],
     )
-    assert clock.waits == [2000.0 - TICK]
+    assert clock.waits == [2000.0]
     assert hold_lines == [
         (
-            "hold: the route asked 2000 s (33.3 min) on the example-budget budget, "
+            "hold: 2000 s (33.3 min) to the reset of the example-budget budget, "
             "every session paused until then"
         )
     ]
@@ -606,7 +423,7 @@ def test_a_retry_after_past_the_cap_pauses_the_run_once_and_the_held_call_goes_a
             [2],
             13,
             None,
-            [2000.0 - TICK],
+            [2000.0],
         ),
         (
             "[retried x1] [hold 2000 x1] [crash]",
@@ -614,7 +431,7 @@ def test_a_retry_after_past_the_cap_pauses_the_run_once_and_the_held_call_goes_a
             [],
             10,
             1,
-            [2000.0 - TICK, 1.0, 2.0],
+            [2000.0, 1.0, 2.0],
         ),
     ],
     ids=["answered after the hold", "lost to a worker death after the hold"],
@@ -640,9 +457,10 @@ def test_the_calls_before_a_hold_ride_with_the_request_and_count_once(
     counts_folder = tmp_path / "counts"
     counts_folder.mkdir()
     monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
     out = tmp_path / "out"
     log = marked(marker, tmp_path)
-    clock = FakeClock()
+    clock = StillClock()
 
     counts = audit(
         replace(options(out, paths=(log,), clock=clock), parallel=2, parallel_cap=4)
@@ -681,71 +499,454 @@ def test_the_calls_before_a_hold_ride_with_the_request_and_count_once(
         failed,
     )
     assert (counts.run.holds, clock.waits) == (
-        [Hold(seconds=2000, budget="example-budget")],
+        [Hold(reset_at=2000, budget="example-budget")],
         waits,
     )
 
 
-@pytest.mark.parametrize(
-    ("markers", "waits", "recorded", "failed"),
-    [
-        ([("[crash x2]", b'"Thanks.')], [1.0, 2.0], 4, 0),
-        ([("[crash]", b'"Thanks.')], [1.0, 2.0], 3, 1),
-        (
-            [("[crash x2]", b'"Thanks.'), ("[crash x1]", b'"Try again.')],
-            [1.0, 2.0, 1.0],
-            4,
-            0,
-        ),
-    ],
-    ids=[
-        "dies twice, then answers",
-        "dies on every run",
-        "dies twice on one turn, once on the next, and answers both",
-    ],
-)
-def test_a_worker_that_dies_runs_again_after_a_doubling_wait_and_then_loses_the_turn(
-    markers: list[tuple[str, bytes]],
-    waits: list[float],
-    recorded: int,
-    failed: int,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_window_of_four_runs_four_calls_at_once_within_a_session_and_keeps_the_records_in_request_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A worker that dies is run again from the turn it died on, after a wait that doubles from --backoff, and past --retries runs in a row on one turn that turn is lost and the next one audited.
+    """One session of twelve turns under a classify window of four must put four calls in flight at once, every record in request order though each answer takes a random time, and the sequential run's counts, the control, whose peak is one.
 
-    A fixed wait, a wait that did not double, a run that started over from the session's first
-    turn, a death that ended the session, or a turn's deaths charged to the next turn's budget
-    would drift silently. The clock is the test's, so nothing sleeps.
+    A window that waited for each record before the next request would leave the tail session
+    at one call at a time, and one that wrote records as they came would break the resume, which
+    reads turns in order. The text views alone, since the third view's state names the images
+    and not the reply, so the stand-in answers it at once and it would overlap nothing.
     """
 
     counts_folder = tmp_path / "counts"
     counts_folder.mkdir()
     monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
-    out = tmp_path / "out"
-    log = ONE
-    for marker, after in markers:
-        log = log.replace(after, after + b" " + marker.encode())
-    path = tmp_path / "one.jsonl"
-    path.write_bytes(log)
+    # Thirteen human turns, the first with no reply before it, so twelve are audited.
+    log = long_session(13, tmp_path)
+    expected = [f"0b0b{2 * index + 1:04x}" for index in range(1, 13)]
+
+    windowed = audit(
+        replace(
+            options(tmp_path / "four", paths=(log,), views="text"),
+            classify_window=4,
+            render_window=4,
+        )
+    )
+    four = peaks(counts_folder)
+    (counts_folder / "peak").unlink()
+    sequential = audit(options(tmp_path / "one", paths=(log,), views="text"))
+    one = peaks(counts_folder)
+
+    wall = {"run": {"seconds", "calls_per_minute", "classify_window", "render_window"}}
+    assert [record.uuid[:8] for record in records_of(tmp_path / "four")] == expected
+    assert records_text(tmp_path / "four") == records_text(tmp_path / "one")
+    assert (max(four), max(one)) == (4, 1)
+    assert windowed.model_dump(exclude=wall) == sequential.model_dump(exclude=wall)
+    assert (windowed.run.classify_window, windowed.run.render_window) == (4, 4)
+
+
+def test_a_worker_killed_mid_window_has_the_resume_send_only_the_unanswered_turns_once_each() -> (
+    None
+):
+    """A worker that dies with four requests in flight must have the next run send exactly the groups without a record, by their place, none twice: the echo worker's line numbers show what each run received.
+
+    Under a window of four over six groups of one, the second request quits the worker on every
+    run, so the first group is answered on run one, the second is lost on run three, and the
+    last four are answered on run four as its lines one to four, every group with one outcome.
+    """
+
     clock = FakeClock()
+    groups = [[Line({"name": "a"})], [Line({"quit": True})]] + [
+        [Line({"name": name})] for name in ["c", "d", "e", "f"]
+    ]
 
-    counts = audit(options(out, paths=(path,), clock=clock))
+    handed = list(
+        resumed(
+            ECHO,
+            [],
+            groups,
+            Echoed,
+            RETRY,
+            clock.clock(),
+            threading.Event(),
+            Pacing(window=4),
+        )
+    )
 
-    assert clock.waits == waits
-    assert len(records_of(out)) == recorded
-    assert [turn.attempts for turn in counts.run.failed] == [0] * failed
-    assert [turn.failures for turn in counts.run.failed] == [
+    answered = [
+        (outcome.index, [record.line for record in outcome.records], outcome.earlier)
+        for outcome in handed
+        if isinstance(outcome, Answered)
+    ]
+    deaths = [
+        (outcome.index, outcome.runs, outcome.answered, outcome.earlier)
+        for outcome in handed
+        if isinstance(outcome, Death)
+    ]
+    assert answered == [
+        (0, [1], []),
+        (2, [1], []),
+        (3, [2], []),
+        (4, [3], []),
+        (5, [4], []),
+    ]
+    assert deaths == [(1, 3, [], [])]
+    assert clock.waits == [1.0, 2.0]
+
+
+def test_a_crash_mid_window_in_the_audit_records_every_turn_once_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A classify worker that dies on one request while another is in flight, which the stand-in waits for before it crashes and counts, must leave every turn recorded exactly once, in order, after the resume, with no turn lost."""
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = long_session(6, tmp_path, asked={3: "[crash x1]"})
+
+    counts = audit(
+        replace(options(out, paths=(log,)), classify_window=4, render_window=4)
+    )
+
+    in_flight = [
+        int(line) for line in (counts_folder / "crash-in-flight").read_text().split()
+    ]
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        f"0b0b{2 * index + 1:04x}" for index in range(1, 6)
+    ]
+    assert (counts.turns, counts.run.failed) == (5, [])
+    assert len(in_flight) == 1
+    assert in_flight[0] >= 2
+
+
+def test_a_hold_on_one_call_of_a_window_pauses_once_resends_it_and_moves_the_ramp_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Retry-After past the cap on one call of a window of four must pause the run once, charge no attempt, resend the held call after the pause, keep the other calls' answers, record every turn, and leave the ramp to rise as without pressure.
+
+    The hold is the route's budget, not the session's load, so it halves nothing; a spent 429 does.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
+    out = tmp_path / "out"
+    log = marked("[hold 2000 x1]", tmp_path)
+    clock = StillClock()
+
+    counts = audit(
+        replace(
+            options(out, paths=(log,), clock=clock),
+            parallel=2,
+            parallel_cap=4,
+            classify_window=4,
+            render_window=4,
+        )
+    )
+
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0a0a0003",
+        "0a0a0005",
+        "0a0a0007",
+        "0a0a0009",
+    ]
+    assert (counts.run.calls, counts.run.attempts, counts.run.parallel_end) == (
+        12,
+        12,
+        3,
+    )
+    assert (counts.run.holds, counts.run.failed) == (
+        [Hold(reset_at=2000, budget="example-budget")],
+        [],
+    )
+    assert clock.waits == [2000.0]
+
+
+def test_two_holds_read_in_one_window_are_one_pause_with_every_held_call_resent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two calls of one window held for the same reset must be one pause: both held records are read before the first resend goes out, so the second joins the first's deadline, one hold is recorded, one sleep taken, and both calls are answered after it.
+
+    A resend that waited out the pause before the other held record was read would take that
+    record afterwards, past the deadline, and begin a second pause of the same length. The clock
+    stands still between sleeps, so the two takes read one instant, as a real clock reads them
+    milliseconds apart.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
+    out = tmp_path / "out"
+    log = tmp_path / "one.jsonl"
+    log.write_bytes(
+        ONE.replace(
+            b'"Too long. Halve it.', b'"Too long. Halve it. [hold 2000 x1]'
+        ).replace(b'"Thanks.', b'"Thanks. [hold 2000 x1]')
+    )
+    clock = StillClock()
+
+    counts = audit(
+        replace(
+            options(out, paths=(log,), views="text", clock=clock),
+            classify_window=4,
+            render_window=4,
+        )
+    )
+
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0a0a0003",
+        "0a0a0005",
+        "0a0a0007",
+        "0a0a0009",
+    ]
+    assert (counts.run.calls, counts.run.attempts, counts.run.failed) == (8, 8, [])
+    assert counts.run.holds == [Hold(reset_at=2000, budget="example-budget")]
+    assert clock.waits == [2000.0]
+
+
+@pytest.mark.parametrize(
+    "driven",
+    ["pausing", "still", "real"],
+    ids=[
+        "on a clock whose sleeps hold a moment",
+        "on a still clock, the pause over before the second hold is read",
+        "on the real clock",
+    ],
+)
+def test_a_hold_in_one_session_and_a_later_one_in_another_are_one_pause_whatever_each_has_in_flight(
+    driven: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hold in one session and a later one in another are one pause, whatever each session has in flight.
+
+    The other session's own hold comes behind its earlier answers, and must still join: a session
+    reads every answer outstanding before it waits, so its hold meets the pause in effect and joins
+    it by the reset instant both carry, one pause and one recorded hold. On the still clock the
+    first session's sleep is over before the second's hold is read, so that hold names a reset
+    that has passed, begins nothing, and its request goes out again at once.
+
+    A session that pulled its next request on reading a success would sleep the other's pause
+    with its own hold unread behind it, and begin a second pause for the same reset after. The
+    second session's first answers come at 300 ms and its hold at 600 ms, so the pull falls in
+    the gap, and the pausing clock holds each sleep for a real moment, as a real pause is long
+    beside a delivery.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    if driven != "real":
+        monkeypatch.setenv("STAND_IN_NOW", "0")
+    out = tmp_path / "out"
+    first = marked("[hold 2 x1]", tmp_path)
+    second = long_session(
+        6,
+        tmp_path,
+        marker="",
+        asked={2: "[delay 300]", 3: "[delay 300]", 4: "[hold 2 x1] [delay 600]"},
+    )
+    clock: PausingClock | StillClock | None = None
+    if driven == "pausing":
+        clock = PausingClock()
+    elif driven == "still":
+        clock = StillClock()
+    started = time.monotonic()
+
+    counts = audit(
+        replace(
+            options(
+                out,
+                paths=(first, second),
+                views="find",
+                clock=Clock() if clock is None else clock,
+            ),
+            parallel=2,
+            parallel_cap=2,
+            classify_window=4,
+        )
+    )
+
+    elapsed = time.monotonic() - started
+    assert (counts.turns, counts.run.calls, counts.run.attempts, counts.run.failed) == (
+        9,
+        9,
+        9,
+        [],
+    )
+    assert [hold.budget for hold in counts.run.holds] == ["example-budget"]
+    if clock is None:
+        assert elapsed >= 2.0
+    else:
+        assert (counts.run.holds, clock.waits) == (
+            [Hold(reset_at=2, budget="example-budget")],
+            [2.0, 2.0] if driven == "pausing" else [2.0],
+        )
+
+
+@pytest.mark.parametrize(
+    "real", [False, True], ids=["on a clock the test drives", "on the real clock"]
+)
+def test_two_holds_for_one_reset_around_a_slow_answer_are_one_pause_of_what_is_left(
+    real: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two holds of one window for one reset around a slow answer are one pause of what is left.
+
+    The second hold is delivered behind a slow sibling, and must still be the first's: each hold
+    carries the reset instant the worker read as the route answered, so the second names the
+    first's reset however late it is read, one pause and one recorded hold, slept for what is left.
+
+    A hold measured from its delivery would reset a second and a half after the first, past the
+    grain, and begin a second pause of the whole length once the first ended.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    if not real:
+        monkeypatch.setenv("STAND_IN_NOW", "0")
+    out = tmp_path / "out"
+    log = long_session(
+        5,
+        tmp_path,
+        marker="",
+        asked={2: "[hold 3 x1]", 3: "[delay 1500]", 4: "[hold 3 x1]"},
+    )
+    clock = StillClock()
+    started = time.monotonic()
+
+    counts = audit(
+        replace(
+            options(out, paths=(log,), views="find", clock=Clock() if real else clock),
+            classify_window=4,
+        )
+    )
+
+    elapsed = time.monotonic() - started
+    assert (counts.turns, counts.run.calls, counts.run.attempts, counts.run.failed) == (
+        4,
+        4,
+        4,
+        [],
+    )
+    assert [hold.budget for hold in counts.run.holds] == ["example-budget"]
+    if real:
+        assert elapsed >= 3.0
+    else:
+        assert (counts.run.holds, clock.waits) == (
+            [Hold(reset_at=3, budget="example-budget")],
+            [3.0],
+        )
+
+
+@pytest.mark.parametrize(
+    "worker_too",
+    [False, True],
+    ids=[
+        "reaching this process alone",
+        "reaching the worker too, as a terminal's does",
+    ],
+)
+def test_an_interrupt_during_a_pause_keeps_the_turns_answered_behind_the_held_one(
+    worker_too: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An interrupt during a budget pause must write every turn answered behind the held one, so the rerun asks the held turn alone.
+
+    Four turns under a window of four, the first held and the other three answered before the
+    pause: the interrupt as the pause begins ends the run with those three recorded, in group
+    order past the open one, and the rerun makes one call. A terminal delivers Ctrl-C to the whole
+    process group, so the worker dies with it, and the run, leaving the worker loop on that death,
+    must hand the three on all the same. A run that handed on nothing past the open group, or
+    nothing on the death, lost all three, and the rerun paid for them again.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
+    out = tmp_path / "out"
+    log = long_session(5, tmp_path, marker="", asked={2: "[hold 2000 x1]"})
+    clock = InterruptingClock(counts_folder / "pid" if worker_too else None)
+    run = replace(
+        options(out, paths=(log,), views="find", clock=clock), classify_window=4
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        audit(run)
+    interrupted = [record.uuid[:8] for record in records_of(out)]
+    died = "classify.mts died" in capsys.readouterr().err
+    counts = audit(replace(run, clock=StillClock().clock()))
+
+    assert (interrupted, clock.waits, died) == (
+        ["0b0b0005", "0b0b0007", "0b0b0009"],
+        [2000.0],
+        worker_too,
+    )
+    assert (counts.run.calls, counts.run.holds, counts.turns) == (1, [], 4)
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0b0b0005",
+        "0b0b0007",
+        "0b0b0009",
+        "0b0b0003",
+    ]
+
+
+def test_a_hold_in_the_last_partial_window_is_resent_and_every_group_handed_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hold on a request of the last, partial window must still be resent after the pause and every group handed on: three single requests under a window of four, the first held, give the hold and then all three answered.
+
+    A source closed as soon as its queue emptied would leave the resend nowhere to go, and the
+    groups behind it waiting for the first forever.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
+    question = PredicateQuestion(type="predicate", name="pushback", instructions="x")
+    groups = [
         [
-            WorkerFailure(
-                kind="worker",
-                call="classify",
-                failure="death",
-                error=CRASHED,
-                run=3,
+            ClassifyRequest(
+                state={"reply": f"Reply {index}. {marker}"}, questions=[question]
             )
         ]
-    ] * failed
+        for index, marker in enumerate(["[hold 2000 x1]", "", ""])
+    ]
+    clock = StillClock()
+
+    handed = list(
+        resumed(
+            WORKERS.classify,
+            ["--model", "m", "--window", "4", *RETRY.args()],
+            groups,
+            Classification,
+            RETRY,
+            clock.clock(),
+            threading.Event(),
+            Pacing(4, RunHold()),
+        )
+    )
+
+    assert [type(outcome).__name__ for outcome in handed] == [
+        "Held",
+        "Answered",
+        "Answered",
+        "Answered",
+    ]
+    assert [outcome.index for outcome in handed if isinstance(outcome, Answered)] == [
+        0,
+        1,
+        2,
+    ]
+    assert all(
+        record.hold is None and record.attempts == 1
+        for outcome in handed
+        if isinstance(outcome, Answered)
+        for record in outcome.records
+    )
+    assert clock.waits == [2000.0]
 
 
 def test_a_turn_lost_after_a_spent_call_lists_that_failure_beside_the_refusal(
@@ -982,6 +1183,203 @@ def classification(**fields: object) -> Classification:
     return Classification.model_validate({**answered, **fields})
 
 
+def test_a_partial_run_keeps_each_view_at_its_place_when_the_turn_is_lost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run that held the find call, spent the second view on a 429 and was then refused on the third must list the 429 against the second view, not the find, whose place the hold left empty.
+
+    The turn's three requests go through resumed with the stand-in: the held record puts the find
+    back, the spent record lands at the second view's place, and the refusal on line 3 loses the
+    group with its partial laid by place. A partial read as a prefix would lay the spent record at
+    the find's place.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    monkeypatch.setenv("STAND_IN_NOW", "0")
+    question = PredicateQuestion(type="predicate", name="pushback", instructions="x")
+    state = {"reply": "x [hold 2000 x1] [429 x1] [fail]"}
+    group = [ClassifyRequest(state=state, questions=[question]) for _view in range(3)]
+    unit = Unit(turn=a_turn(1, ["x"]), reply="x", turns_back=0)
+    clock = StillClock()
+
+    handed = list(
+        resumed(
+            WORKERS.classify,
+            ["--model", "m", "--window", "4", *RETRY.args()],
+            [group],
+            Classification,
+            RETRY,
+            clock.clock(),
+            threading.Event(),
+            Pacing(4, RunHold()),
+        )
+    )
+
+    held, death = handed
+    assert isinstance(held, Held)
+    assert isinstance(death, Death)
+    assert (held.hold, held.left) == (
+        Hold(reset_at=2000, budget="example-budget"),
+        2000.0,
+    )
+    assert [record is not None for record in death.answered] == [False, True, False]
+    assert (death.runs, death.earlier, death.carried, clock.waits) == (1, [], 0, [])
+    turn = lost_turn(
+        unit,
+        "classify",
+        [*death.earlier, death.answered],
+        death.runs,
+        death.error,
+        ["find", "second_view", "third_view"],
+        death.carried,
+    )
+    assert turn == Audited(
+        result=FailedTurn(
+            session_id="s",
+            path="s.jsonl",
+            turn_index=1,
+            uuid="u1",
+            attempts=3,
+            failures=[
+                RouteFailure(
+                    kind="route",
+                    call="second_view",
+                    status=429,
+                    error="POST /v1/decisions: 429 status code (no body)",
+                ),
+                WorkerFailure(
+                    kind="worker",
+                    call="classify",
+                    failure="refusal",
+                    error=REFUSED,
+                    run=1,
+                ),
+            ],
+        ),
+        calls=0,
+        attempts=3,
+        pressure="rate_limited",
+    )
+
+
+@pytest.mark.parametrize(
+    ("markers", "waits", "recorded", "failed"),
+    [
+        ([("[crash x2]", b'"Thanks.')], [1.0, 2.0], 4, 0),
+        ([("[crash]", b'"Thanks.')], [1.0, 2.0], 3, 1),
+        (
+            [("[crash x2]", b'"Thanks.'), ("[crash x1]", b'"Try again.')],
+            [1.0, 2.0, 1.0],
+            4,
+            0,
+        ),
+    ],
+    ids=[
+        "dies twice, then answers",
+        "dies on every run",
+        "dies twice on one turn, once on the next, and answers both",
+    ],
+)
+def test_a_worker_that_dies_runs_again_after_a_doubling_wait_and_then_loses_the_turn(
+    markers: list[tuple[str, bytes]],
+    waits: list[float],
+    recorded: int,
+    failed: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A worker that dies is run again from the turn it died on, after a wait that doubles from --backoff, and past --retries runs in a row on one turn that turn is lost and the next one audited.
+
+    A fixed wait, a wait that did not double, a run that started over from the session's first
+    turn, a death that ended the session, or a turn's deaths charged to the next turn's budget
+    would drift silently. The clock is the test's, so nothing sleeps.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = ONE
+    for marker, after in markers:
+        log = log.replace(after, after + b" " + marker.encode())
+    path = tmp_path / "one.jsonl"
+    path.write_bytes(log)
+    clock = FakeClock()
+
+    counts = audit(options(out, paths=(path,), clock=clock))
+
+    assert clock.waits == waits
+    assert len(records_of(out)) == recorded
+    assert [turn.attempts for turn in counts.run.failed] == [0] * failed
+    assert [turn.failures for turn in counts.run.failed] == [
+        [
+            WorkerFailure(
+                kind="worker",
+                call="classify",
+                failure="death",
+                error=CRASHED,
+                run=3,
+            )
+        ]
+    ] * failed
+
+
+@pytest.mark.parametrize(
+    ("window", "run"), [(4, 3), (1, 1)], ids=["under a window of four", "one at a time"]
+)
+def test_the_run_a_refusal_is_charged_to_counts_every_run_that_sent_the_group(
+    window: int, run: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WorkerFailure.run counts the worker runs that sent the lost group, the one that lost it included.
+
+    A turn refused on the run after two deaths of the turn before it reads run 3 under a window
+    of four, which sent it on every run, and run 1 one at a time, where it first went out on the
+    run that refused it.
+
+    One meaning under either window, pinned here, since a count of the runs the group was answered
+    or lost on alone would read 1 under both and hide the sends a window spends.
+    """
+
+    counts_folder = tmp_path / "counts"
+    counts_folder.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts_folder))
+    out = tmp_path / "out"
+    log = tmp_path / "one.jsonl"
+    log.write_bytes(
+        ONE.replace(b'"Thanks.', b'"Thanks. [crash x2]').replace(
+            b'"Try again.', b'"Try again. [fail]'
+        )
+    )
+    clock = FakeClock()
+
+    counts = audit(
+        replace(
+            options(out, paths=(log,), views="find", clock=clock),
+            classify_window=window,
+        )
+    )
+
+    assert [record.uuid[:8] for record in records_of(out)] == [
+        "0a0a0003",
+        "0a0a0005",
+        "0a0a0009",
+    ]
+    assert clock.waits == [1.0, 2.0]
+    assert [turn.failures for turn in counts.run.failed] == [
+        [
+            WorkerFailure(
+                kind="worker",
+                call="classify",
+                failure="refusal",
+                error=REFUSED,
+                run=run,
+            )
+        ]
+    ]
+
+
 def test_a_spent_classification_fails_the_turn_with_every_failure_listed_and_the_rate_limit_heard() -> (
     None
 ):
@@ -1141,6 +1539,8 @@ def test_a_turn_answered_whole_but_failed_keeps_the_earlier_runs_failures_and_co
         {"parallel": 5},
         {"parallel_peak": 4},
         {"parallel_end": 0},
+        {"classify_window": 0},
+        {"render_window": 0},
         {"calls": -1},
         {"attempts": -1},
         {"seconds": -1.0},
@@ -1149,6 +1549,8 @@ def test_a_turn_answered_whole_but_failed_keeps_the_earlier_runs_failures_and_co
         "a start past the cap",
         "a peak past the cap",
         "an end below one",
+        "a classify window of nothing",
+        "a render window of nothing",
         "calls below zero",
         "attempts below zero",
         "seconds below zero",
@@ -1241,15 +1643,16 @@ def test_a_resumed_run_hands_every_earlier_partial_to_the_group_that_loses_them(
     handed = [
         outcome
         for outcome in resumed(
-            ECHO, [], groups, Echoed, RETRY, clock.clock(), threading.Event(), RunHold()
+            ECHO, [], groups, Echoed, RETRY, clock.clock(), threading.Event(), Pacing()
         )
         if isinstance(outcome, Death)
     ]
 
-    echoed = Echoed(line=1, request={"name": "a"})
+    # Each run's partial stands by place: the first request answered, the second, which quit the worker, unanswered.
+    partial = [Echoed(line=1, request={"name": "a"}), None]
     assert [
         (death.index, death.runs, death.answered, death.earlier) for death in handed
-    ] == [(0, 3, [echoed], [[echoed], [echoed]])]
+    ] == [(0, 3, partial, [partial, partial])]
     assert clock.waits == [1.0, 2.0]
 
 
@@ -1311,6 +1714,35 @@ def test_an_interrupt_lets_every_answered_outcome_through_before_the_run_ends() 
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
 
+def test_an_interrupt_keeps_the_answers_already_received_in_the_window() -> None:
+    """A stop set while a window's answers sit received but not yet handed on must lose none of them: the session's work asks for nothing more and hands on every group answered, so a resume pays for none of them again.
+
+    Under a window of four the echo worker answers four single groups at once. The work sets the
+    stop on its first outcome, as an interrupt would, and the three behind it still reach the
+    queue before the mark that the work is over. A thread that left the work on the stop abandoned
+    them.
+    """
+
+    events: Queue[Event[object, object]] = Queue()
+    stop = threading.Event()
+    groups = [[Line({"name": name})] for name in ["a", "b", "c", "d"]]
+
+    def work(_session: Session, stop: threading.Event) -> Iterator[object]:
+        for outcome in resumed(
+            ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop, Pacing(window=4)
+        ):
+            stop.set()
+            yield outcome
+
+    worked(a_session("a"), work, events, stop)
+
+    handed = [events.get_nowait() for _ in range(events.qsize())]
+    answered = [
+        outcome.index for _session, outcome in handed if isinstance(outcome, Answered)
+    ]
+    assert (answered, handed[-1][1] is OVER) == ([0, 1, 2, 3], True)
+
+
 def test_the_flight_hands_back_outcomes_while_the_walk_is_still_reading() -> None:
     """A session's outcomes must reach the consumer while the walk is still reading the next log, so an interrupt during a long walk loses nothing already answered.
 
@@ -1361,7 +1793,7 @@ def test_a_resumed_run_sends_no_request_once_stopped() -> None:
 
     handed = []
     for outcome in resumed(
-        ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop, RunHold()
+        ECHO, [], groups, Echoed, RETRY, FakeClock().clock(), stop, Pacing()
     ):
         handed.append(outcome)
         stop.set()
@@ -1586,6 +2018,32 @@ def test_text_views_ask_two_calls_and_render_nothing(tmp_path: Path) -> None:
     assert counts.calls == 12
 
 
+def test_find_views_ask_one_call_per_turn_render_nothing_and_resume_right(
+    tmp_path: Path,
+) -> None:
+    """Under --views find each turn is one classify request, the find call alone: the records carry no second or third view, no render folder is made, the plan counts one call per unit, and a rerun finds nothing left.
+
+    The render stand-in is forbidden, so a render would fail the run.
+    """
+
+    out = tmp_path / "out"
+    workers = Workers(classify=WORKERS.classify, render=FORBIDDEN)
+
+    planned = plan(options(out, views="find", workers=workers))
+    counts = audit(options(out, views="find", workers=workers))
+    rerun = plan(options(out, views="find", workers=workers))
+
+    expected = [
+        AuditRecord.model_validate_json(line).model_copy(
+            update={"second_view": None, "third_view": None}
+        )
+        for line in EXPECTED_LINES
+    ]
+    assert records_of(out) == expected
+    assert (planned.units, planned.calls, counts.calls, rerun.units) == (6, 6, 6, 0)
+    assert not (out / "renders").exists()
+
+
 def test_the_threshold_gates_the_positives_the_leaves_and_the_copy(
     tmp_path: Path,
 ) -> None:
@@ -1611,30 +2069,65 @@ def test_the_threshold_gates_the_positives_the_leaves_and_the_copy(
 
 
 @pytest.mark.parametrize(
-    ("threshold", "tokenizer", "reason"),
+    ("written", "threshold", "tokenizer", "views", "reason"),
     [
-        (0.6, WORDS, "under the threshold 0.5, not words under 0.6"),
         (
+            "both",
+            0.6,
+            WORDS,
+            "both",
+            "under the threshold 0.5 and --views both, not words under 0.6",
+        ),
+        (
+            "both",
             0.5,
             Tokenizer("other", WORDS.count),
-            "with the tokenizer words under the threshold 0.5, not other under 0.5",
+            "both",
+            "with the tokenizer words under the threshold 0.5 and --views both, not other",
+        ),
+        (
+            "find",
+            0.5,
+            WORDS,
+            "text",
+            "and --views find, not words under 0.5 and --views text",
+        ),
+        (
+            "text",
+            0.5,
+            WORDS,
+            "find",
+            "and --views text, not words under 0.5 and --views find",
         ),
     ],
-    ids=["another threshold", "another tokenizer"],
+    ids=["another threshold", "another tokenizer", "find then text", "text then find"],
 )
-def test_a_rerun_under_another_threshold_or_tokenizer_is_refused(
-    threshold: float, tokenizer: Tokenizer, reason: str, tmp_path: Path
+def test_a_rerun_under_another_threshold_tokenizer_or_views_is_refused(
+    written: Views,
+    threshold: float,
+    tokenizer: Tokenizer,
+    views: Views,
+    reason: str,
+    tmp_path: Path,
 ) -> None:
-    """Records read under one threshold and counted with one tokenizer, extended under another, would leave records.jsonl and counts.json disagreeing silently."""
+    """A rerun under another threshold, tokenizer or --views is refused by name, a window is no such change.
+
+    Records read under one threshold, counted with one tokenizer or asked one set of views, extended
+    under another, would leave records.jsonl and counts.json disagreeing silently: find-only records
+    read under text would plan as sessions done with nothing left, and the reverse. The records are
+    the same whatever ran at once, so a window is no such change.
+    """
 
     out = tmp_path / "out"
-    audit(options(out, limit=1))
+    audit(options(out, limit=1, views=written))
 
     with pytest.raises(ValueError, match=reason):
-        audit(options(out, threshold=threshold, tokenizer=tokenizer))
+        audit(options(out, threshold=threshold, tokenizer=tokenizer, views=views))
 
     with pytest.raises(ValueError, match=reason):
-        plan(options(out, threshold=threshold, tokenizer=tokenizer))
+        plan(options(out, threshold=threshold, tokenizer=tokenizer, views=views))
+
+    assert plan(replace(options(out, views=written), classify_window=4)).done == 1
 
 
 def test_two_copies_of_one_log_are_one_session_counted_and_audited_once(
@@ -2238,6 +2731,8 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         ["--parallel", "0"],
         ["--parallel-cap", "0"],
         ["--parallel", "4", "--parallel-cap", "2"],
+        ["--classify-window", "0"],
+        ["--render-window", "0"],
         ["--retries", "-1"],
         ["--backoff", "nan"],
         ["--backoff", "inf"],
@@ -2255,6 +2750,8 @@ def test_known_pairs_outside_the_shape_are_refused_by_line(
         "parallel zero",
         "parallel cap zero",
         "parallel cap below parallel",
+        "classify window zero",
+        "render window zero",
         "retries below zero",
         "backoff nan",
         "backoff infinite",
@@ -2494,3 +2991,37 @@ def test_the_reference_tokenizer_counts_a_special_token_spelling_as_text() -> No
     assert tokenizer.name == "tiktoken o200k_base"
     assert tokenizer.count("<|endoftext|>") == 7
     assert tokenizer.count("Done. <|endoftext|> Nothing more.") == 12
+
+
+def test_the_audit_tests_collect_alike_under_the_importlib_import_mode() -> None:
+    """The tests' helper module imports under pytest's importlib mode as under the default: tests/ is on the path by configuration, not by the import mode, so both modes collect the same tests of this file."""
+
+    collected = []
+    for mode in ["prepend", "importlib"]:
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                f"--import-mode={mode}",
+                "--collect-only",
+                "-q",
+                str(ROOT / "tests" / "test_audit.py"),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        summary = re.search(r"(\d+) tests? collected.*", done.stdout)
+        collected.append(
+            (
+                done.returncode,
+                summary and summary.group(1),
+                summary is not None and "error" in summary.group(0),
+            )
+        )
+
+    assert collected[0] == collected[1]
+    assert (collected[0][0], collected[0][2]) == (0, False)
+    assert collected[0][1] is not None

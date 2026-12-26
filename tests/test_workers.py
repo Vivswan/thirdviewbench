@@ -1,5 +1,8 @@
 """The worker runner: against a worker that echoes its requests, and against the real sessions worker."""
 
+import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -292,3 +295,63 @@ def test_the_real_sessions_worker_answers_through_the_runner_in_the_turn_contrac
     turns = list(run_worker(SCRIPTS / "sessions.mts", [str(requests)], [], Turn))
 
     assert turns == [turn(*row) for row in TURNS]
+
+
+def test_a_worker_that_leaves_while_a_request_is_written_keeps_the_records_it_wrote() -> (
+    None
+):
+    """A worker that refuses and exits while requests are still being written hands back every record it wrote.
+
+    Under a window of four the echo worker answers request one and refuses request two while the
+    source takes its time over request three, and record one stands before the error. A broken pipe
+    that drained stdout unread would drop that record, under-count its attempts and send its group
+    again.
+    """
+
+    def slowly() -> Iterator[Line]:
+        yield Line({"name": "a"})
+        yield Line({"fail": True})
+        time.sleep(0.3)
+        yield Line({"name": "c"})
+
+    records: list[Echo] = []
+    with pytest.raises(WorkerError) as failure:
+        records.extend(run_worker(ECHO, [], slowly(), Echo, window=4))
+
+    assert records == [Echo(line=1, request={"name": "a"})]
+    assert (failure.value.code, failure.value.report.line) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    "window", [2, 4], ids=["under a window of two", "under a window of four"]
+)
+def test_requests_and_answers_larger_than_a_pipe_pass_under_a_window(
+    window: int,
+) -> None:
+    """Four requests of a hundred thousand characters, echoed back as large, come back whole under a window.
+
+    The runner reads the worker's stdout while a request is still being written. A write that
+    blocked until the request was through would wait on a worker blocked writing its answer into a
+    full pipe, each on the other, and embed's answers are that large.
+    """
+
+    text = "x" * 100_000
+    requests = [Line({"name": str(index), "text": text}) for index in range(4)]
+    echoed: list[Echo] = []
+
+    def run() -> None:
+        echoed.extend(run_worker(ECHO, [], requests, Echo, window=window))
+
+    # On its own thread with a bound, so a runner that blocks fails the test instead of hanging the run.
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(30)
+
+    assert not worker.is_alive()
+    assert [(record.line, record.request["name"]) for record in echoed] == [
+        (1, "0"),
+        (2, "1"),
+        (3, "2"),
+        (4, "3"),
+    ]
+    assert all(record.request["text"] == text for record in echoed)

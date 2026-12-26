@@ -21,6 +21,7 @@ from thirdviewbench.audit.retry import (
     Death,
     Held,
     Notice,
+    Pacing,
     Retry,
     RunHold,
     failure_of,
@@ -59,23 +60,27 @@ DEFAULT_MODEL = "gpt-6-luna-decisions"
 # Kept low: the reader confirms every positive, and a miss costs more than an extra.
 DEFAULT_THRESHOLD = 0.5
 
-# The sessions in flight at the start: a first guess, pending the ramp's measurement.
-DEFAULT_PARALLEL = 4
+# The sessions in flight at the start of the corpus run.
+DEFAULT_PARALLEL = 8
 
-# The most sessions the ramp reaches: generous, pending the same measurement.
+# The most sessions the ramp reaches.
 DEFAULT_PARALLEL_CAP = 16
+
+# The requests in flight within one session, for each worker: gateway calls for classify, browser contexts for render.
+DEFAULT_WINDOW = 4
 
 # The page height up to which the full page goes with the first screen: a cutoff chosen pending the first real run.
 FULL_PAGE_LIMIT = 2048
 
-# The calls per --views value, in the order asked.
+# The calls per --views value, in the order asked: a ladder, each choice asking what the one before it asks and one call more.
 VIEWS: dict[str, tuple[View, ...]] = {
+    "find": ("find",),
     "text": ("find", "second_view"),
     "both": ("find", "second_view", "third_view"),
 }
 
 # The --views values, as the command line spells them.
-Views = Literal["text", "both"]
+Views = Literal["find", "text", "both"]
 
 
 @dataclass(frozen=True)
@@ -121,19 +126,24 @@ class Options:
     views: Views = "both"
     parallel: int = DEFAULT_PARALLEL
     parallel_cap: int = DEFAULT_PARALLEL_CAP
+    classify_window: int = DEFAULT_WINDOW
+    render_window: int = DEFAULT_WINDOW
     retry: Retry = field(default_factory=Retry)
     clock: Clock = field(default_factory=Clock)
     workers: Workers = Workers()
     tokenizer: Tokenizer = field(default_factory=reference_tokenizer)
 
     def __post_init__(self) -> None:
-        """Refuse a parallel below one or above its cap, the ramp's own invariant, so no run starts outside it."""
+        """Refuse a parallel below one or above its cap, the ramp's own invariant, and a window below one, so no run starts outside them."""
 
         if not 1 <= self.parallel <= self.parallel_cap:
             raise ValueError(
                 "--parallel runs from 1 to --parallel-cap, "
                 f"not {self.parallel} to {self.parallel_cap}"
             )
+
+        if min(self.classify_window, self.render_window) < 1:
+            raise ValueError("a window is one request or more")
 
 
 def aside_line(aside: Aside) -> str:
@@ -145,15 +155,15 @@ def aside_line(aside: Aside) -> str:
     return f"log {aside.path} under path {aside.under} refused: {aside.error}"
 
 
-def hold_line(hold: Hold) -> str:
-    """The line said as the run's pause begins: how long the route asked for, and on which budget."""
+def hold_line(hold: Hold, left: float) -> str:
+    """The line said as the run's pause begins: how long is left to the reset, and of which budget."""
 
-    budget = "a budget it did not name"
+    budget = "a budget the route did not name"
     if hold.budget is not None:
         budget = f"the {hold.budget} budget"
 
     return (
-        f"hold: the route asked {hold.seconds:g} s ({hold.seconds / 60:.1f} min) on {budget}, "
+        f"hold: {left:g} s ({left / 60:.1f} min) to the reset of {budget}, "
         "every session paused until then"
     )
 
@@ -204,9 +214,9 @@ class Tally:
                 say(
                     f"turn {failed.turn_index} of session {failed.session_id[:8]} failed, {reasons}"
                 )
-            case Held(hold=hold):
+            case Held(hold=hold, left=left):
                 self.holds.append(hold)
-                say(hold_line(hold))
+                say(hold_line(hold, left))
             case Notice():
                 say(outcome.text)
             case Ended():
@@ -234,21 +244,35 @@ def renders_folder(session: Session, out: Path) -> Path:
     return out / "renders" / f"{session.id}-{path_hash}"
 
 
+def views_of(record: AuditRecord) -> Views:
+    """The --views a record was written under, told by the views it holds."""
+
+    if record.third_view is not None:
+        return "both"
+
+    if record.second_view is not None:
+        return "text"
+
+    return "find"
+
+
 def existing(options: Options) -> list[AuditRecord]:
-    """records.jsonl as it stands, refused when it was written under another tokenizer or threshold: those are a new --out."""
+    """records.jsonl as it stands, refused when it was written under another tokenizer, threshold or --views: those are a new --out, where a window is not."""
 
     records = read_records(records_path(options.out))
     for record in records:
-        if (record.tokenizer, record.threshold) == (
+        if (record.tokenizer, record.threshold, views_of(record)) == (
             options.tokenizer.name,
             options.threshold,
+            options.views,
         ):
             continue
 
         raise ValueError(
             f"{records_path(options.out)} was written with the tokenizer {record.tokenizer} under "
-            f"the threshold {record.threshold}, not {options.tokenizer.name} under "
-            f"{options.threshold}: a new tokenizer or threshold is a new --out"
+            f"the threshold {record.threshold} and --views {views_of(record)}, not "
+            f"{options.tokenizer.name} under {options.threshold} and --views {options.views}: "
+            "a new tokenizer, threshold or --views is a new --out"
         )
 
     return records
@@ -378,6 +402,15 @@ def call_of(classification: Classification) -> Call:
     )
 
 
+def second_view_of(classification: Classification | None) -> Call | None:
+    """The record's view of the second call, None when the call was not made."""
+
+    if classification is None:
+        return None
+
+    return call_of(classification)
+
+
 def third_view_of(
     classification: Classification | None, render: Render | None
 ) -> ThirdView | None:
@@ -417,7 +450,7 @@ def record_of(
         tokenizer=options.tokenizer.name,
         reply_turns_back=unit.turns_back,
         find=find,
-        second_view=call_of(calls["second_view"]),
+        second_view=second_view_of(calls.get("second_view")),
         third_view=third_view_of(calls.get("third_view"), render),
         threshold=options.threshold,
         positive=positive(find.answers, options.threshold),
@@ -438,11 +471,15 @@ def failed_turn(unit: Unit, attempts: int, failures: list[CallFailure]) -> Faile
 
 
 def by_view(
-    views: Sequence[View], records: Sequence[Classification]
+    views: Sequence[View], records: Sequence[Classification | None]
 ) -> dict[View, Classification]:
-    """The records of one run for a group under their views, a run that died partway having the first views alone."""
+    """The records of one run for a group under their views, by place, a place the run left unanswered, held or never reached, holding no record."""
 
-    return dict(zip(views, records, strict=False))
+    return {
+        view: record
+        for view, record in zip(views, records, strict=False)
+        if record is not None
+    }
 
 
 def route_failures(calls: Mapping[View, Classification]) -> list[CallFailure]:
@@ -490,7 +527,7 @@ def route_pressure(calls: Iterable[Classification]) -> Pressure:
 def lost_turn(
     unit: Unit,
     worker: Literal["classify", "render"],
-    runs: Sequence[Sequence[Classification]],
+    runs: Sequence[Sequence[Classification | None]],
     run: int,
     error: WorkerError,
     views: Sequence[View],
@@ -503,7 +540,7 @@ def lost_turn(
     ramp hears a retry at least. A render worker's death brings no calls.
     """
 
-    calls = [call for answered in runs for call in answered]
+    calls = [call for answered in runs for call in answered if call is not None]
     worker_failure = WorkerFailure(
         kind="worker",
         call=worker,
@@ -545,8 +582,8 @@ def turn_of(
     every failure any run reported and the turn's whole cost.
     """
 
-    runs = [*answered.earlier, answered.records]
-    every = [call for run in runs for call in run]
+    runs: list[Sequence[Classification | None]] = [*answered.earlier, answered.records]
+    every = [call for run in runs for call in run if call is not None]
     calls = by_view(views, answered.records)
     failures = [
         failure for run in runs for failure in route_failures(by_view(views, run))
@@ -568,9 +605,10 @@ def audit_session(
     """The session's outcomes, one per unit in order: its record, or the turn as failed, a Held for each call the route held, and a notice for each worker run that died, until `stop` is set.
 
     The replies are rendered first, in a folder of this log's own under renders/, then classified in
-    one worker run, each run resumed past a worker that dies or times out, or a request it refuses.
-    The classify requests pause with every other session's on a budget hold, the renders, which
-    post nothing to the gateway, never.
+    one worker run, each run resumed past a worker that dies or times out, or a request it refuses,
+    and each worker given its window of requests in flight at once. The classify requests pause
+    with every other session's on a budget hold, the renders, which post nothing to the gateway,
+    never.
     """
 
     views = VIEWS[options.views]
@@ -579,7 +617,12 @@ def audit_session(
 
     if "third_view" in views:
         requests = [[RenderRequest(text=unit.reply)] for unit in units]
-        args = ["--out", str(renders_folder(session, options.out))]
+        args = [
+            "--out",
+            str(renders_folder(session, options.out)),
+            "--window",
+            str(options.render_window),
+        ]
         for outcome in resumed(
             options.workers.render,
             args,
@@ -588,7 +631,7 @@ def audit_session(
             options.retry,
             options.clock,
             stop,
-            None,
+            Pacing(options.render_window),
         ):
             if isinstance(outcome, Notice):
                 yield outcome
@@ -610,7 +653,13 @@ def audit_session(
         [request_of(units[index], renders[index], view) for view in views]
         for index in kept
     ]
-    args = ["--model", options.model, *options.retry.args()]
+    args = [
+        "--model",
+        options.model,
+        "--window",
+        str(options.classify_window),
+        *options.retry.args(),
+    ]
     for outcome in resumed(
         options.workers.classify,
         args,
@@ -619,7 +668,7 @@ def audit_session(
         options.retry,
         options.clock,
         stop,
-        run_hold,
+        Pacing(options.classify_window, run_hold),
     ):
         if isinstance(outcome, Notice | Held):
             yield outcome
@@ -791,6 +840,8 @@ def run_of(options: Options, ramp: Ramp, tally: Tally, seconds: float) -> Run:
         parallel_cap=options.parallel_cap,
         parallel_peak=ramp.peak,
         parallel_end=ramp.target,
+        classify_window=options.classify_window,
+        render_window=options.render_window,
         retries=options.retry.retries,
         backoff=options.retry.backoff,
         backoff_cap=options.retry.cap,
@@ -821,7 +872,7 @@ def audit(options: Options) -> Counts:
     extended, so a failed run leaves no stale counts beside them.
 
     Raises:
-        ValueError: records.jsonl was written under another tokenizer or threshold.
+        ValueError: records.jsonl was written under another tokenizer, threshold or --views.
         WorkerError: a worker exited on its usage, or the sessions worker failed outside any log or died past the retries, once the sessions in flight ended, with every record appended before it standing for a rerun to resume after.
     """
 

@@ -37,10 +37,14 @@ const VECTOR_4: Canned = { file: "vector-4.json" };
 const NO_WAIT = { "retry-after": "0" };
 const RATE_LIMITED: Canned = { file: "rate-limited.json", status: 429, headers: NO_WAIT };
 const UNAVAILABLE: Canned = { file: "unavailable.json", status: 503, headers: NO_WAIT };
+// The route's hold as an HTTP-date, so the record's reset instant is the date itself, the same on every clock.
 const HELD_429: Canned = {
   file: "rate-limited.json",
   status: 429,
-  headers: { "retry-after": "2000", "x-ratelimit-exceeded": "example-budget:u-0001" },
+  headers: {
+    "retry-after": "Fri, 01 Jan 2100 00:00:00 GMT",
+    "x-ratelimit-exceeded": "example-budget:u-0001",
+  },
 };
 const SIX_FAILURES = Array.from({ length: 6 }, () => UNAVAILABLE);
 const OUTSIDE_SHAPE = "the route answered outside its shape";
@@ -123,7 +127,7 @@ const CASES: readonly EmbedCase[] = [
     records: [SPENT],
   },
   {
-    name: "a 429 with a Retry-After past the cap, a held record after one call with the budget class kept and the per-user part after the last colon dropped, and the next request answered",
+    name: "a 429 with a Retry-After past the cap, a held record after one call with the reset instant, the budget class kept and the per-user part after the last colon dropped, and the next request answered",
     stdin: [PLAIN_LINE, PLAIN_LINE].join("\n"),
     answers: [HELD_429, VECTOR],
     records: [HELD, PLAIN],

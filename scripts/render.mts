@@ -18,7 +18,15 @@ import { type Browser, type BrowserContext, chromium, errors, type Page } from "
 import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts";
 import packageJson from "../package.json" with { type: "json" };
 import type { RenderWindow } from "./render/window.ts";
-import { command, EXIT_FAILED, type FailureLine, type HelpText } from "./shared/cli.mts";
+import {
+  command,
+  EXIT_FAILED,
+  type FailureLine,
+  type HelpText,
+  type WindowFlag,
+  withWindowOption,
+} from "./shared/cli.mts";
+import { windowed } from "./shared/runner.mts";
 import {
   errorCode,
   ReaderGone,
@@ -31,8 +39,9 @@ import {
 const HELP: HelpText = {
   description:
     "renders each reply to two PNG files under --out and prints its JSON line as soon as rendered " +
-    "or found there, in input order; the requests are read one line at a time, so a caller may " +
-    "write one and read its record before the next",
+    "or found there, in input order, up to --window replies at once, each in a browser context of " +
+    "its own; a request is read only while a slot is free, so a caller may write one and read its " +
+    "record before the next",
   input: ["requests.jsonl", 'one reply {"text": <markdown>} per line'],
   footer: {
     "Records:": {
@@ -45,7 +54,7 @@ const HELP: HelpText = {
       1:
         "one JSON line on stderr, the FailureLine of src/thirdviewbench/contracts/" +
         'failure_line.py: {"error": <message>, "path": <requests>, "kind": "timeout" | "refused", ' +
-        '"text_hash"?: <hash>}, when the requests could not be read, a line is not a ' +
+        '"line"?: <n>, "text_hash"?: <hash>}, when the requests could not be read, a line is not a ' +
         "RenderRequest, the page failed to build or load, --out or the build directory could not " +
         "be made, or a reply failed to render, overflowed the page's width, or failed the schema; " +
         "text_hash names the reply when one did, kind is timeout when a browser step or the " +
@@ -98,10 +107,11 @@ export type RenderRequest = FromSchema<typeof renderRequestSchema>;
 /** One rendered reply, the shape generated/render.schema.ts declares. */
 export type Render = FromSchema<typeof renderSchema>;
 
-/** Where the PNG files go, whether replies already there are rendered again, and the signal whose abort pulls no further request. */
+/** Where the PNG files go, whether replies already there are rendered again, how many replies render at once, and the signal whose abort pulls no further request. */
 export interface RenderOptions {
   readonly out: string;
   readonly force?: boolean;
+  readonly window?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -112,7 +122,7 @@ export interface Size {
 }
 
 /** The flags, as commander hands them to `main`. */
-interface Flags {
+interface Flags extends WindowFlag {
   readonly out: string;
   readonly force?: boolean;
 }
@@ -147,14 +157,20 @@ interface Session extends AsyncDisposable {
 /** What the failure line says of a failure: a deadline that ran out on the reply, a browser step's or the page's settle deadline, which a run again may get past, or anything else, final for that reply. */
 type FailureKind = FailureLine["kind"];
 
-/** A failure the command reports as one JSON line on stderr, naming the reply when one reply failed, with its kind. */
+/** A failure the command reports as one JSON line on stderr, naming the reply when one reply failed, with its kind and the request's 1-based line when it is known. */
 export class RenderError extends Error {
   constructor(
     message: string,
     readonly textHash?: string,
     readonly kind: FailureKind = "refused",
+    readonly line?: number,
   ) {
     super(message);
+  }
+
+  /** The same failure, naming the request's line. */
+  at(line: number): RenderError {
+    return new RenderError(this.message, this.textHash, this.kind, line);
   }
 }
 
@@ -445,10 +461,49 @@ async function recordFor(
   return record;
 }
 
+/** The renders in flight by text hash, so a reply repeated within one window renders once and the later requests take its record. */
+type Rendering = Map<string, Promise<Render>>;
+
+/** The record for `request`, from the render of the same reply already in flight when there is one, else from a render of its own kept in flight until it settles. */
+function recordOnce(
+  session: Session,
+  options: RenderOptions,
+  request: RenderRequest,
+  rendering: Rendering,
+): Promise<Render> {
+  const textHash = sha256(request.text);
+  const inFlight = rendering.get(textHash);
+  if (inFlight !== undefined) return inFlight;
+
+  const started = recordFor(session, options, request).finally(() => {
+    rendering.delete(textHash);
+  });
+  rendering.set(textHash, started);
+  return started;
+}
+
+/** The record for the request on `line`, any failure naming the line; undefined when the run was aborted meanwhile. */
+async function recordAt(
+  session: Session,
+  options: RenderOptions,
+  request: RenderRequest,
+  line: number,
+  rendering: Rendering,
+): Promise<Render | undefined> {
+  try {
+    return await recordOnce(session, options, request, rendering);
+  } catch (error) {
+    if (options.signal?.aborted === true) return undefined;
+    if (error instanceof RenderError) throw error.at(line);
+    throw error;
+  }
+}
+
 /**
  * Render each reply to its full-page and first-screen PNG files under `options.out`, yielding its record
- * as soon as it is rendered or found there, in input order, until the requests end or the signal
- * aborts.
+ * as soon as it is rendered or found there, in input order, up to `options.window` replies at once,
+ * each in a browser context of its own and a reply repeated within the window rendered once, until
+ * the requests end or the signal aborts.
  *
  * @param requests - the replies, each rendered once; a reply already under `out` is read back unless `options.force`
  * @throws {RenderError} `out` cannot be written, the page failed to build or open, or a reply failed to render or to fit the schema
@@ -466,10 +521,14 @@ export async function* renderReplies(
   // A run already aborted launches no browser; from here on the signal is until's.
   if (options.signal?.aborted === true) return;
   await using session = await openSession();
+  const rendering: Rendering = new Map();
 
-  for await (const request of until(requests, options.signal)) {
-    yield await recordFor(session, options, request);
-  }
+  yield* windowed(
+    until(requests, options.signal),
+    (request, line) => recordAt(session, options, request, line, rendering),
+    options.window ?? 1,
+    options.signal,
+  );
 }
 
 /** The request on line `index` of the input, refused when the line is not JSON or not a RenderRequest. */
@@ -478,11 +537,12 @@ function requestOf(line: string, index: number): RenderRequest {
   try {
     parsed = JSON.parse(line);
   } catch {
-    throw new RenderError(`line ${index} is not JSON`);
+    throw new RenderError(`line ${index} is not JSON`, undefined, "refused", index);
   }
 
   if (!validateRequest(parsed)) {
-    throw new RenderError(`line ${index}: ${AJV.errorsText(validateRequest.errors)}`);
+    const fault = AJV.errorsText(validateRequest.errors);
+    throw new RenderError(`line ${index}: ${fault}`, undefined, "refused", index);
   }
 
   return parsed;
@@ -504,6 +564,7 @@ export function failureLine(error: RenderError, path: string): string {
     error: error.message,
     path,
     kind: error.kind,
+    line: error.line,
     text_hash: error.textHash,
   };
   return JSON.stringify(line);
@@ -516,7 +577,12 @@ async function main(path: string, flags: Flags): Promise<void> {
 
   // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {
-    const options = { out: flags.out, force: flags.force, signal: departure.signal };
+    const options = {
+      out: flags.out,
+      force: flags.force,
+      window: flags.window,
+      signal: departure.signal,
+    };
     for await (const record of renderReplies(readRequests(path, departure.signal), options)) {
       if (departure.signal.aborted) break;
       await writeRecord(record);
@@ -527,6 +593,8 @@ async function main(path: string, flags: Flags): Promise<void> {
     } else if (error instanceof RenderError) {
       console.error(failureLine(error, path));
       process.exitCode = EXIT_FAILED;
+      // The replies still in flight beside the failed one end now, and the input is released.
+      departure.abort();
     } else {
       throw error;
     }
@@ -534,13 +602,15 @@ async function main(path: string, flags: Flags): Promise<void> {
 }
 
 if (import.meta.main) {
-  await command(HELP)
-    .requiredOption(
-      "--out <dir>",
-      "where the PNG files go: <text_hash>-full.png and <text_hash>-first.png, beside the reply's " +
-        "record <text_hash>.json; a reply already there is not rendered again",
-    )
-    .option("--force", "render every reply again")
+  await withWindowOption(
+    command(HELP)
+      .requiredOption(
+        "--out <dir>",
+        "where the PNG files go: <text_hash>-full.png and <text_hash>-first.png, beside the reply's " +
+          "record <text_hash>.json; a reply already there is not rendered again",
+      )
+      .option("--force", "render every reply again"),
+  )
     .action(main)
     .parseAsync();
 }

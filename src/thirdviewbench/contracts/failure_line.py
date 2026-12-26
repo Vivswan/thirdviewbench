@@ -19,7 +19,7 @@ class FailureLine(BaseModel):
     )
     line: int | None = Field(
         default=None,
-        description="classify, draft and embed: the 1-based line of the request the failure is about, None before or outside any request.",
+        description="The 1-based line of the request the failure is about, None before or outside any request; render names it beside text_hash.",
     )
     request: int | None = Field(
         default=None,

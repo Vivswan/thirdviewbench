@@ -29,7 +29,7 @@ import {
   withQuestions,
 } from "./helpers/classify.ts";
 import { type Case, type Env, type Run, readUntil, run, spawn, textOf } from "./helpers/cli.ts";
-import { type Canned, GATEWAY_ENV, HOST, loopbackEnv, serve } from "./helpers/gateway.ts";
+import { answerOf, type Canned, GATEWAY_ENV, HOST, loopbackEnv, serve } from "./helpers/gateway.ts";
 import { counting } from "./helpers/source.ts";
 
 const SCRIPT = "scripts/classify.mts";
@@ -464,6 +464,82 @@ test("an aborted classification ends without pulling the caller's iterable again
   expect([first.done, second, source.pulls]).toEqual([false, { done: true, value: undefined }, 1]);
 });
 
+/**
+ * A fetch answering every call by its 1-based number through `answers`, the first call's answer
+ * held back until `arrivals` calls have come in and a moment has passed for the later ones to be
+ * answered, so an abort after the first record finds its siblings settled.
+ */
+function firstLast(
+  arrivals: number,
+  answers: (call: number) => Response,
+): { fetch: Fetch; calls: () => number } {
+  let calls = 0;
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetch: Fetch = async () => {
+    calls += 1;
+    const call = calls;
+    if (call === arrivals) release();
+    if (call === 1) {
+      await arrived;
+      await Bun.sleep(20);
+    }
+
+    return answers(call);
+  };
+
+  return { fetch, calls: () => calls };
+}
+
+test("an abort after the first record under a window of four yields none of the siblings already answered: the generator is done at the next ask, every call made", async () => {
+  const route = firstLast(4, () => answerOf(RESPONSES, { file: "decisions.json" }));
+  const client = gatewayClient(GATEWAY_ENV, route.fetch);
+  const reader = new AbortController();
+  const records = classify(
+    Array.from({ length: 4 }, () => TEXT_REQUEST),
+    {
+      model: DECISIONS,
+      client,
+      signal: reader.signal,
+      window: 4,
+    },
+  );
+
+  const first = await records.next();
+  reader.abort();
+  const second = await records.next();
+
+  expect([first.done, second, route.calls()]).toEqual([false, { done: true, value: undefined }, 4]);
+});
+
+test("an abort after a slow first record leaves a sibling's refusal unthrown: with line 2 already refused by a 400 when the abort fires, the next ask is done, not the refusal", async () => {
+  const route = firstLast(2, (call) =>
+    answerOf(
+      RESPONSES,
+      call === 2 ? { file: "declined.json", status: 400 } : { file: "decisions.json" },
+    ),
+  );
+  const client = gatewayClient(GATEWAY_ENV, route.fetch);
+  const reader = new AbortController();
+  const records = classify([TEXT_REQUEST, TEXT_REQUEST], {
+    model: DECISIONS,
+    client,
+    signal: reader.signal,
+    window: 4,
+  });
+
+  const first = await records.next();
+  reader.abort();
+  const second = await records.next().then(
+    (result) => result,
+    (error: unknown) => error,
+  );
+
+  expect([first.done, second, route.calls()]).toEqual([false, { done: true, value: undefined }, 2]);
+});
+
 test("through the exported function, a request the contract refuses is refused before any route call, naming the line", async () => {
   const fake = fakeRoutes({ "/v1/decisions": { file: "decisions.json" } });
   const client = gatewayClient(GATEWAY_ENV, fake.fetch);
@@ -594,9 +670,15 @@ test("the schema itself refuses a record between the three shapes, as the contra
     { ...held, answers: answered.answers },
     { ...spent, hold: held.hold },
   ];
+  // A reset instant written as text or as a boolean, which the Python contract refuses as a strict number too.
+  const notNumbers: unknown[] = [
+    { ...held, hold: { ...held.hold, reset_at: "5" } },
+    { ...held, hold: { ...held.hold, reset_at: true } },
+  ];
 
   expect([
     EXPECTED.map((record) => validate(record)),
     between.map((record) => validate(record)),
-  ]).toEqual([EXPECTED.map(() => true), between.map(() => false)]);
+    notNumbers.map((record) => validate(record)),
+  ]).toEqual([EXPECTED.map(() => true), between.map(() => false), [false, false]]);
 });

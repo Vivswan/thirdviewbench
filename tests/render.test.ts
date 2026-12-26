@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   lstatSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -15,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { type Browser, errors } from "playwright";
+import { type Browser, chromium, errors } from "playwright";
 import {
   failureLine,
   openSession,
@@ -105,7 +106,7 @@ const RUNS: readonly Case[] = [
     stdin: '{"text"\n',
     exitCode: 1,
     stdout: "",
-    stderr: '{"error":"line 1 is not JSON","path":"-","kind":"refused"}\n',
+    stderr: '{"error":"line 1 is not JSON","path":"-","kind":"refused","line":1}\n',
   },
   {
     name: "a line whose text is not a string",
@@ -113,7 +114,7 @@ const RUNS: readonly Case[] = [
     stdin: '{"text":5}\n',
     exitCode: 1,
     stdout: "",
-    stderr: '{"error":"line 1: data/text must be string","path":"-","kind":"refused"}\n',
+    stderr: '{"error":"line 1: data/text must be string","path":"-","kind":"refused","line":1}\n',
   },
   {
     name: "an --out that is a file",
@@ -412,7 +413,7 @@ test("a bad line takes the records before it with it silently: the first request
   expect(await run(SCRIPT, ["--out", cliOut], { stdin: `${REQUESTS_TEXT}{"text"\n` })).toEqual({
     exitCode: 1,
     stdout: record,
-    stderr: '{"error":"line 2 is not JSON","path":"-","kind":"refused"}\n',
+    stderr: '{"error":"line 2 is not JSON","path":"-","kind":"refused","line":2}\n',
   });
 });
 
@@ -428,23 +429,28 @@ test("a run that stops on a bad line still owes the reader every record before i
     child.exited,
   ]);
   expect(exitCode).toBe(1);
-  expect(stderr).toBe('{"error":"line 201 is not JSON","path":"-","kind":"refused"}\n');
+  expect(stderr).toBe('{"error":"line 201 is not JSON","path":"-","kind":"refused","line":201}\n');
   expect(stdout).toBe(EXPECTED_TEXT.replaceAll("<out>", cliOut).repeat(200));
 }, 60_000);
 
-test("a caller that keeps stdin open after the error line holds the process silently: one bad line on a stdin that stays open ends the run within 4 s", async () => {
-  const child = spawn(SCRIPT, ["--out", cliOut]);
-  child.stdin.write('{"text"\n');
-  child.stdin.flush();
+for (const window of ["1", "4"]) {
+  test(`a caller that keeps stdin open after the error line holds the process silently: one bad line on a stdin that stays open ends the run within 4 s under --window ${window}`, async () => {
+    const child = spawn(SCRIPT, ["--out", cliOut, "--window", window]);
+    child.stdin.write('{"text"\n');
+    child.stdin.flush();
 
-  const outcome = await Promise.race([child.exited, Bun.sleep(4_000).then(() => "still running")]);
-  if (outcome === "still running") child.kill();
-  expect(outcome).toBe(1);
-  expect(await textOf(child.stderr)).toBe(
-    '{"error":"line 1 is not JSON","path":"-","kind":"refused"}\n',
-  );
-  expect(await textOf(child.stdout)).toBe("");
-}, 10_000);
+    const outcome = await Promise.race([
+      child.exited,
+      Bun.sleep(4_000).then(() => "still running"),
+    ]);
+    if (outcome === "still running") child.kill();
+    expect(outcome).toBe(1);
+    expect(await textOf(child.stderr)).toBe(
+      '{"error":"line 1 is not JSON","path":"-","kind":"refused","line":1}\n',
+    );
+    expect(await textOf(child.stdout)).toBe("");
+  }, 10_000);
+}
 
 test("a reader that leaves early crashes the run silently: stdout closed after the first of two records ends the run with exit 0 and nothing on stderr", async () => {
   const child = spawn(SCRIPT, ["--out", cliOut]);
@@ -481,6 +487,30 @@ test("a reader that leaves mid-stream keeps the run rendering silently: stdout c
   expect(readdirSync(cliOut).filter((name) => name.startsWith(third))).toEqual([]);
 }, 20_000);
 
+test("a reply failing after the others started hangs the run silently: under --window 4 with stdin held open, a PNG that cannot be written on line 2 gives record 1, the failure line naming line 2, exit 1, and the input released", async () => {
+  using folder = scratch("render-failing-late");
+  const doomed = sha256(CODE_ONLY.text);
+  // A folder where the full-page PNG would go, so the write fails after the render, when the other replies are in flight.
+  mkdirSync(join(folder.path, `${doomed}-full.png`), { recursive: true });
+  const child = spawn(SCRIPT, ["--out", folder.path, "--window", "4"]);
+  const lines = [REPLY_REQUEST, CODE_ONLY, GOOD_DIAGRAM, WIDE_WORD].map((r) => JSON.stringify(r));
+  child.stdin.write(`${lines.join("\n")}\n`);
+  child.stdin.flush();
+
+  const outcome = await Promise.race([child.exited, Bun.sleep(30_000).then(() => "still running")]);
+  if (outcome === "still running") child.kill();
+  child.stdin.end();
+  const [stdout, stderr] = await Promise.all([textOf(child.stdout), textOf(child.stderr)]);
+  const written = stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => (JSON.parse(line) as Render).text_hash);
+
+  expect([outcome, written]).toEqual([1, [sha256(REPLY_TEXT)]]);
+  expect(stderr).toContain(`"line":2`);
+  expect(stderr).toContain(`cannot write ${join(folder.path, `${doomed}-full.png`)}`);
+}, 40_000);
+
 test("the run stops honouring its signal silently: after the first record and an abort, asking for the next is done, the input pulled once and its return already run", async () => {
   const stalling = counting(REPLY_REQUEST, "stall");
   const departure = new AbortController();
@@ -493,6 +523,174 @@ test("the run stops honouring its signal silently: after the first record and an
   expect(stalling.returnState).toBe("completed");
   expect(stalling.pulls).toBe(1);
 }, 20_000);
+
+test("a window of four drifts from one at a time silently: eight replies under --window 4 give the records in input order and every PNG byte-identical to the sequential run's on this machine, each context closed behind its reply", async () => {
+  const eight = [
+    REPLY_REQUEST,
+    CODE_ONLY,
+    CAPITAL_CODE,
+    GOOD_DIAGRAM,
+    OTHER_DIAGRAM,
+    BROKEN_DIAGRAM,
+    DEEP_CODE,
+    WIDE_WORD,
+  ];
+  const stdin = eight.map((request) => `${JSON.stringify(request)}\n`).join("");
+  using folder = scratch("render-window");
+  const fourOut = join(folder.path, "four");
+  const oneOut = join(folder.path, "one");
+
+  const four = await run(SCRIPT, ["--out", fourOut, "--window", "4"], { stdin });
+  const one = await run(SCRIPT, ["--out", oneOut], { stdin });
+
+  const fourRecords = linesOf<Render>(four.stdout);
+  const oneRecords = linesOf<Render>(one.stdout);
+  expect([four.exitCode, four.stderr, one.exitCode, one.stderr]).toEqual([0, "", 0, ""]);
+  expect(fourRecords.map((record) => record.text_hash)).toEqual(
+    eight.map((request) => sha256(request.text)),
+  );
+  expect(fourRecords.map((record) => record.page_height)).toEqual(
+    oneRecords.map((record) => record.page_height),
+  );
+  expect(
+    eight.map((request) => samePngs(recordOf(fourRecords, request), recordOf(oneRecords, request))),
+  ).toEqual(eight.map(() => true));
+}, 120_000);
+
+/** What a run's browser contexts did, counted as they open and close. */
+interface Contexts {
+  open: number;
+  peak: number;
+  opened: number;
+  closed: number;
+}
+
+/**
+ * Count the contexts the next Chromium launch opens and closes, each page held back until `atOnce`
+ * contexts are open or three seconds pass, so a window of that size shows as the peak and a
+ * narrower one as a smaller peak after a wait, and the page of the context opened `failing`-th
+ * refused with Playwright's timeout; `restore` puts the launch back.
+ */
+function countingContexts(
+  atOnce: number,
+  failing?: number,
+): { seen: Contexts; restore: () => void } {
+  const seen: Contexts = { open: 0, peak: 0, opened: 0, closed: 0 };
+  let release = () => {};
+  const filled = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const launch = chromium.launch;
+  chromium.launch = async (options) => {
+    const browser = await launch.call(chromium, options);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (contextOptions) => {
+      seen.opened += 1;
+      const number = seen.opened;
+      const context = await newContext(contextOptions);
+      seen.open += 1;
+      seen.peak = Math.max(seen.peak, seen.open);
+      if (seen.open >= atOnce) release();
+      const close = context.close.bind(context);
+      context.close = async (...args) => {
+        seen.open -= 1;
+        seen.closed += 1;
+        await close(...args);
+      };
+      const newPage = context.newPage.bind(context);
+      context.newPage = async () => {
+        await Promise.race([filled, Bun.sleep(3_000)]);
+        if (number === failing)
+          throw new errors.TimeoutError("page.newPage: Timeout 30000ms exceeded.");
+        return newPage();
+      };
+      return context;
+    };
+    return browser;
+  };
+
+  return {
+    seen,
+    restore: () => {
+      chromium.launch = launch;
+    },
+  };
+}
+
+test("a window of four stops running four contexts at once or leaves one open silently: eight replies under --window 4 open eight contexts, four at the peak, every one closed by the end", async () => {
+  using folder = scratch("render-contexts");
+  const counted = countingContexts(4);
+  try {
+    const eight = [
+      REPLY_REQUEST,
+      CODE_ONLY,
+      CAPITAL_CODE,
+      GOOD_DIAGRAM,
+      OTHER_DIAGRAM,
+      DEEP_CODE,
+      WIDE_WORD,
+      OPEN_DETAILS,
+    ];
+    const records = await Array.fromAsync(
+      renderReplies(eight, { out: join(folder.path, "eight"), window: 4 }),
+    );
+
+    expect([records.length, counted.seen]).toEqual([8, { open: 0, peak: 4, opened: 8, closed: 8 }]);
+  } finally {
+    counted.restore();
+  }
+}, 60_000);
+
+test("a reply repeated within one window renders twice silently: the same reply on lines 1 and 2 beside two others opens three contexts, and both lines take the one record", async () => {
+  using folder = scratch("render-repeated");
+  const counted = countingContexts(3);
+  try {
+    const records = await Array.fromAsync(
+      renderReplies([CODE_ONLY, CODE_ONLY, REPLY_REQUEST, GOOD_DIAGRAM], {
+        out: join(folder.path, "repeated"),
+        window: 4,
+      }),
+    );
+
+    expect([records.length, records[0], counted.seen]).toEqual([
+      4,
+      records[1],
+      { open: 0, peak: 3, opened: 3, closed: 3 },
+    ]);
+  } finally {
+    counted.restore();
+  }
+}, 60_000);
+
+test("a page timing out on line 2 under a window of four leaves a context open silently: record 1 comes first, then the RenderError naming line 2 with kind timeout, and every context is closed", async () => {
+  using folder = scratch("render-timeout");
+  const counted = countingContexts(4, 2);
+  try {
+    const generator = renderReplies([REPLY_REQUEST, CODE_ONLY, GOOD_DIAGRAM, WIDE_WORD], {
+      out: join(folder.path, "timeout"),
+      window: 4,
+      force: true,
+    });
+    const first = await generator.next();
+    const second: unknown = await generator.next().then(
+      () => "rendered",
+      (error: unknown) => error,
+    );
+    const deadline = performance.now() + 10_000;
+    while (counted.seen.open > 0 && performance.now() < deadline) await Bun.sleep(50);
+
+    expect(second).toBeInstanceOf(RenderError);
+    const failure = second as RenderError;
+    expect([first.value?.text_hash, failure.kind, failure.line, counted.seen]).toEqual([
+      sha256(REPLY_TEXT),
+      "timeout",
+      2,
+      { open: 0, peak: 4, opened: 4, closed: 4 },
+    ]);
+  } finally {
+    counted.restore();
+  }
+}, 60_000);
 
 test("a browser gone before the context opens escapes the JSON error line silently: a reply whose context cannot open is refused as a RenderError naming the reply with Playwright's words", async () => {
   await using session = await openSession();

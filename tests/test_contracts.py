@@ -183,13 +183,15 @@ def test_request_refuses_what_no_route_can_answer(
         (4, {"input_tokens": 150}),
         (4, {"failure": {"kind": "status", "status": None, "message": "503 down"}}),
         (4, {"failure": {"kind": "connection", "status": 503, "message": "down"}}),
-        (0, {"hold": {"seconds": 2000, "budget": None}}),
+        (0, {"hold": {"reset_at": 2000, "budget": None}}),
         (5, {"failure": {"kind": "status", "status": 429, "message": "429 held"}}),
         (5, {"answers": {"kind": {"type": "refusal"}}}),
         (5, {"model": "gpt-6-luna"}),
         (5, {"input_tokens": 150}),
-        (5, {"hold": {"seconds": 0, "budget": None}}),
-        (5, {"hold": {"seconds": float("inf"), "budget": None}}),
+        (5, {"hold": {"reset_at": 0, "budget": None}}),
+        (5, {"hold": {"reset_at": float("inf"), "budget": None}}),
+        (5, {"hold": {"reset_at": "5", "budget": None}}),
+        (5, {"hold": {"reset_at": True, "budget": None}}),
     ],
     ids=[
         "a failure beside the answers",
@@ -206,8 +208,10 @@ def test_request_refuses_what_no_route_can_answer(
         "a held request answering a question",
         "a held request naming a model",
         "a held request counting tokens",
-        "a hold of no time",
-        "a hold of endless time",
+        "a hold resetting at no instant",
+        "a hold resetting at an endless instant",
+        "a hold resetting at a numeral written as text, which Ajv refuses too",
+        "a hold resetting at a boolean, which Ajv refuses too",
     ],
 )
 def test_a_classification_between_the_three_shapes_is_refused(
@@ -221,6 +225,18 @@ def test_a_classification_between_the_three_shapes_is_refused(
 
     with pytest.raises(ValidationError):
         Classification.model_validate({**json.loads(records[base]), **changes})
+
+
+def test_an_audit_record_refuses_a_third_view_without_the_second() -> None:
+    """The views are a ladder, find, then text, then both, so no --views writes a third view without the second: the schema says each view's type alone and would take it."""
+
+    line = (
+        (DATA / "audit" / "records.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    record = json.loads(line.replace("<root>", "/example"))
+
+    with pytest.raises(ValidationError):
+        AuditRecord.model_validate({**record, "second_view": None})
 
 
 def test_a_draft_builds_by_field_name_as_by_alias() -> None:

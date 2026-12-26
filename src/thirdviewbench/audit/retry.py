@@ -4,6 +4,7 @@ import math
 import random
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -22,7 +23,7 @@ EXIT_USAGE = 2
 # The doubling stops here: 2 to this power already dwarfs any cap, so the exponent never grows toward a float's limit.
 DOUBLINGS = 60
 
-# Retry-After counts whole seconds, so two holds for one reset end up to a second apart, and a hold ending within this of the kept deadline joins it.
+# Retry-After counts whole seconds, so the holds for one reset carry instants up to a second apart, and an instant within this past the deadline names the same reset.
 RETRY_AFTER_GRAIN = 1.0
 
 
@@ -39,9 +40,9 @@ def plain(seconds: float) -> str:
 
 
 class Clock(NamedTuple):
-    """Where the run reads time and waits. A test's advances on its own, so no test sleeps."""
+    """Where the run reads the wall clock, against which the workers' reset instants stand, and waits. A test's advances on its own, so no test sleeps."""
 
-    now: Callable[[], float] = time.monotonic
+    now: Callable[[], float] = time.time
     sleep: Callable[[float, threading.Event], None] = pause
 
 
@@ -83,11 +84,11 @@ class Retry:
 
 @dataclass(frozen=True)
 class Answered[Record: BaseModel]:
-    """A request group answered whole, with the records any earlier run answered for it before dying, one list per run."""
+    """A request group answered whole, with the records any earlier run answered for it before dying, one list per run, each by place with None where the run left the place unanswered."""
 
     index: int
     records: list[Record]
-    earlier: list[list[Record]] = field(default_factory=list)
+    earlier: list[list[Record | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -97,8 +98,8 @@ class Death[Record: BaseModel]:
     index: int
     runs: int
     error: WorkerError
-    answered: list[Record] = field(default_factory=list)
-    earlier: list[list[Record]] = field(default_factory=list)
+    answered: list[Record | None] = field(default_factory=list)
+    earlier: list[list[Record | None]] = field(default_factory=list)
     carried: int = 0
 
 
@@ -119,18 +120,22 @@ class Holdable(Protocol):
 
 @dataclass(frozen=True)
 class Held:
-    """A hold the route asked for that began the run's pause, said and recorded once. A hold that joined a pause in effect yields nothing."""
+    """A hold the route asked for that began the run's pause, said and recorded once, with the seconds to its reset from the reading that began the pause. A hold that joined a pause in effect yields nothing."""
 
     hold: Hold
+    left: float
 
 
 @dataclass
 class RunHold:
     """The run's budget hold: one deadline under one lock, which every session that posts to the gateway waits out through the clock.
 
-    The route's Retry-After counts down to one reset instant in whole seconds, so a hold whose end
-    is within a second past the deadline of a pause in effect joins it, and any other hold moves
-    the deadline to its end and begins a pause. A waiter reads the clock against the deadline
+    A hold names the instant the route's budget resets, as the worker read it when the route
+    answered, so the holds for one reset carry one instant whenever each is read. Retry-After
+    counts whole seconds, so those instants fall within a second of each other: a hold whose
+    instant is within the grain past the deadline of a pause in effect, or before it, is that
+    reset and joins, a hold whose instant has passed begins nothing, its reset being over, and any
+    other hold moves the deadline to its instant and begins a pause. A waiter reads the clock against the deadline
     under the lock, once per request, and sleeps the rest through the clock outside it, again when
     a later hold moved the deadline meanwhile, until the clock reads the deadline or `stop` ends
     the sleep. Nothing else is kept, no seat, no flag, no event, so no step can leave a waiter
@@ -138,23 +143,33 @@ class RunHold:
 
     Attributes:
         lock: over the deadline alone, never held across a sleep.
-        deadline: the clock reading the latest pause ends at, long passed before the first hold.
+        deadline: the reset instant the latest pause ends at, long passed before the first hold.
     """
 
     lock: threading.Lock = field(default_factory=threading.Lock)
     deadline: float = -math.inf
 
-    def take(self, hold: Hold, clock: Clock) -> bool:
-        """Take a hold the route asked for now. Returns whether it began a pause, False when it joined the one in effect."""
+    def take(self, hold: Hold, clock: Clock) -> float | None:
+        """Take a hold the route asked for. Returns the seconds to its reset when it began a pause, None when it began nothing.
+
+        The seconds come from the reading that decided it. A hold whose reset has passed begins
+        nothing, leaving the deadline as it is and the request to go out again at once, and so
+        does one whose reset is the pause's in effect.
+        """
 
         with self.lock:
             now = clock.now()
-            end = now + hold.seconds
-            if now < self.deadline and end <= self.deadline + RETRY_AFTER_GRAIN:
-                return False
+            if hold.reset_at <= now:
+                return None
 
-            self.deadline = end
-            return True
+            if (
+                now < self.deadline
+                and hold.reset_at <= self.deadline + RETRY_AFTER_GRAIN
+            ):
+                return None
+
+            self.deadline = hold.reset_at
+            return hold.reset_at - now
 
     def left(self, clock: Clock) -> float:
         """The seconds to the deadline as it stands, read against the clock under the lock."""
@@ -175,56 +190,94 @@ class RunHold:
             left = self.left(clock)
 
 
+# A request's place: its group and its position in the group.
+type Place = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Pacing:
+    """What paces a worker's requests: how many are unanswered at once, the worker's own --window, and the run's hold they wait behind, None for a worker that posts nothing to the gateway."""
+
+    window: int = 1
+    run_hold: RunHold | None = None
+
+
 @dataclass
 class Outgoing:
-    """The requests of the groups from `start` on, one at a time, each behind the run's hold when the worker posts to the gateway, and a held one sent again after the pause.
-
-    run_worker reads one record before it pulls the next request, so `again()`, called on a held
-    record, puts that request out once more before the next one.
+    """The requests of the groups without an outcome yet, in order, each behind the run's hold when the worker posts to the gateway, a held one sent again after the pause, and each place kept in the order sent, so each record read is laid at its place.
 
     Attributes:
         groups: every request group of the worker run.
-        start: the group the run starts at.
         run_hold: the run's hold, waited out before each request, None for a worker that posts nothing to the gateway.
         clock: where the wait reads time and sleeps.
         stop: set once the consumer is gone, after which no request goes out.
-        held: whether the last request's record was a hold, so it goes out again.
+        queue: the places still to send, a held one put back at the front.
+        sent: the places sent whose records are still to come, in the order sent.
+        log: every place sent this run, in order, so a failure line's request number names its place.
     """
 
     groups: Sequence[Sequence[BaseModel]]
-    start: int
     run_hold: RunHold | None
     clock: Clock
     stop: threading.Event
-    held: bool = False
+    queue: deque[Place] = field(default_factory=deque)
+    sent: deque[Place] = field(default_factory=deque)
+    log: list[Place] = field(default_factory=list)
 
-    def again(self) -> None:
-        """Send the last request once more, after the pause: its record was a hold."""
+    def again(self, place: Place) -> None:
+        """Send the request at `place` once more, next, after the pause: its record was a hold."""
 
-        self.held = True
+        self.queue.appendleft(place)
 
     def __iter__(self) -> Iterator[BaseModel]:
-        """The requests, in order, until `stop` is set."""
+        """This source, asked again after each answer while any is outstanding."""
 
-        for asked in self.groups[self.start :]:
-            for request in asked:
-                yield from self.sent(request)
+        return self
 
-    def sent(self, request: BaseModel) -> Iterator[BaseModel]:
-        """The request behind the run's hold, and again after each hold its record reports, until `stop` is set."""
+    def __next__(self) -> BaseModel:
+        """The next request, in order, behind the run's hold.
 
-        while True:
-            if self.run_hold is not None:
+        Raises:
+            StopIteration: nothing now: the queue is empty, `stop` is set, or a pause is in effect while answers are outstanding. Those are read first, so no thread sleeps with a hold unread behind it, and a hold among them joins the pause.
+        """
+
+        if not self.queue or self.stop.is_set():
+            raise StopIteration
+
+        if self.run_hold is not None:
+            if self.sent:
+                # One reading while answers are outstanding: a pause in effect means they are read first, none means this request goes now, and no sleep either way.
+                if self.run_hold.left(self.clock) > 0:
+                    raise StopIteration
+            else:
                 self.run_hold.wait(self.clock, self.stop)
+                if self.stop.is_set():
+                    raise StopIteration
 
-            if self.stop.is_set():
-                return
+        place = self.queue.popleft()
+        self.sent.append(place)
+        self.log.append(place)
+        return self.groups[place[0]][place[1]]
 
-            yield request
-            if not self.held:
-                return
 
-            self.held = False
+def outgoing(
+    groups: Sequence[Sequence[BaseModel]],
+    start: int,
+    settled: set[int],
+    run_hold: RunHold | None,
+    clock: Clock,
+    stop: threading.Event,
+) -> Outgoing:
+    """The requests of one worker run: every group from `start` on without an outcome, in order."""
+
+    places = [
+        (index, position)
+        for index in range(start, len(groups))
+        if index not in settled
+        for position in range(len(groups[index]))
+    ]
+
+    return Outgoing(groups, run_hold, clock, stop, deque(places))
 
 
 @dataclass
@@ -253,6 +306,112 @@ class Carry:
         places = [place for place in self.attempts if place[0] == index]
 
         return sum(self.attempts.pop(place) for place in places)
+
+
+@dataclass
+class Progress[Record: BaseModel]:
+    """Where the runs of one worker stand: the first group without an outcome, the deaths in a row since it last moved, each group's runs, what earlier runs answered for an open group, the outcomes waiting their turn, and the calls carried past a hold.
+
+    Attributes:
+        groups: every request group of the worker.
+        start: the first group without an outcome handed on.
+        deaths: the runs in a row that died while `start` stood.
+        runs: per group, the worker runs that sent it, a run that died on a group ahead of it included.
+        earlier: per group still open, the records each earlier run answered for it, one list per run.
+        outcomes: the groups answered or lost, waiting for every group before them.
+        carry: the calls made before a hold, per request.
+    """
+
+    groups: Sequence[Sequence[BaseModel]]
+    start: int = 0
+    deaths: int = 0
+    runs: dict[int, int] = field(default_factory=dict)
+    earlier: dict[int, list[list[Record | None]]] = field(default_factory=dict)
+    outcomes: dict[int, Answered[Record] | Death[Record]] = field(default_factory=dict)
+    carry: Carry = field(default_factory=Carry)
+
+    @property
+    def pending(self) -> bool:
+        """Whether a group is still without an outcome handed on."""
+
+        return self.start < len(self.groups)
+
+    def requests(
+        self, run_hold: RunHold | None, clock: Clock, stop: threading.Event
+    ) -> Outgoing:
+        """The requests of the next worker run: every group from `start` on without an outcome, in order."""
+
+        return outgoing(
+            self.groups, self.start, set(self.outcomes), run_hold, clock, stop
+        )
+
+    def answered(self, index: int, records: list[Record]) -> None:
+        """Keep group `index` as answered whole by this run, with what earlier runs answered for it."""
+
+        self.outcomes[index] = Answered(index, records, self.earlier.pop(index, []))
+
+    def lost(
+        self, index: int, error: WorkerError, partial: list[Record | None]
+    ) -> None:
+        """Keep group `index` as lost to `error`, with the records this run and earlier runs answered for it and the calls carried past a hold."""
+
+        self.outcomes[index] = Death(
+            index,
+            self.runs.get(index, 1),
+            error,
+            partial,
+            self.earlier.pop(index, []),
+            self.carry.lost(index),
+        )
+
+    def refused(self, error: WorkerError, log: Sequence[Place]) -> int:
+        """The group the worker refused: the one holding the request its failure line names by number, else the first without an outcome."""
+
+        line = error.report.line if error.report is not None else None
+        if line is None or not 1 <= line <= len(log):
+            return self.start
+
+        return log[line - 1][0]
+
+    def died(
+        self,
+        error: WorkerError,
+        failure: WorkerFailureKind,
+        log: Sequence[Place],
+        partials: dict[int, list[Record | None]],
+        retries: int,
+    ) -> bool:
+        """Take a worker exit on a request: a refusal loses the request's group, a death counts against the first group and loses it past `retries`, and every other group's records this run ride to its next run. Returns whether the next run waits first."""
+
+        for index in {place[0] for place in log}:
+            self.runs[index] = self.runs.get(index, 0) + 1
+
+        if failure == "refusal":
+            index = self.refused(error, log)
+            self.lost(index, error, partials.pop(index, []))
+        else:
+            self.deaths += 1
+            if self.deaths > retries:
+                self.lost(self.start, error, partials.pop(self.start, []))
+
+        for index, partial in partials.items():
+            self.earlier.setdefault(index, []).append(partial)
+
+        return failure != "refusal" and self.deaths <= retries
+
+    def interrupted(self) -> Iterator[Answered[Record] | Death[Record]]:
+        """Every outcome waiting its turn, in group order, the groups still open skipped, for a run that stops here: each record stands for the resume, which reads turns by uuid, and the open groups are asked again."""
+
+        for index in sorted(self.outcomes):
+            yield self.outcomes.pop(index)
+
+    def handed(self) -> Iterator[Answered[Record] | Death[Record]]:
+        """The outcomes in group order as far as they go, the first group without one moved past them and the deaths in a row reset."""
+
+        while self.start in self.outcomes:
+            yield self.outcomes.pop(self.start)
+            self.start += 1
+            self.deaths = 0
 
 
 def fatal(error: WorkerError) -> bool:
@@ -295,7 +454,7 @@ def rerun_wait(
 def begun(
     run_hold: RunHold | None, hold: Hold, clock: Clock, script: Path
 ) -> Iterator[Held]:
-    """The Held to hand on when `hold` begins the run's pause, nothing when it joins the one in effect.
+    """The Held to hand on when `hold` begins the run's pause, with the seconds to the reset as the take read them, nothing when it joins the one in effect or names a reset that has passed.
 
     Raises:
         ValueError: the worker run has no run_hold, so its held record has no pause to wait on.
@@ -304,8 +463,23 @@ def begun(
     if run_hold is None:
         raise ValueError(f"{script.name} wrote a held record with no hold to wait on")
 
-    if run_hold.take(hold, clock):
-        yield Held(hold)
+    left = run_hold.take(hold, clock)
+    if left is not None:
+        yield Held(hold, left)
+
+
+def in_order[Record: BaseModel](records: dict[int, Record]) -> list[Record]:
+    """A whole group's records this run, by their places."""
+
+    return [records[position] for position in sorted(records)]
+
+
+def positioned[Record: BaseModel](
+    records: dict[int, Record], size: int
+) -> list[Record | None]:
+    """A group's records this run at their places among `size`, None where the run left a place unanswered, so a later view's record never stands for an earlier view's."""
+
+    return [records.get(position) for position in range(size)]
 
 
 def resumed[Record: BaseModel](
@@ -316,24 +490,28 @@ def resumed[Record: BaseModel](
     retry: Retry,
     clock: Clock,
     stop: threading.Event,
-    run_hold: RunHold | None,
+    pacing: Pacing,
 ) -> Iterator[Answered[Record] | Death[Record] | Held | Notice]:
     """Every group's records, in group order, through as many runs of the worker as it takes, until `stop` is set.
 
-    A worker that refuses a group (exit 1, its one JSON line naming the request, kind refused)
-    loses that group alone, and the next run starts at the group after it. One that dies any
-    other way, a timeout on a request included (the line naming it, kind timeout), is run again
-    from the group it died on after `retry.wait`, up to `retry.retries` times in a row on one
-    group, and then loses it. Every group is the same size, so a run's records fall into groups by
-    count. The records a run answered for the group it then died on ride with that group's final
-    outcome, so every record every run answered is handed back exactly once. Once `stop` is set no
-    further request goes to the worker, and the run ends on the answers it has.
+    Up to `pacing.window` requests are unanswered at once, so groups complete in any order and each is
+    handed on in its turn, after every group before it. A worker that refuses a request (exit 1,
+    its one JSON line naming the request, kind refused) loses that request's group alone, and the
+    next run sends every other group without an outcome again. One that dies any other way, a
+    timeout on a request included (the line naming it, kind timeout), is run again over those
+    groups after `retry.wait`, up to `retry.retries` times in a row while the first of them stands
+    unanswered, and then loses that first group. The records a run answered for a group it then
+    died on ride with that group's final outcome, so every record every run answered is handed back
+    exactly once. Once `stop` is set no further request goes to the worker, and the run ends on the
+    answers it has, every group answered handed on in group order, past any group still open,
+    whether the worker ran on or the same interrupt reached it.
 
     A record with its hold set is no answer: the route asked for more than the cap, so the hold
-    goes to `run_hold`, which pauses every session until that time, and the same request goes to
-    the worker again after. A held record never falls into a group, and the calls it reports
-    before the held one ride with the request, onto its record when it comes or onto the group's
-    Death, so they are counted once.
+    goes to `pacing.run_hold`, which pauses every session until the reset instant it names, and the
+    same request goes to the worker again after. Every answer outstanding is read before a request
+    waits on a pause, so a hold among them joins it. A held record never falls into a group, and the
+    calls it reports before the held one ride with the request, onto its record when it comes or
+    onto the group's Death, so they are counted once.
 
     Yields:
         Each group answered, a Death for a group lost, a Held for each hold that began a pause, a
@@ -342,65 +520,55 @@ def resumed[Record: BaseModel](
     Raises:
         WorkerError: the worker exited EXIT_USAGE or failed outside any request, which no rerun mends.
         ValueError: the worker answered more records than it was asked, or a worker run with no
-            run_hold wrote a held record.
+            run hold wrote a held record.
     """
 
-    size = len(groups[0]) if groups else 0
-    start = 0
-    deaths = 0
-    earlier: list[list[Record]] = []
-    carry = Carry()
-    while start < len(groups) and not stop.is_set():
-        group: list[Record] = []
+    progress: Progress[Record] = Progress(groups)
+    while progress.pending and not stop.is_set():
+        answered: dict[int, dict[int, Record]] = {}
+        requests = progress.requests(pacing.run_hold, clock, stop)
         try:
-            requests = Outgoing(groups, start, run_hold, clock, stop)
-            for answered in run_worker(script, args, requests, record):
-                if start == len(groups):
+            for got in run_worker(script, args, requests, record, pacing.window):
+                if not requests.sent:
                     raise ValueError(f"{script.name} answered more records than asked")
 
-                place = (start, len(group))
-                if isinstance(answered, Holdable) and answered.hold is not None:
-                    carry.held(answered, place)
-                    yield from begun(run_hold, answered.hold, clock, script)
-                    requests.again()
+                place = requests.sent.popleft()
+                if isinstance(got, Holdable) and got.hold is not None:
+                    progress.carry.held(got, place)
+                    yield from begun(pacing.run_hold, got.hold, clock, script)
+                    requests.again(place)
                     continue
 
-                group.append(carry.onto(answered, place))
-                if len(group) < size:
+                index = place[0]
+                answered.setdefault(index, {})[place[1]] = progress.carry.onto(
+                    got, place
+                )
+                if len(answered[index]) < len(groups[index]):
                     continue
 
-                yield Answered(start, group, earlier)
-                group = []
-                earlier = []
-                start += 1
-                deaths = 0
+                progress.answered(index, in_order(answered.pop(index)))
+                yield from progress.handed()
 
-            return
+            break
         except WorkerError as error:
             if fatal(error):
                 raise
 
-            if start == len(groups):
+            if not progress.pending:
                 yield Notice(f"{script.name} died after its last answer ({error})")
                 return
 
             failure = failure_of(error)
-            if failure == "refusal":
-                yield Death(start, deaths + 1, error, group, earlier, carry.lost(start))
-                start += 1
-                deaths = 0
-                earlier = []
-                continue
+            partials = {
+                index: positioned(records, len(groups[index]))
+                for index, records in answered.items()
+            }
+            waits = progress.died(error, failure, requests.log, partials, retry.retries)
+            yield from progress.handed()
+            if waits:
+                yield from rerun_wait(
+                    script, failure, error, progress.deaths, retry, clock, stop
+                )
 
-            deaths += 1
-            if deaths > retry.retries:
-                yield Death(start, deaths, error, group, earlier, carry.lost(start))
-                start += 1
-                deaths = 0
-                earlier = []
-                continue
-
-            if group:
-                earlier = [*earlier, group]
-
-            yield from rerun_wait(script, failure, error, deaths, retry, clock, stop)
+    # A run that stops here hands on every group answered past any group still open, whether the worker ran on or died of the same interrupt.
+    yield from progress.interrupted()
