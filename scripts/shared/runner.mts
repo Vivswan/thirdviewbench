@@ -1,4 +1,4 @@
-// The run of a worker's command, which classify and draft share: the requests parsed line by line as
+// The run of a worker's command, which classify, draft and embed share: the requests parsed line by line as
 // they arrive, each record written before the next line is read, a reader that leaves ending the
 // run quietly, and a failure of the worker's own as one JSON line on stderr at EXIT_FAILED. The
 // worker brings its failure class, the fields its stderr line carries, and its records.

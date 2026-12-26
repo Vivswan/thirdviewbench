@@ -28,16 +28,15 @@ import {
   refuse,
   withRetryOptions,
 } from "./shared/cli.mts";
-import { ENV_API_KEY, ENV_HEADERS, ENV_URL, PROFILE_EVAL, rooted } from "./shared/gateway.ts";
 import {
-  type Clock,
-  DEFAULT_POLICY,
-  type Failure,
-  type Outcome,
-  type Policy,
-  REAL_CLOCK,
-  withRetries,
-} from "./shared/retry.ts";
+  ENV_API_KEY,
+  ENV_HEADERS,
+  ENV_URL,
+  PROFILE_EVAL,
+  posted,
+  rooted,
+} from "./shared/gateway.ts";
+import type { Clock, Failure, Outcome, Policy } from "./shared/retry.ts";
 import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
 import { errorCode, firstLine, until } from "./shared/stream.mts";
 
@@ -133,18 +132,7 @@ async function asked(
 ): Promise<Outcome<Answered>> {
   const images = (request.images ?? []).map(dataUrl);
   const body = backend.body(request, options.model, images);
-  // maxRetries 0 on the request itself: a client built elsewhere would otherwise retry under the policy.
-  const outcome = await withRetries(
-    () =>
-      options.client.post<unknown>(backend.route, {
-        body,
-        signal: options.signal,
-        maxRetries: 0,
-      }),
-    options.policy ?? DEFAULT_POLICY,
-    options.clock ?? REAL_CLOCK,
-    options.signal,
-  );
+  const outcome = await posted(backend.route, body, options);
   if ("failure" in outcome) return outcome;
 
   // An answered record names its model, which the contract holds and the schema cannot: a 200 without one is outside the route's shape.

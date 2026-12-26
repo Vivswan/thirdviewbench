@@ -6,6 +6,15 @@
 
 import OpenAI, { type ClientOptions } from "openai";
 
+import {
+  type Clock,
+  DEFAULT_POLICY,
+  type Outcome,
+  type Policy,
+  REAL_CLOCK,
+  withRetries,
+} from "./retry.ts";
+
 /** The line that sets the three variables, named where one is missing. */
 export const PROFILE_EVAL = 'eval "$(~/.copilot-env/bin/agent profile env)"';
 
@@ -23,6 +32,14 @@ export type Fetch = NonNullable<ClientOptions["fetch"]>;
 
 /** A refusal before any request is sent: an environment variable the client cannot go without or cannot read, or a client whose base URL is not the host alone. */
 export class UsageError extends Error {}
+
+/** What a worker's call needs beyond its route and body: the client, a way to stop, and the retry policy with its clock, the owner's numbers and the real clock when absent. */
+export interface Posting {
+  readonly client: OpenAI;
+  readonly signal?: AbortSignal;
+  readonly policy?: Policy;
+  readonly clock?: Clock;
+}
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
@@ -151,4 +168,21 @@ export function rooted(client: OpenAI, route: string): OpenAI {
   }
 
   return client;
+}
+
+/**
+ * `body` posted to `route` under the retry policy, the one place the three workers' calls leave:
+ * maxRetries 0 on the request itself, so a client built elsewhere retries nothing under the policy,
+ * the signal forwarded so an abort reaches the call in flight, and the owner's policy and the real
+ * clock unless `options` bring their own.
+ *
+ * @returns the reply and the calls made, or the last failure once the attempts were spent
+ */
+export function posted(route: string, body: object, options: Posting): Promise<Outcome<unknown>> {
+  return withRetries(
+    () => options.client.post<unknown>(route, { body, signal: options.signal, maxRetries: 0 }),
+    options.policy ?? DEFAULT_POLICY,
+    options.clock ?? REAL_CLOCK,
+    options.signal,
+  );
 }

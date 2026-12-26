@@ -13,7 +13,7 @@ from pydantic import BaseModel, ValidationError
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 
-# How each worker's failure line names the request it failed on: classify its line, sessions its request, render the reply's text_hash. A line naming none failed before or outside any request.
+# How each worker's failure line names the request it failed on: classify, draft and embed their line, sessions its request, render the reply's text_hash. A line naming none failed before or outside any request.
 REQUEST_KEYS = ("line", "request", "text_hash")
 
 
@@ -131,7 +131,7 @@ def run_worker[Record: BaseModel](
     while this side waits on stdout.
 
     Args:
-        script: the worker's .mts file, the four of this repository under SCRIPTS.
+        script: the worker's .mts file, the five of this repository under SCRIPTS.
         args: the command line after the script.
         requests: the request lines, each a model of the worker's request contract, or none for a worker that reads its input from `args`.
         record: the worker's record contract, which every stdout line is parsed by.

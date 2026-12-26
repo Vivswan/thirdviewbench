@@ -21,14 +21,15 @@ import {
   refuse,
   withRetryOptions,
 } from "./shared/cli.mts";
-import { ENV_API_KEY, ENV_HEADERS, ENV_URL, PROFILE_EVAL, rooted } from "./shared/gateway.ts";
 import {
-  type Clock,
-  DEFAULT_POLICY,
-  type Policy,
-  REAL_CLOCK,
-  withRetries,
-} from "./shared/retry.ts";
+  ENV_API_KEY,
+  ENV_HEADERS,
+  ENV_URL,
+  PROFILE_EVAL,
+  posted,
+  rooted,
+} from "./shared/gateway.ts";
+import type { Clock, Policy } from "./shared/retry.ts";
 import { gatewayClientOrRefusal, runWorker } from "./shared/runner.mts";
 import { firstLine, until, wellFormedJson } from "./shared/stream.mts";
 
@@ -354,7 +355,7 @@ function answeredRecord(
 /** The record of a request that failed, after `attempts` calls: the failure, with no model, text, JSON or tokens. */
 function failedRecord(
   request: DraftRequest,
-  failure: Draft["failure"],
+  failure: NonNullable<Draft["failure"]>,
   attempts: number,
   model: string,
 ): Draft {
@@ -390,18 +391,7 @@ async function drafted(
   const model = modelOf(request, options.model);
 
   try {
-    // maxRetries 0 on the request itself: a client built elsewhere would otherwise retry under the policy.
-    const outcome = await withRetries(
-      () =>
-        options.client.post<unknown>(ROUTE, {
-          body: bodyOf(request, model),
-          signal: options.signal,
-          maxRetries: 0,
-        }),
-      options.policy ?? DEFAULT_POLICY,
-      options.clock ?? REAL_CLOCK,
-      options.signal,
-    );
+    const outcome = await posted(ROUTE, bodyOf(request, model), options);
     if ("failure" in outcome)
       return failedRecord(request, outcome.failure, outcome.attempts, model);
 

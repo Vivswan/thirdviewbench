@@ -1,0 +1,10 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "object": "embedding",
+      "index": 0,
+      "embedding": [0.6, 0.8]
+    }
+  ]
+}

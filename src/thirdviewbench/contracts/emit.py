@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
 from thirdviewbench.contracts.draft import Draft, DraftRequest
+from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.render import Render, RenderRequest
 from thirdviewbench.contracts.root import (
     Profile,
@@ -29,6 +30,7 @@ SCHEMAS: dict[str, Exports] = {
         ("classificationSchema", Classification),
     ],
     "draft": [("draftRequestSchema", DraftRequest), ("draftSchema", Draft)],
+    "embed": [("embedRequestSchema", EmbedRequest), ("embeddingSchema", Embedding)],
     "render": [("renderRequestSchema", RenderRequest), ("renderSchema", Render)],
     "audit": [
         ("auditRecordSchema", AuditRecord),

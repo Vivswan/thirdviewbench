@@ -15,6 +15,7 @@
     "./sessions": "./scripts/sessions.mts",
     "./classify": "./scripts/classify.mts",
     "./draft": "./scripts/draft.mts",
+    "./embed": "./scripts/embed.mts",
     "./render": "./scripts/render.mts"
   },
   "scripts": {

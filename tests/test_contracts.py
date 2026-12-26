@@ -14,6 +14,7 @@ from thirdviewbench.contracts.classify import (
     PredicateQuestion,
 )
 from thirdviewbench.contracts.draft import Draft, DraftRequest
+from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.root import Release, SessionMeta, Source, Trajectory
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
@@ -66,6 +67,8 @@ def documents(path: Path) -> list[object]:
         (Classification, DATA / "classify" / "expected.jsonl"),
         (DraftRequest, DATA / "draft" / "requests.jsonl"),
         (Draft, DATA / "draft" / "expected.jsonl"),
+        (EmbedRequest, DATA / "embed" / "requests.jsonl"),
+        (Embedding, DATA / "embed" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
         (Source, TIER / "sources" / "example-source" / "source.yaml"),
@@ -94,6 +97,8 @@ def documents(path: Path) -> list[object]:
         "classifications",
         "draft-requests",
         "drafts",
+        "embed-requests",
+        "embeddings",
         "render",
         "audit-records",
         "source",
@@ -268,6 +273,42 @@ def test_a_draft_between_answered_and_failed_is_refused(
 
     with pytest.raises(ValidationError):
         Draft.model_validate({**json.loads(records[base]), **changes})
+
+
+@pytest.mark.parametrize(
+    ("base", "changes"),
+    [
+        (0, {"vector": []}),
+        (0, {"input_tokens": None}),
+        (2, {"vector": [0.6, 0.8]}),
+        (2, {"input_tokens": 8}),
+        (2, {"failure": {"kind": "connection", "status": 503, "message": "x"}}),
+        (0, {"vector": [0.6, float("nan")]}),
+        (0, {"vector": [float("inf"), 0.8]}),
+        (0, {"input_tokens": -1}),
+    ],
+    ids=[
+        "an answered embedding with no vector",
+        "an answered embedding with no token count",
+        "a failed embedding keeping a vector",
+        "a failed embedding counting tokens",
+        "a connection failure with a status",
+        "a vector carrying NaN",
+        "a vector carrying infinity",
+        "a negative token count",
+    ],
+)
+def test_an_embedding_between_answered_and_failed_is_refused(
+    base: int, changes: dict[str, object]
+) -> None:
+    """The schema says each field's type and no more, so an embedding with a failure and a vector, or an answer with no vector or no token count, would pass the worker's Ajv check and confuse every reader."""
+
+    records = (
+        (DATA / "embed" / "expected.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+
+    with pytest.raises(ValidationError):
+        Embedding.model_validate({**json.loads(records[base]), **changes})
 
 
 def test_name_pattern_reads_the_same_in_python_as_in_ajv() -> None:

@@ -29,11 +29,16 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
   - **Out:** one `Draft` per line: the id, the model asked and the reasoning effort, the reply's text and, under a schema, its parsed JSON, the tokens and the attempts, or `failure` set and no text when the attempts are spent or the reply is refused, not JSON or outside its schema (kind `shape`, not retried, the caller re-asks).
   - **Retries and credentials:** as classify's, the same three flags and the same three variables.
   - **`--help`** lists the flags, the variables, and the exit codes.
-- **`scripts/shared/stream.mts`:** imported by all four, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
-- **`scripts/shared/cli.mts`:** imported by all four, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2, and the three retry flags.
-- **`scripts/shared/gateway.ts`:** imported by classify and draft, never run: the Copilot gateway client from the three variables, the SDK's own retries off.
-- **`scripts/shared/retry.ts`:** imported by classify and draft, never run: the retry policy of the classify bullet above, around every call either worker makes.
-- **`scripts/shared/runner.mts`:** imported by classify and draft, never run: the run of the command they share, requests parsed as they arrive, each record written before the next is read, a failure as one stderr line.
+- **`bun scripts/embed.mts --model <id> [<requests.jsonl>]`:** one vector per request from POST /embeddings, for the personal-tier builder's near-duplicate blocking and the haystack's similar picks, stdin when no file is given.
+  - **In:** one `EmbedRequest` of `src/thirdviewbench/contracts/embed.py` per line: an id, the text, cut to the model's limit by the caller, and when wanted a model of its own and a width. The text goes as a one-element list, one call per request, so the usage's prompt_tokens is that text's count.
+  - **Out:** one `Embedding` per line: the id, the model asked for (the route takes an allow-list of names that all select one model and reports none, and an unknown name is a 400 that ends the run), the vector, unit norm as the route returns it, the token count and the attempts, or `failure` set and an empty vector when the attempts are spent.
+  - **Retries and credentials:** as classify's, the same three flags and the same three variables.
+  - **`--help`** lists the flags, the variables, and the exit codes.
+- **`scripts/shared/stream.mts`:** imported by all five, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
+- **`scripts/shared/cli.mts`:** imported by all five, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2, and the three retry flags.
+- **`scripts/shared/gateway.ts`:** imported by classify, draft and embed, never run: the Copilot gateway client from the three variables, the SDK's own retries off.
+- **`scripts/shared/retry.ts`:** imported by classify, draft and embed, never run: the retry policy of the classify bullet above, around every call those workers make.
+- **`scripts/shared/runner.mts`:** imported by classify, draft and embed, never run: the run of the command they share, requests parsed as they arrive, each record written before the next is read, a failure as one stderr line.
 
 The Python command, `uv run thirdviewbench`, drives them:
 

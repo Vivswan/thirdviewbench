@@ -41,7 +41,7 @@ interface Script {
   /** The line its help opens with. */
   readonly usage: string;
 
-  /** What its help must list as items, as the help spells them: the flags, and the variables the README promises of classify and draft. */
+  /** What its help must list as items, as the help spells them: the flags, and the variables the README promises of classify, draft and embed. */
   readonly terms: readonly string[];
 
   /** What gets a run past its required flags. */
@@ -71,6 +71,22 @@ const SCRIPTS: readonly Script[] = [
     terms: ["--out <dir>", "--force"],
     required: ["--out", "out"],
     valued: "--out <dir>",
+  },
+  {
+    script: "scripts/embed.mts",
+    usage:
+      "Usage: embed --model <id> [--retries <n>] [--backoff <seconds>] [--backoff-cap <seconds>]",
+    terms: [
+      "--model <id>",
+      "--retries <n>",
+      "--backoff <seconds>",
+      "--backoff-cap <seconds>",
+      "AGY_LLM_GATEWAY_API_KEY",
+      "AGY_LLM_GATEWAY_URL",
+      "AGY_LLM_GATEWAY_HEADERS",
+    ],
+    required: ["--model", "example-model"],
+    valued: "--model <id>",
   },
   {
     script: "scripts/draft.mts",
