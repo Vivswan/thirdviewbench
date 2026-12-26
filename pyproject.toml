@@ -1,6 +1,6 @@
 [project]
 name = "thirdviewbench"
-version = "0.0.0"
+version = "0.1.0"
 description = "A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply."
 readme = "README.md"
 authors = [
