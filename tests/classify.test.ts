@@ -360,7 +360,7 @@ test("the three variables are the whole boundary: OPENAI_* variables in the proc
   }
 });
 
-test("a client that would not post the route from the host's root is refused before any request, the fault named and the value shown only as a bare path, never a token in a query or credentials, nor through the SDK's own error for a base it cannot build from", async () => {
+test("a client that would not post the route from the host's root is refused before any request: the fault named, a bare path shown, never a query token or credentials, not even through the SDK's own error", async () => {
   const refused = [
     { base: `${HOST}/v1`, fault: "carries the path /v1" },
     { base: `${HOST}/#`, fault: "carries a fragment" },

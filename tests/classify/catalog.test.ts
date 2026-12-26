@@ -8,10 +8,13 @@ import { type Fetch, gatewayClient } from "../../scripts/classify/gateway.ts";
 import { classify } from "../../scripts/classify.mts";
 import { GATEWAY_ENV, HOST, TEXT_REQUEST } from "../helpers/classify.ts";
 
+/** A model id no catalog names, so only the catalog passed in can reach its backend. */
 const MADE_UP = "made-up-decider";
+
+/** The invented route the fake backend posts to. */
 const ROUTE = "/v1/made-up";
 
-/** A backend of an invented route: the body names the questions asked, the reply gives every yes-or-no the same probability and refuses every choice. Named `decisions` since the record's `backend` is the contract's literal, so a new name is a contract change and not the catalog's. */
+/** The contract's `backend` literal fixes the names, so this invented route reuses `decisions`. */
 const madeUp: Backend = {
   name: "decisions",
   route: ROUTE,
