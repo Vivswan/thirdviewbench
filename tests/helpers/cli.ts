@@ -1,6 +1,6 @@
 // One run of a bun script, read the way the Python side will read it: the exit code, the bytes of
-// stdout, one stderr line; or the live child of one, for a run read while it goes. Shared by every
-// script's test file.
+// stdout, one stderr line; or the live child of one, for a run read while it goes, its stdout read
+// up to a point. Shared by every script's test file.
 
 import { join } from "node:path";
 
@@ -48,6 +48,11 @@ export interface RunOptions extends SpawnOptions {
   readonly stdin?: string;
 }
 
+/** What a live child's stdout reader offers: a chunk, or the end. */
+interface ChunkReader {
+  read(): Promise<{ done: true } | { done: false; value: Uint8Array }>;
+}
+
 /** The command line: the script itself, or the script piped through a shell into `pipe`. Under pipefail the status is the last non-zero one along the pipe, so the script's own when `pipe` exits 0. */
 function commandOf(script: string, args: readonly string[], pipe: string | undefined): string[] {
   if (pipe === undefined) return ["bun", script, ...args];
@@ -76,6 +81,22 @@ function start<Stdin extends "pipe" | "ignore" | Buffer>(
  */
 export async function textOf(stream: ReadableStream<Uint8Array>): Promise<string> {
   return Buffer.from(await new Response(stream).arrayBuffer()).toString();
+}
+
+/** The stream's text up to the point `enough` first holds of it, or to its end, decoded as UTF-8 with every byte kept. */
+export async function readUntil(
+  reader: ChunkReader,
+  enough: (text: string) => boolean,
+): Promise<string> {
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let text = "";
+  while (!enough(text)) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+
+  return text;
 }
 
 /**

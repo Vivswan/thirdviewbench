@@ -1,7 +1,7 @@
 // The shared stream module against plain sources and a scratch file, with no browser or route behind
 // them: how until ends a run when the reader leaves and what it does to the source on the way out,
 // and what the line reader refuses, yields and throws. The scripts' own CLI cases pin the reader
-// through each command.
+// and the record writer through each command.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

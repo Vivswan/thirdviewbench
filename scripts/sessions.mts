@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// The human turns of one Claude Code session log, one JSON line each: a JSON Lines stream
-// in, one out, the form the Python side will spawn. The Turn shape is the pydantic model in
+// The human turns of the Claude Code session logs the requests name, a JSON Lines stream in and one
+// out, the form the Python side will spawn. The shapes are the pydantic models in
 // src/thirdviewbench/contracts/sessions.py, read here through generated/sessions.schema.ts.
 
 import { readFileSync } from "node:fs";
@@ -8,24 +8,37 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FromSchema } from "json-schema-to-ts";
 
-import { turnSchema } from "../generated/sessions.schema.ts";
+import { sessionsRequestSchema, turnSchema } from "../generated/sessions.schema.ts";
 import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
+import {
+  errorCode,
+  ReaderGone,
+  readerDeparture,
+  readLines,
+  until,
+  writeRecord,
+} from "./shared/stream.mts";
 
 const HELP: HelpText = {
-  description: "prints one JSON line per human turn of a Claude Code session log, in file order",
-  input: ["session.jsonl", "the log to read"],
+  description:
+    "prints one JSON line per human turn of each Claude Code session log the requests name, in " +
+    "request order and in file order within a log, reading the requests one line at a time, so " +
+    "a caller may write one and read its turns before the next",
+  input: ["requests.jsonl", 'one log {"path": <log>} per line'],
   footer: {
     "Records:": {
-      turn:
-        "the Turn of src/thirdviewbench/contracts/sessions.py, checked against " +
-        "generated/sessions.schema.ts",
+      request: "the SessionsRequest of src/thirdviewbench/contracts/sessions.py: the log's path",
+      turn: "its Turn per human turn, checked against generated/sessions.schema.ts",
     },
     "Exits:": {
-      0: "every turn written",
+      0: "every turn written, none for a log with no human turn",
       1:
-        'one JSON line on stderr, {"error": <message>, "path": <log>}, when the log could not be ' +
-        "read, a line before the last is not JSON, a message.content is neither a string nor an " +
-        "array or holds a non-object element, or a turn fails the schema",
+        'one JSON line on stderr, {"error": <message>, "path": <file>, "request": <n or null>}, ' +
+        "with every turn written before the failure already on stdout. For a log that could not " +
+        "be read, holds a line before its last that is not JSON or a message.content that is " +
+        "neither a string nor an array of objects, or yields a turn that fails the schema, path " +
+        "is the log and request its 1-based position. For requests that could not be read or a " +
+        'line that is not a request, path is the requests file or "-" and request the line or null',
       2: "usage",
     },
   },
@@ -55,8 +68,13 @@ const SYNTHETIC_USER_PREFIXES = [
   "<post-tool-use-hook>",
 ];
 
+// The contract's two schemas, compiled once: the request is checked before its log is read, the turn before it is written.
 const AJV = new Ajv2020();
+const validateRequest = AJV.compile<SessionsRequest>(sessionsRequestSchema);
 const validateTurn = AJV.compile<Turn>(turnSchema);
+
+/** One log to read, the shape generated/sessions.schema.ts declares. */
+export type SessionsRequest = FromSchema<typeof sessionsRequestSchema>;
 
 /** One accepted human turn, the shape generated/sessions.schema.ts declares. */
 export type Turn = FromSchema<typeof turnSchema>;
@@ -105,8 +123,16 @@ interface Session {
   reply: Reply | undefined;
 }
 
-/** A failure the command reports as one JSON line on stderr. */
-class SessionError extends Error {}
+/** A failure the command reports as one JSON line on stderr: the file it is about, and the request's 1-based position when a request failed. */
+class SessionError extends Error {
+  constructor(
+    message: string,
+    readonly path?: string,
+    readonly request?: number,
+  ) {
+    super(message);
+  }
+}
 
 function parseRecord(line: string): LogRecord | undefined {
   let parsed: unknown;
@@ -289,25 +315,105 @@ export function sessionTurns(lines: Iterable<string>, path: string): Turn[] {
   return turns;
 }
 
-/** The log's lines, from stdin for "-". A read error is reported by its code alone; the stderr line names the path. */
-function readLines(path: string): string[] {
+/** The log's lines. A read error is reported by its code alone, since the stderr line names the log. */
+function logLines(path: string): string[] {
   try {
-    return readFileSync(path === "-" ? 0 : path, "utf8").split("\n");
+    return readFileSync(path, "utf8").split("\n");
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
-    throw new SessionError(`${code}: cannot read the log`);
+    throw new SessionError(`${errorCode(error)}: cannot read the log`);
   }
 }
 
-/** The command past its flags: every turn on stdout, or a failure as one JSON line on stderr and EXIT_FAILED. */
-function main(path: string): void {
+/** The request as the contract has it, refused by its 1-based position otherwise, before any log is read. */
+function checked(request: SessionsRequest, number: number): SessionsRequest {
+  if (!validateRequest(request)) {
+    const reason = AJV.errorsText(validateRequest.errors);
+    throw new SessionError(`line ${number}: ${reason}`, undefined, number);
+  }
+
+  return request;
+}
+
+/** The turns of the log one request names, whole: a failure anywhere in the log yields none of its turns, and carries the log's path and the request's 1-based position. */
+function turnsOfLog(request: SessionsRequest, number: number): Turn[] {
+  const { path } = checked(request, number);
   try {
-    const turns = sessionTurns(readLines(path), path);
-    process.stdout.write(turns.map((turn) => `${JSON.stringify(turn)}\n`).join(""));
+    return sessionTurns(logLines(path), path);
   } catch (error) {
     if (!(error instanceof SessionError)) throw error;
-    console.error(JSON.stringify({ error: error.message, path }));
-    process.exit(EXIT_FAILED);
+    throw new SessionError(error.message, path, number);
+  }
+}
+
+/**
+ * The human turns of each log the requests name, in request order and in file order within a log,
+ * until the requests end or `signal` aborts, after which no turn follows, not even of the log in
+ * hand. Each request is checked against the contract before its log is read, and each log is read
+ * once its request is pulled, so a lazy source sees one log's turns before it gives the next request.
+ *
+ * @throws {SessionError} a request is outside the contract, or its log cannot be read or fails a rule of `sessionTurns`, with the request's 1-based position on the error and the log's path once one was named
+ */
+export async function* turnsOf(
+  requests: Iterable<SessionsRequest> | AsyncIterable<SessionsRequest>,
+  signal?: AbortSignal,
+): AsyncGenerator<Turn> {
+  let number = 0;
+  for await (const request of until(requests, signal)) {
+    number += 1;
+    for (const turn of turnsOfLog(request, number)) {
+      if (signal?.aborted === true) return;
+      yield turn;
+    }
+  }
+}
+
+/** One line parsed, refused by its 1-based position when it is not JSON, with the contract checked where the log is read. */
+function requestOf(text: string, number: number): SessionsRequest {
+  try {
+    return JSON.parse(text) as SessionsRequest;
+  } catch {
+    throw new SessionError(`line ${number} is not JSON`, undefined, number);
+  }
+}
+
+/** The requests, one per line as the lines arrive, until the input ends or `signal` aborts. A failure of the input is refused by its code, with no request. */
+async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<SessionsRequest> {
+  try {
+    for await (const { number, text } of readLines(path, signal)) yield requestOf(text, number);
+  } catch (error) {
+    if (error instanceof SessionError) throw error;
+    throw new SessionError(`${errorCode(error)}: cannot read the requests`);
+  }
+}
+
+/**
+ * The command past its flags: each turn written as it comes, or a failure as one JSON line on stderr
+ * and EXIT_FAILED. A reader that leaves early (head -n 1, a cancelled pipe) ends the run quietly:
+ * exit 0, nothing on stderr, no further log read, the input released.
+ */
+async function main(path: string): Promise<void> {
+  const reader = readerDeparture();
+
+  // No forced exit on failure: the process ends on its own once the turns already written have drained.
+  try {
+    for await (const turn of turnsOf(readRequests(path, reader.signal), reader.signal)) {
+      if (reader.signal.aborted) break;
+      await writeRecord(turn);
+    }
+  } catch (error) {
+    if (error instanceof ReaderGone) {
+      reader.abort();
+      return;
+    }
+
+    if (!(error instanceof SessionError)) throw error;
+    const report = {
+      error: error.message,
+      path: error.path ?? path,
+      request: error.request ?? null,
+    };
+    console.error(JSON.stringify(report));
+    process.exitCode = EXIT_FAILED;
   }
 }
 

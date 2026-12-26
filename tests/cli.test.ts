@@ -61,7 +61,7 @@ interface UsageCase {
 const SCRIPTS: readonly Script[] = [
   {
     script: "scripts/sessions.mts",
-    usage: "Usage: sessions [session.jsonl]",
+    usage: "Usage: sessions [requests.jsonl]",
     terms: [],
     required: [],
   },

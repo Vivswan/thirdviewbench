@@ -1,10 +1,13 @@
 """The sessions under the paths: each log's human turns through the sessions worker, grouped by session id, each turn paired with the reply the reader last saw."""
 
+import tempfile
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from itertools import groupby
+from operator import attrgetter
 from pathlib import Path
 
-from thirdviewbench.contracts.sessions import Turn
+from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 from thirdviewbench.workers import run_worker
 
 REPLY_JOIN = "\n\n"
@@ -114,22 +117,42 @@ def grouped(turns: Iterable[Turn]) -> dict[str, list[Turn]]:
     return sessions
 
 
+def log_turns(
+    paths: Iterable[Path], sessions_script: Path
+) -> Iterator[tuple[Path, list[Turn]]]:
+    """Every log under the paths with a human turn, with its turns, in log order, through one run of the sessions worker.
+
+    The worker reads a requests file of every log's path, written here and removed once the run is
+    over, whatever ended it. It writes one log's turns before it reads the next request, so each
+    log's turns arrive contiguous, and a log with no human turn yields nothing.
+    """
+
+    with tempfile.TemporaryDirectory() as folder:
+        requests = Path(folder) / "requests.jsonl"
+        with requests.open("w", encoding="utf-8") as sink:
+            for file in session_files(paths):
+                sink.write(SessionsRequest(path=str(file)).model_dump_json() + "\n")
+
+        turns = run_worker(sessions_script, [str(requests)], [], Turn)
+        for path, log in groupby(turns, key=attrgetter("path")):
+            yield Path(path), list(log)
+
+
 def walk(
     paths: Iterable[Path], sessions_script: Path, done: dict[str, set[str]]
 ) -> Iterator[Session]:
-    """Every session under the paths, one log at a time, as the sessions worker reads it.
+    """Every session under the paths, one log at a time, as the sessions worker reads them.
 
     Args:
         paths: session logs, or folders walked for them.
-        sessions_script: the sessions worker to run on each log.
+        sessions_script: the sessions worker, run once over every log.
         done: per session id, the uuids of the turns already recorded, read when each log is reached, so a caller recording turns as it goes keeps a later copy of a session from being audited again.
 
     Yields:
         One Session per session id per log, in log order.
     """
 
-    for path in session_files(paths):
-        turns = run_worker(sessions_script, [str(path)], [], Turn)
+    for path, turns in log_turns(paths, sessions_script):
         for session_id, session_turns in grouped(turns).items():
             units = units_of(session_turns, done.get(session_id, set()))
             yield Session(id=session_id, path=path, turns=session_turns, units=units)

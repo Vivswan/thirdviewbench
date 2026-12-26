@@ -30,7 +30,14 @@ import {
   UsageError,
 } from "./classify/gateway.ts";
 import { command, EXIT_FAILED, type HelpText, refuse } from "./shared/cli.mts";
-import { readLines, until } from "./shared/stream.mts";
+import {
+  errorCode,
+  ReaderGone,
+  readerDeparture,
+  readLines,
+  until,
+  writeRecord,
+} from "./shared/stream.mts";
 
 export type { Classification, ClassifyRequest } from "./classify/backend.ts";
 
@@ -103,8 +110,7 @@ function dataUrl(path: string): string {
   try {
     return `data:image/png;base64,${readFileSync(path).toString("base64")}`;
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
-    throw new ClassifyError(`${code}: cannot read the image ${path}`);
+    throw new ClassifyError(`${errorCode(error)}: cannot read the image ${path}`);
   }
 }
 
@@ -254,22 +260,13 @@ function requestOf(text: string, line: number): ClassifyRequest {
   }
 }
 
-/** A failure of the requests stream as a refusal by its code; a request's own refusal, or an error with no code, passes through. */
-function readFailure(error: unknown): unknown {
-  if (error instanceof ClassifyError) return error;
-
-  const code = error instanceof Error && "code" in error ? String(error.code) : undefined;
-  if (code === undefined) return error;
-
-  return new ClassifyError(`${code}: cannot read the requests`);
-}
-
 /** The requests, one per line, each parsed as it arrives, so an answer goes out before the next line is written; a failure of the input is refused by its code, with no line. */
 async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<ClassifyRequest> {
   try {
     for await (const { number, text } of readLines(path, signal)) yield requestOf(text, number);
   } catch (error) {
-    throw readFailure(error);
+    if (error instanceof ClassifyError) throw error;
+    throw new ClassifyError(`${errorCode(error)}: cannot read the requests`);
   }
 }
 
@@ -283,17 +280,6 @@ function clientOrRefusal(program: Command, env: NodeJS.ProcessEnv): OpenAI {
   }
 }
 
-function isBrokenPipe(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EPIPE";
-}
-
-/** One record line to stdout, awaited through: a reader that has left rejects this write itself, before the next question is asked. */
-function writeRecord(line: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    process.stdout.write(line, (error) => (error ? reject(error) : resolve()));
-  });
-}
-
 /**
  * The command past its flags: an empty model id and the environment refused before any output, then
  * each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. A reader
@@ -303,13 +289,7 @@ function writeRecord(line: string): Promise<void> {
 async function main(path: string, flags: Flags, program: Command): Promise<void> {
   if (flags.model === "") refuse(program, `option '${MODEL_FLAG}' is empty`, "rerun with --help");
   const client = clientOrRefusal(program, process.env);
-
-  // The failing write rejects with the broken pipe; stdout also reports it as an event, routed here too.
-  const reader = new AbortController();
-  process.stdout.on("error", (error: unknown) => {
-    if (!isBrokenPipe(error)) throw error;
-    reader.abort();
-  });
+  const reader = readerDeparture();
 
   // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {
@@ -317,10 +297,10 @@ async function main(path: string, flags: Flags, program: Command): Promise<void>
     const options = { model: flags.model, client, signal: reader.signal };
     for await (const record of classify(requests, options)) {
       if (reader.signal.aborted) break;
-      await writeRecord(`${JSON.stringify(record)}\n`);
+      await writeRecord(record);
     }
   } catch (error) {
-    if (isBrokenPipe(error)) {
+    if (error instanceof ReaderGone) {
       reader.abort();
       return;
     }

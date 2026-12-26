@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ConfigDict, RootModel
 
-from thirdviewbench.contracts.sessions import Turn
+from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 from thirdviewbench.workers import SCRIPTS, WorkerError, run_worker
 
 ROOT = Path(__file__).parent.parent
@@ -163,11 +163,16 @@ def test_the_runner_hands_back_every_record_before_the_worker_ends(
     assert ended(requests) == expected
 
 
-def test_the_real_sessions_worker_answers_through_the_runner_in_the_turn_contract() -> (
-    None
-):
-    """The runner's decoding and the Turn contract drift apart from what scripts/sessions.mts writes without this cross-check."""
+def test_the_real_sessions_worker_answers_through_the_runner_in_the_turn_contract(
+    tmp_path: Path,
+) -> None:
+    """The runner's decoding and the Turn contract drift apart from what scripts/sessions.mts writes without this cross-check. The worker is fed as the walk feeds it, a requests file in place of the lock step, since one log answers with many turns."""
 
-    turns = list(run_worker(SCRIPTS / "sessions.mts", [str(LOG)], [], Turn))
+    requests = tmp_path / "requests.jsonl"
+    requests.write_text(
+        SessionsRequest(path=str(LOG)).model_dump_json() + "\n", encoding="utf-8"
+    )
+
+    turns = list(run_worker(SCRIPTS / "sessions.mts", [str(requests)], [], Turn))
 
     assert turns == [turn(*row) for row in TURNS]

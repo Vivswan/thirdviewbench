@@ -1,11 +1,15 @@
 """The audit over the hand-written logs under tests/data/audit, with stand-ins for the classify and render workers: no network, no browser."""
 
 import json
+import re
+from collections.abc import Iterable, Iterator, Sequence
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
+import thirdviewbench.audit.walk as walk_module
 from thirdviewbench.audit.known import read_known
 from thirdviewbench.audit.run import Options, Views, Workers, audit, plan
 from thirdviewbench.audit.tokens import Tokenizer, reference_tokenizer, word_count
@@ -110,7 +114,7 @@ def a_turn(index: int, replies: list[str]) -> Turn:
 
     return Turn(
         session_id="s",
-        path="-",
+        path="s.jsonl",
         turn_index=index,
         uuid=f"u{index}",
         timestamp="t",
@@ -527,6 +531,48 @@ def test_a_copy_with_a_cut_last_line_still_covers_its_positives(tmp_path: Path) 
     counts = audit(options(out, paths=(LOGS / "two.jsonl",)))
 
     assert (counts.turns, counts.uncovered) == (6, [])
+
+
+def test_the_walk_runs_one_sessions_worker_over_every_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker process per log would pass every other test and cost each log a process start, minutes over a projects folder: two logs must be one run over a requests file, gone once the run is over."""
+
+    requests_files: list[Path] = []
+    run = walk_module.run_worker
+
+    def counted(
+        script: Path,
+        args: Sequence[str],
+        requests: Iterable[BaseModel],
+        record: type[Turn],
+    ) -> Iterator[Turn]:
+        requests_files.append(Path(args[0]))
+        return run(script, args, requests, record)
+
+    monkeypatch.setattr(walk_module, "run_worker", counted)
+
+    counts = plan(options(tmp_path / "out"))
+
+    assert counts.sessions == 2
+    assert [path.exists() for path in requests_files] == [False]
+
+
+def test_a_log_that_cannot_be_read_ends_the_run_naming_it(tmp_path: Path) -> None:
+    """The failure line must name the log and its request, not the requests file the walk wrote and removed, which a reader could not open."""
+
+    missing = tmp_path / "missing.jsonl"
+
+    with pytest.raises(
+        WorkerError, match=re.escape(f"on {missing}: ENOENT: cannot read the log")
+    ) as failure:
+        plan(options(tmp_path / "out", paths=(LOGS / "one.jsonl", missing)))
+
+    assert failure.value.report == {
+        "error": "ENOENT: cannot read the log",
+        "path": str(missing),
+        "request": 2,
+    }
 
 
 def test_a_sessions_folder_that_cannot_be_listed_is_refused(tmp_path: Path) -> None:

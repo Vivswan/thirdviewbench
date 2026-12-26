@@ -19,7 +19,14 @@ import { renderRequestSchema, renderSchema } from "../generated/render.schema.ts
 import packageJson from "../package.json" with { type: "json" };
 import type { RenderWindow } from "./render/window.ts";
 import { command, EXIT_FAILED, type HelpText } from "./shared/cli.mts";
-import { readLines, until } from "./shared/stream.mts";
+import {
+  errorCode,
+  ReaderGone,
+  readerDeparture,
+  readLines,
+  until,
+  writeRecord,
+} from "./shared/stream.mts";
 
 const HELP: HelpText = {
   description:
@@ -144,9 +151,6 @@ class RenderError extends Error {
   }
 }
 
-/** The reader closed stdout, so the run ends quietly: nothing more to write, nothing to report. */
-class ReaderGone extends Error {}
-
 function sha256(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -154,11 +158,6 @@ function sha256(text: string): string {
 function firstLine(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   return message.split("\n")[0] ?? message;
-}
-
-/** An fs error's code, the one part of it the stderr line carries. */
-function errorCode(error: unknown): string {
-  return error instanceof Error && "code" in error ? String(error.code) : "unknown";
 }
 
 /**
@@ -478,36 +477,10 @@ async function* readRequests(path: string, signal: AbortSignal): AsyncGenerator<
   }
 }
 
-/**
- * Write one record line and wait until stdout has taken it, so a slow reader paces the run.
- *
- * @throws {ReaderGone} the reader has closed stdout
- */
-async function writeRecord(record: Render): Promise<void> {
-  if (!process.stdout.writable) throw new ReaderGone();
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      process.stdout.write(`${JSON.stringify(record)}\n`, (error) => {
-        if (error) reject(error);
-        else resolve();
-      });
-    });
-  } catch (error) {
-    if (errorCode(error) === "EPIPE") throw new ReaderGone();
-    throw error;
-  }
-}
-
 /** The command past its flags: each record written as it comes, or a failure as one JSON line on stderr and EXIT_FAILED. */
 async function main(path: string, flags: Flags): Promise<void> {
-  // A reader that leaves early breaks the pipe, and bun reports the EPIPE after the write that met it.
-  // The departure aborts the run: no further reply starts, the input closes, nothing more is written.
-  const departure = new AbortController();
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") throw error;
-    departure.abort();
-  });
+  // The reader's departure aborts the run: no further reply starts, the input closes, nothing more is written.
+  const departure = readerDeparture();
 
   // No forced exit on failure: the process ends on its own once the records already written have drained.
   try {

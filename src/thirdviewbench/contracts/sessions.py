@@ -1,6 +1,14 @@
-"""The record the sessions script writes: one per accepted human turn of a Claude Code session log."""
+"""The records of the sessions script: a session log's path in, one record per accepted human turn of it out."""
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class SessionsRequest(BaseModel):
+    """One Claude Code session log to read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(description="The log's path.")
 
 
 class Turn(BaseModel):
@@ -11,9 +19,7 @@ class Turn(BaseModel):
     session_id: str = Field(
         description="The sessionId field of the records, never the file name."
     )
-    path: str = Field(
-        description="The session file as given to the script, '-' for stdin."
-    )
+    path: str = Field(description="The log's path, as the request named it.")
     turn_index: int = Field(
         description="0-based count of accepted human turns in the session."
     )

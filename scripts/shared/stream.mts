@@ -1,12 +1,15 @@
-// The requests stream classify.mts and render.mts share: the lines of a file or of stdin as they
-// arrive, and the items of any source until the reader leaves. A script's own line parse and its
-// error class stay with the script.
+// The JSON Lines streams the three scripts share: the lines of a file or of stdin as they arrive,
+// the items of any source until the reader leaves, and the records written to stdout one line at a
+// time until the reader leaves. A script's own line parse and its error class stay with the script.
 
 import { closeSync, createReadStream, openSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 
 const ABORTED = Symbol("aborted");
+
+/** The reader closed stdout, so the run ends quietly: nothing more to write, nothing to report. */
+export class ReaderGone extends Error {}
 
 /** One line of the input with its 1-based number, which a refusal names. */
 export interface Line {
@@ -16,6 +19,11 @@ export interface Line {
 
 /** Where the source's pull stands: none in flight, one in flight, or none to come, the source having ended on its own. */
 type Pull = "idle" | "pending" | "exhausted";
+
+/** An error's code, the one part of a failure of the OS the stderr line carries, "unknown" for an error without one. */
+export function errorCode(error: unknown): string {
+  return error instanceof Error && "code" in error ? String(error.code) : "unknown";
+}
 
 /**
  * The lines of `input`, each as it arrives, until the input ends, fails, or `signal` aborts. A final
@@ -132,5 +140,42 @@ export async function* until<T>(
     // is still pending, behind which it would queue, so then it is only started.
     if (pull === "pending") void Promise.resolve(iterator.return?.()).catch(() => undefined);
     else if (pull === "idle") await iterator.return?.();
+  }
+}
+
+/**
+ * The controller a script's streams end on once the reader closes stdout. A reader that leaves early
+ * breaks the pipe, and bun reports the EPIPE after the write that met it, as the write's own error and
+ * as a stdout event. The event aborts the controller, and any other stdout error is thrown.
+ */
+export function readerDeparture(): AbortController {
+  const departure = new AbortController();
+  process.stdout.on("error", (error: unknown) => {
+    if (errorCode(error) !== "EPIPE") throw error;
+    departure.abort();
+  });
+
+  return departure;
+}
+
+/**
+ * Write `record` as one JSON line to stdout and wait until stdout has taken it, so a slow reader paces
+ * the run.
+ *
+ * @throws {ReaderGone} the reader has closed stdout
+ */
+export async function writeRecord(record: unknown): Promise<void> {
+  if (!process.stdout.writable) throw new ReaderGone();
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      process.stdout.write(`${JSON.stringify(record)}\n`, (error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+  } catch (error) {
+    if (errorCode(error) === "EPIPE") throw new ReaderGone();
+    throw error;
   }
 }

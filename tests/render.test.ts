@@ -78,12 +78,13 @@ const BATCH = [
   OPEN_DETAILS,
 ];
 
-const CLI_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
-const BATCH_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
-const SECOND_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
-const THIRD_OUT = mkdtempSync(join(tmpdir(), "thirdviewbench-render-test-"));
-const UNUSED_OUT = join(CLI_OUT, "unused");
+const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-render-test-");
 const DECODER = new TextDecoder("utf-8", { ignoreBOM: true });
+
+// An --out for a usage case, made by the run and read by nothing afterwards, and a temp directory
+// that is not there, both under the case's own scratch.
+const UNUSED_OUT = "<scratch>/unused";
+const MISSING_TMPDIR = "<scratch>/missing";
 
 const RUNS: readonly Case[] = [
   {
@@ -126,7 +127,7 @@ const RUNS: readonly Case[] = [
   {
     name: "a temp directory that is not there",
     args: ["--out", UNUSED_OUT, REQUESTS],
-    env: { TMPDIR: join(CLI_OUT, "missing") },
+    env: { TMPDIR: MISSING_TMPDIR },
     exitCode: 1,
     stdout: "",
     stderr: `{"error":"ENOENT: cannot create the build directory","path":"${REQUESTS}"}\n`,
@@ -147,6 +148,13 @@ interface Identity {
   readonly mtimeMs: number;
 }
 
+// The four render runs made up front, each under its own directory of the scratch root. Allocated in
+// beforeAll so a filter matching no test here creates no directory.
+let scratch = "";
+let cliOut = "";
+let batchOut = "";
+let secondOut = "";
+let thirdOut = "";
 let cliRun: Run;
 let batch: Render[];
 let second: Render[];
@@ -206,29 +214,38 @@ function samePngs(left: Render, right: Render): boolean {
   );
 }
 
+/** `text` with <scratch> standing for `dir`. */
+function under(dir: string, text: string): string {
+  return text.replaceAll("<scratch>", dir);
+}
+
 beforeAll(
   async () => {
-    cliRun = await run(SCRIPT, ["--out", CLI_OUT, REQUESTS]);
-    batch = await Array.fromAsync(renderReplies(BATCH, { out: BATCH_OUT }));
+    scratch = mkdtempSync(SCRATCH_PREFIX);
+    cliOut = join(scratch, "cli");
+    batchOut = join(scratch, "batch");
+    secondOut = join(scratch, "second");
+    thirdOut = join(scratch, "third");
+
+    cliRun = await run(SCRIPT, ["--out", cliOut, REQUESTS]);
+    batch = await Array.fromAsync(renderReplies(BATCH, { out: batchOut }));
     second = await Array.fromAsync(
-      renderReplies([CODE_ONLY, OTHER_DIAGRAM, OPEN_DETAILS, REPLY_REQUEST], { out: SECOND_OUT }),
+      renderReplies([CODE_ONLY, OTHER_DIAGRAM, OPEN_DETAILS, REPLY_REQUEST], { out: secondOut }),
     );
-    third = await Array.fromAsync(renderReplies([BROKEN_DIAGRAM], { out: THIRD_OUT }));
+    third = await Array.fromAsync(renderReplies([BROKEN_DIAGRAM], { out: thirdOut }));
   },
   { timeout: 120_000 },
 );
 
 afterAll(() => {
-  for (const dir of [CLI_OUT, BATCH_OUT, SECOND_OUT, THIRD_OUT]) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
 });
 
 test("the script and its test data drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNG files of the declared size", async () => {
   expect(linesOf<RenderRequest>(REQUESTS_TEXT)).toEqual([REPLY_REQUEST]);
   expect(cliRun).toEqual({
     exitCode: 0,
-    stdout: EXPECTED_TEXT.replaceAll("<out>", CLI_OUT),
+    stdout: EXPECTED_TEXT.replaceAll("<out>", cliOut),
     stderr: "",
   });
 
@@ -308,7 +325,7 @@ test("the cache stops being one silently: a second run leaves a current reply's 
   copyFileSync(gone.first_screen, gone.full_page);
   expect(readFileSync(gone.full_page).equals(goneBytes)).toBe(false);
 
-  const again = await Array.fromAsync(renderReplies(BATCH, { out: BATCH_OUT }));
+  const again = await Array.fromAsync(renderReplies(BATCH, { out: batchOut }));
   expect(again).toEqual(batch);
   expect(identitiesOf(kept)).toEqual(keptBefore);
   for (const [index, after] of identitiesOf(stale).entries()) {
@@ -318,7 +335,7 @@ test("the cache stops being one silently: a second run leaves a current reply's 
   expect(readFileSync(gone.full_page).equals(goneBytes)).toBe(true);
   expect(linesOf<Render>(readFileSync(filesOf(gone).record, "utf8"))).toEqual([gone]);
 
-  const forced = await Array.fromAsync(renderReplies(BATCH, { out: BATCH_OUT, force: true }));
+  const forced = await Array.fromAsync(renderReplies(BATCH, { out: batchOut, force: true }));
   expect(forced).toEqual(batch);
   for (const [index, after] of identitiesOf(kept).entries()) {
     expect(after.mtimeMs, `file ${index}`).toBeGreaterThan(keptBefore[index]?.mtimeMs ?? Infinity);
@@ -327,9 +344,9 @@ test("the cache stops being one silently: a second run leaves a current reply's 
 }, 120_000);
 
 test("a bad line takes the records before it with it silently: the first request's record is on stdout when the second line is refused", async () => {
-  const record = EXPECTED_TEXT.replaceAll("<out>", CLI_OUT);
+  const record = EXPECTED_TEXT.replaceAll("<out>", cliOut);
 
-  expect(await run(SCRIPT, ["--out", CLI_OUT], { stdin: `${REQUESTS_TEXT}{"text"\n` })).toEqual({
+  expect(await run(SCRIPT, ["--out", cliOut], { stdin: `${REQUESTS_TEXT}{"text"\n` })).toEqual({
     exitCode: 1,
     stdout: record,
     stderr: '{"error":"line 2 is not JSON","path":"-"}\n',
@@ -337,7 +354,7 @@ test("a bad line takes the records before it with it silently: the first request
 });
 
 test("a run that stops on a bad line still owes the reader every record before it: two hundred cached records written ahead of the bad line all reach a reader that starts late", async () => {
-  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
+  const child = spawn(SCRIPT, ["--out", cliOut]);
   child.stdin.write(`${REQUESTS_TEXT.repeat(200)}{"text"\n`);
   child.stdin.end();
   await Bun.sleep(3_000);
@@ -349,11 +366,11 @@ test("a run that stops on a bad line still owes the reader every record before i
   ]);
   expect(exitCode).toBe(1);
   expect(stderr).toBe('{"error":"line 201 is not JSON","path":"-"}\n');
-  expect(stdout).toBe(EXPECTED_TEXT.replaceAll("<out>", CLI_OUT).repeat(200));
+  expect(stdout).toBe(EXPECTED_TEXT.replaceAll("<out>", cliOut).repeat(200));
 }, 60_000);
 
 test("a caller that keeps stdin open after the error line holds the process silently: one bad line on a stdin that stays open ends the run within 4 s", async () => {
-  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
+  const child = spawn(SCRIPT, ["--out", cliOut]);
   child.stdin.write('{"text"\n');
   child.stdin.flush();
 
@@ -365,7 +382,7 @@ test("a caller that keeps stdin open after the error line holds the process sile
 }, 10_000);
 
 test("a reader that leaves early crashes the run silently: stdout closed after the first of two records ends the run with exit 0 and nothing on stderr", async () => {
-  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
+  const child = spawn(SCRIPT, ["--out", cliOut]);
   child.stdin.write(`${REQUESTS_TEXT}${JSON.stringify(OTHER_DIAGRAM)}\n`);
   child.stdin.end();
   const reader = child.stdout.getReader();
@@ -374,13 +391,13 @@ test("a reader that leaves early crashes the run silently: stdout closed after t
 
   const outcome = await Promise.race([child.exited, Bun.sleep(15_000).then(() => "still running")]);
   if (outcome === "still running") child.kill();
-  expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", CLI_OUT));
+  expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", cliOut));
   expect(outcome).toBe(0);
   expect(await textOf(child.stderr)).toBe("");
 }, 20_000);
 
 test("a reader that leaves mid-stream keeps the run rendering silently: stdout cancelled after the first of three records, stdin held open, ends the run with exit 0, nothing on stderr, and the third reply never rendered", async () => {
-  const child = spawn(SCRIPT, ["--out", CLI_OUT]);
+  const child = spawn(SCRIPT, ["--out", cliOut]);
   child.stdin.write(
     `${REQUESTS_TEXT}${JSON.stringify(GOOD_DIAGRAM)}\n${JSON.stringify(WIDE_WORD)}\n`,
   );
@@ -392,17 +409,17 @@ test("a reader that leaves mid-stream keeps the run rendering silently: stdout c
   const outcome = await Promise.race([child.exited, Bun.sleep(15_000).then(() => "still running")]);
   if (outcome === "still running") child.kill();
   child.stdin.end();
-  expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", CLI_OUT));
+  expect(first).toBe(EXPECTED_TEXT.replaceAll("<out>", cliOut));
   expect(outcome).toBe(0);
   expect(await textOf(child.stderr)).toBe("");
   const third = sha256(WIDE_WORD.text);
-  expect(readdirSync(CLI_OUT).filter((name) => name.startsWith(third))).toEqual([]);
+  expect(readdirSync(cliOut).filter((name) => name.startsWith(third))).toEqual([]);
 }, 20_000);
 
 test("the run stops honouring its signal silently: after the first record and an abort, asking for the next is done, the input pulled once and its return already run", async () => {
   const stalling = counting(REPLY_REQUEST, "stall");
   const departure = new AbortController();
-  const generator = renderReplies(stalling.source, { out: CLI_OUT, signal: departure.signal });
+  const generator = renderReplies(stalling.source, { out: cliOut, signal: departure.signal });
 
   expect((await generator.next()).done).toBe(false);
   departure.abort();
@@ -417,9 +434,9 @@ test("a browser gone before the context opens escapes the JSON error line silent
   await session.browser.close();
   const hash = sha256(REPLY_REQUEST.text);
   const files = {
-    full: join(CLI_OUT, "faulty-full.png"),
-    first: join(CLI_OUT, "faulty-first.png"),
-    record: join(CLI_OUT, "faulty.json"),
+    full: join(cliOut, "faulty-full.png"),
+    first: join(cliOut, "faulty-first.png"),
+    record: join(cliOut, "faulty.json"),
   };
 
   const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
@@ -452,9 +469,9 @@ test("a page that fails at the capture, after the render, escapes the JSON error
   };
   const hash = sha256(REPLY_REQUEST.text);
   const files = {
-    full: join(CLI_OUT, "crashed-full.png"),
-    first: join(CLI_OUT, "crashed-first.png"),
-    record: join(CLI_OUT, "crashed.json"),
+    full: join(cliOut, "crashed-full.png"),
+    first: join(cliOut, "crashed-first.png"),
+    record: join(cliOut, "crashed.json"),
   };
 
   const failure: unknown = await renderOne(session, REPLY_REQUEST.text, files, hash).then(
@@ -469,20 +486,24 @@ test("a page that fails at the capture, after the render, escapes the JSON error
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
   test(`the exit codes and the stderr contract the Python side reads: ${name}`, async () => {
-    expect(await run(SCRIPT, args, { stdin, env: { ...process.env, ...env } })).toEqual(expected);
+    using own = mkdtempDisposableSync(SCRATCH_PREFIX);
+    const given = args.map((arg) => under(own.path, arg));
+    const vars = Object.fromEntries(
+      Object.entries(env ?? {}).map(([key, value]) => [key, value && under(own.path, value)]),
+    );
+
+    expect(await run(SCRIPT, given, { stdin, env: { ...process.env, ...vars } })).toEqual(expected);
   });
 }
 
 test("a greedy --out would take the next flag as its directory and write there: --out --force exits 2 and creates nothing", async () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "thirdviewbench-render-test-"));
+  using own = mkdtempDisposableSync(SCRATCH_PREFIX);
 
-  expect(
-    await run(SCRIPT, ["--out", "--force", join(ROOT, REQUESTS)], { cwd: scratch.path }),
-  ).toEqual({
+  expect(await run(SCRIPT, ["--out", "--force", join(ROOT, REQUESTS)], { cwd: own.path })).toEqual({
     exitCode: 2,
     stdout: "",
     stderr:
       "error: option '--out <dir>' argument '--force' is invalid. a flag, not a value\nnext: rerun with --help\n",
   });
-  expect(lstatSync(join(scratch.path, "--force"), { throwIfNoEntry: false })).toBeUndefined();
+  expect(lstatSync(join(own.path, "--force"), { throwIfNoEntry: false })).toBeUndefined();
 });

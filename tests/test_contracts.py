@@ -13,7 +13,7 @@ from thirdviewbench.contracts.classify import (
     PredicateQuestion,
 )
 from thirdviewbench.contracts.render import Render
-from thirdviewbench.contracts.sessions import Turn
+from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 
 DATA = Path(__file__).parent / "data"
 CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]
@@ -22,13 +22,21 @@ CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"
 @pytest.mark.parametrize(
     ("model", "examples"),
     [
+        (SessionsRequest, DATA / "sessions" / "requests.jsonl"),
         (Turn, DATA / "sessions" / "turns.jsonl"),
         (ClassifyRequest, DATA / "classify" / "requests.jsonl"),
         (Classification, DATA / "classify" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
     ],
-    ids=["turns", "classify-requests", "classifications", "render", "audit-records"],
+    ids=[
+        "sessions-requests",
+        "turns",
+        "classify-requests",
+        "classifications",
+        "render",
+        "audit-records",
+    ],
 )
 def test_example_records_still_parse(model: type[BaseModel], examples: Path) -> None:
     """The test data and the model drift apart silently: every example record must still round-trip through its model."""

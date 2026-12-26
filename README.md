@@ -8,9 +8,9 @@ Code: PolyForm Noncommercial 1.0.0, see LICENSE.md.
 
 Bun scripts, each one JSON Lines stream in and one out, spawned by the Python command below. Once per clone, and after any change under `src/thirdviewbench/contracts/`, `bun run bootstrap` writes the record schemas they import into `generated/`.
 
-- **`bun scripts/sessions.mts [<session.jsonl>]`:** the human turns of one Claude Code session log, stdin when no file is given.
-  - **In:** the log's records, one JSON object per line.
-  - **Out:** one JSON line per human turn, the `Turn` of `src/thirdviewbench/contracts/sessions.py`.
+- **`bun scripts/sessions.mts [<requests.jsonl>]`:** the human turns of each Claude Code session log the requests name, stdin when no file is given.
+  - **In:** one `{"path": <log>}` per line, the `SessionsRequest` of `src/thirdviewbench/contracts/sessions.py`.
+  - **Out:** one JSON line per human turn, the `Turn` of the same file, each log's turns before the next log is read; a log with no human turn writes none.
   - **`--help`** lists the flags and exit codes.
 - **`bun scripts/classify.mts --model <id> [<requests.jsonl>]`:** a list of choice or yes-or-no questions per request, answered in one call by the Copilot API route the model id selects, stdin when no file is given.
   - **In:** one `ClassifyRequest` of `src/thirdviewbench/contracts/classify.py` per line: a state, its questions (a choice over classes listed in order, or a yes-or-no), and any images.
@@ -23,7 +23,7 @@ Bun scripts, each one JSON Lines stream in and one out, spawned by the Python co
   - **In:** one `{"text": <markdown>}` per line, the `RenderRequest` of `src/thirdviewbench/contracts/render.py`.
   - **Out:** one JSON line per reply, the `Render` of the same file: the full-page PNG, the first screen at 720 by 900, and the settings they were rendered under.
   - **`--help`** lists the flags and exit codes.
-- **`scripts/shared/stream.mts`:** imported by classify and render, never run: the input's lines as they arrive, and any stream of items until the reader leaves.
+- **`scripts/shared/stream.mts`:** imported by all three, never run: the input's lines as they arrive, any stream of items until the reader leaves, and the records written to stdout until it does.
 - **`scripts/shared/cli.mts`:** imported by all three, never run: the command line they share through commander, the help wrapped to 100 columns whatever the terminal, a usage error exiting 2.
 
 The Python command, `uv run thirdviewbench`, drives them:

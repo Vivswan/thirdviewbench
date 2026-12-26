@@ -30,7 +30,7 @@ import {
   TEXT_REQUEST,
   withQuestions,
 } from "./helpers/classify.ts";
-import { type Case, type Env, type Run, run, spawn, textOf } from "./helpers/cli.ts";
+import { type Case, type Env, type Run, readUntil, run, spawn, textOf } from "./helpers/cli.ts";
 import { counting } from "./helpers/source.ts";
 
 const SCRIPT = "scripts/classify.mts";
@@ -280,22 +280,6 @@ function decisionsClient(): OpenAI {
     GATEWAY_ENV,
     fakeRoutes({ "/v1/decisions": { file: "decisions.json" } }).fetch,
   );
-}
-
-/** The stream's text up to the point `enough` first holds of it, or to its end. */
-async function readUntil(
-  reader: { read(): Promise<{ done: true } | { done: false; value: Uint8Array }> },
-  enough: (text: string) => boolean,
-): Promise<string> {
-  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-  let text = "";
-  while (!enough(text)) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    text += decoder.decode(chunk.value, { stream: true });
-  }
-
-  return text;
 }
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
