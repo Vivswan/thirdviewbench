@@ -6,15 +6,9 @@
 // page built from under node_modules/.bun/ fails here and nowhere else before a consumer meets it.
 
 import { expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempDisposableSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { scratch } from "./helpers/scratch.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const REQUESTS = "tests/data/render/requests.jsonl";
@@ -64,7 +58,7 @@ function firstRecord<T>(text: string): T {
 }
 
 test("an isolated install typechecks each export under both tsconfigs and renders", () => {
-  using tree = mkdtempDisposableSync(join(tmpdir(), "thirdviewbench-consumer-"));
+  using tree = scratch("consumer");
   const packed = run(["bun", "pm", "pack", "--destination", tree.path], ROOT);
   expect(packed.exit, packed.output).toBe(0);
 

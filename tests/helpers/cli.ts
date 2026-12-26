@@ -4,6 +4,8 @@
 
 import { join } from "node:path";
 
+import { prepareScratchRoot } from "./scratch.ts";
+
 const ROOT = join(import.meta.dir, "..", "..");
 
 /** A child's environment; a variable set to undefined is left out of it. */
@@ -68,7 +70,8 @@ function start<Stdin extends "pipe" | "ignore" | Buffer>(
 ): Bun.Subprocess<Stdin, "pipe", "pipe"> {
   return Bun.spawn(commandOf(join(ROOT, script), args, options.pipe), {
     cwd: options.cwd ?? ROOT,
-    env: options.env ?? process.env,
+    // The run's scratch root as the child's temp dir, whatever environment the test gives it, so a folder the script makes there goes with the run.
+    env: { TMPDIR: prepareScratchRoot(), ...(options.env ?? process.env) },
     stdin,
     stdout: "pipe",
     stderr: "pipe",

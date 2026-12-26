@@ -4,19 +4,11 @@
 // would be here, and nothing is staged in this checkout.
 
 import { expect, test } from "bun:test";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempDisposableSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { scratch } from "./helpers/scratch.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-data-tiers-");
 const SHIM = ".githooks/pre-commit";
 const SCRIPT = ".githooks/pre-commit.mts";
 const ALLOWED = [
@@ -35,6 +27,10 @@ const FORBIDDEN = [
 const FORCED = "data/private/one.jsonl";
 const IDENTITY = ["-c", "user.name=octocat", "-c", "user.email=octocat@example.com"];
 const PASSED = { exit: 0, stdout: "", stderr: "" };
+// The raw call the planted file holds, joined so this file's own text does not hold it.
+const PLANTED_CALL = ["mkdtemp", 'Sync(join(tmpdir(), "x-"))'].join("");
+const SCRATCH_RULE =
+  "refused: under tests/ a temp file or folder comes from tests/helpers/scratch.ts or pytest's tmp_path, never a raw call, found in:";
 const RULES: Readonly<Record<string, Verdict>> = {
   "data/README.md": "seen",
   "data/public/x.jsonl": "seen",
@@ -122,7 +118,7 @@ test("the ignore rules are read by git alone, so a rule moved, unanchored or dro
 test.each(CASES)(
   "the hook judges the index from the top level whatever the working folder, staged and tracked alike, a newline in a name being a character of it: $name",
   ({ staged, refused }) => {
-    using tree = mkdtempDisposableSync(SCRATCH_PREFIX);
+    using tree = scratch("data-tiers");
     scratchRepository(tree.path, staged);
     const below = join(tree.path, "data");
     const expected = refused.length === 0 ? PASSED : refusalOf(refused);
@@ -133,7 +129,7 @@ test.each(CASES)(
 );
 
 test("a commit that slipped past the hook passes the staged mode and is caught by the tracked one, script and shim alike, its change into a symlink is caught by the staged mode, and the staged deletion that undoes it passes both", () => {
-  using tree = mkdtempDisposableSync(SCRATCH_PREFIX);
+  using tree = scratch("data-tiers");
   const forced = FORCED;
   scratchRepository(tree.path, [forced]);
 
@@ -153,9 +149,57 @@ test("a commit that slipped past the hook passes the staged mode and is caught b
   expect(run(script(tree.path, "--tracked"), tree.path)).toEqual(PASSED);
 });
 
+/** A scratch repository at `path` holding copies of the shim, its script and the ignore rules, and no data folder, so a path named data itself can be made. */
+function bareRepository(path: string): void {
+  expect(run(["git", "init", "-q"], path).exit).toBe(0);
+  for (const file of [SHIM, SCRIPT, ".gitignore"]) {
+    mkdirSync(dirname(join(path, file)), { recursive: true });
+    copyFileSync(join(ROOT, file), join(path, file));
+  }
+}
+
+test("a regular file and a symlink named data itself are refused by the data rule, staged and tracked alike", () => {
+  for (const kind of ["file", "link"] as const) {
+    using tree = scratch("data-tiers");
+    bareRepository(tree.path);
+    if (kind === "file") writeFileSync(join(tree.path, "data"), "hand-written\n");
+    else symlinkSync("elsewhere", join(tree.path, "data"));
+    expect(run(["git", "add", "--force", "--", "data"], tree.path).exit).toBe(0);
+
+    expect(run(script(tree.path), tree.path)).toEqual(refusalOf(["data"]));
+    expect(run(["git", ...IDENTITY, "commit", "-q", "-m", kind], tree.path).exit).toBe(0);
+    expect(run(script(tree.path, "--tracked"), tree.path)).toEqual(refusalOf(["data"]));
+  }
+});
+
+test("a raw temp allocation planted under tests/ is refused by file and line, in a .js, a .ts and a .tsx file, staged and tracked alike, while the scratch helper's own and a data file holding the words pass", () => {
+  using tree = scratch("data-tiers");
+  scratchRepository(tree.path, []);
+  const planted = ["tests/planted.test.js", "tests/planted.test.ts", "tests/planted.test.tsx"];
+  const files: Record<string, string> = {
+    ...Object.fromEntries(
+      planted.map((file) => [file, `const x = 1;\nconst y = ${PLANTED_CALL};\n`]),
+    ),
+    "tests/helpers/scratch.ts": `const y = ${PLANTED_CALL};\n`,
+    "tests/data/notes.jsonl": `{"text": "${PLANTED_CALL}"}\n`,
+    "tests/clean.test.ts": "const z = tmpdir();\n",
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(tree.path, file)), { recursive: true });
+    writeFileSync(join(tree.path, file), text);
+    expect(run(["git", "add", "--force", "--", file], tree.path).exit).toBe(0);
+  }
+  const lines = planted.map((file) => `${file}:2`).join("\n");
+  const expected = { exit: 1, stdout: "", stderr: `${SCRATCH_RULE}\n${lines}\n` };
+
+  expect(run(script(tree.path), tree.path)).toEqual(expected);
+  expect(run(["git", ...IDENTITY, "commit", "-q", "-m", "planted"], tree.path).exit).toBe(0);
+  expect(run(script(tree.path, "--tracked"), tree.path)).toEqual(expected);
+});
+
 test("a work tree whose folder name ends in a space is listed at its own path: the blank is no whitespace to trim from git's answer", () => {
-  using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
-  const tree = join(scratch.path, "tree ");
+  using own = scratch("data-tiers");
+  const tree = join(own.path, "tree ");
   mkdirSync(tree);
   scratchRepository(tree, [...ALLOWED, ...FORBIDDEN]);
 
@@ -163,7 +207,7 @@ test("a work tree whose folder name ends in a space is listed at its own path: t
 });
 
 test("a wrong argument or a second one exits 2 with the usage, and a git that cannot answer exits 1 with git's first line in both modes, or with its status when it said nothing, rather than a clean 0", () => {
-  using tree = mkdtempDisposableSync(SCRATCH_PREFIX);
+  using tree = scratch("data-tiers");
   scratchRepository(tree.path, []);
   const usage = { exit: 2, stdout: "", stderr: "usage: pre-commit.mts [--tracked]\n" };
   const stubs = join(tree.path, "stubs");

@@ -26,6 +26,8 @@ build-backend = "uv_build"
 # pytest walks the whole tree, ignored folders included, so the tests' own folder is named.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# For the suite's own default root under the run's root of tests/conftest.py: pytest keeps no tmp_path folder there past the session, and the root goes with the config. A --basetemp the caller gives is pytest's to clear before the next run.
+tmp_path_retention_policy = "none"
 
 [tool.ruff.lint.per-file-ignores]
 # The walk's thread hands whatever ended it to the consumer, which raises it once the sessions in flight end.

@@ -8,15 +8,12 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   lstatSync,
-  mkdtempDisposableSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Browser, errors } from "playwright";
 import {
@@ -31,6 +28,7 @@ import {
 } from "../scripts/render.mts";
 import { type Case, type Run, run, spawn, textOf } from "./helpers/cli.ts";
 import { blueOverRed, inkPixels } from "./helpers/png.ts";
+import { type Scratch, scratch } from "./helpers/scratch.ts";
 import { counting } from "./helpers/source.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -79,7 +77,6 @@ const BATCH = [
   OPEN_DETAILS,
 ];
 
-const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-render-test-");
 const DECODER = new TextDecoder("utf-8", { ignoreBOM: true });
 
 // An --out for a usage case, made by the run and read by nothing afterwards, and a temp directory
@@ -205,7 +202,7 @@ interface Identity {
 
 // The four render runs made up front, each under its own directory of the scratch root. Allocated in
 // beforeAll so a filter matching no test here creates no directory.
-let scratch = "";
+let root: Scratch | undefined;
 let cliOut = "";
 let batchOut = "";
 let secondOut = "";
@@ -287,11 +284,11 @@ function fakePage(overrides: Partial<FakePage>): FakePage {
 
 beforeAll(
   async () => {
-    scratch = mkdtempSync(SCRATCH_PREFIX);
-    cliOut = join(scratch, "cli");
-    batchOut = join(scratch, "batch");
-    secondOut = join(scratch, "second");
-    thirdOut = join(scratch, "third");
+    root = scratch("render");
+    cliOut = join(root.path, "cli");
+    batchOut = join(root.path, "batch");
+    secondOut = join(root.path, "second");
+    thirdOut = join(root.path, "third");
 
     cliRun = await run(SCRIPT, ["--out", cliOut, REQUESTS]);
     batch = await Array.fromAsync(renderReplies(BATCH, { out: batchOut }));
@@ -304,7 +301,7 @@ beforeAll(
 );
 
 afterAll(() => {
-  if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
+  root?.remove();
 });
 
 test("the script and its test data drift apart silently: requests.jsonl holds reply.md and renders to render.jsonl's record and two PNG files of the declared size", async () => {
@@ -553,7 +550,7 @@ for (const { name, step, page: overrides, kind, message } of CAPTURE_FAILURES) {
 
 for (const { name, args, stdin, env, ...expected } of RUNS) {
   test(`the exit codes and the stderr contract the Python side reads: ${name}`, async () => {
-    using own = mkdtempDisposableSync(SCRATCH_PREFIX);
+    using own = scratch("render");
     const given = args.map((arg) => under(own.path, arg));
     const vars = Object.fromEntries(
       Object.entries(env ?? {}).map(([key, value]) => [key, value && under(own.path, value)]),
@@ -564,7 +561,7 @@ for (const { name, args, stdin, env, ...expected } of RUNS) {
 }
 
 test("a greedy --out would take the next flag as its directory and write there: --out --force exits 2 and creates nothing", async () => {
-  using own = mkdtempDisposableSync(SCRATCH_PREFIX);
+  using own = scratch("render");
 
   expect(await run(SCRIPT, ["--out", "--force", join(ROOT, REQUESTS)], { cwd: own.path })).toEqual({
     exitCode: 2,

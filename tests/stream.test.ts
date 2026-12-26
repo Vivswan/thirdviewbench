@@ -4,12 +4,12 @@
 // and the record writer through each command.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
 import { linesOf, readLines, until, wellFormedJson } from "../scripts/shared/stream.mts";
+import { type Scratch, scratch } from "./helpers/scratch.ts";
 import { counting } from "./helpers/source.ts";
 
 const ITEMS = 300;
@@ -22,7 +22,8 @@ interface Item {
 }
 
 // Allocated in beforeAll so a filter matching no test here creates no directory.
-let scratch = "";
+let root: Scratch | undefined;
+let folder = "";
 
 /** A fresh timeout for one race, so an earlier test's clock never calls a later generator hung. */
 function hung(): Promise<"hung"> {
@@ -76,12 +77,13 @@ async function survivors(
 }
 
 beforeAll(() => {
-  scratch = mkdtempSync(join(tmpdir(), "thirdviewbench-stream-test-"));
-  writeFileSync(join(scratch, LINES), "one\r\ntwo\n\nfour\n");
+  root = scratch("stream");
+  folder = root.path;
+  writeFileSync(join(folder, LINES), "one\r\ntwo\n\nfour\n");
 });
 
 afterAll(() => {
-  if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
+  root?.remove();
 });
 
 test("an abort between pulls pulls the source again silently: after one item and an abort, the next ask is done and a sync source with no return method was pulled once", async () => {
@@ -177,9 +179,7 @@ test("a source that ends on its own is returned anyway silently: after its last 
 });
 
 test("the reader's lines drift from the scripts' line numbers silently: CRLF and LF both end a line, a blank line counts, and a final newline opens no empty line", async () => {
-  const lines = await Array.fromAsync(
-    readLines(join(scratch, LINES), new AbortController().signal),
-  );
+  const lines = await Array.fromAsync(readLines(join(folder, LINES), new AbortController().signal));
 
   expect(lines).toEqual([
     { number: 1, text: "one" },
@@ -191,9 +191,9 @@ test("the reader's lines drift from the scripts' line numbers silently: CRLF and
 
 test("a path the OS refuses is read anyway silently: a trailing slash on a file, a missing file and a directory are each refused with the OS's code before a line is read", async () => {
   const refusals = [
-    { path: `${join(scratch, LINES)}/`, code: "ENOTDIR" },
-    { path: join(scratch, MISSING), code: "ENOENT" },
-    { path: scratch, code: "EISDIR" },
+    { path: `${join(folder, LINES)}/`, code: "ENOTDIR" },
+    { path: join(folder, MISSING), code: "ENOENT" },
+    { path: folder, code: "EISDIR" },
   ];
 
   for (const { path, code } of refusals) {
@@ -230,7 +230,7 @@ test("a reader given a signal already aborted opens the file anyway silently: ov
   const departure = new AbortController();
   departure.abort();
 
-  const missing = join(scratch, MISSING);
+  const missing = join(folder, MISSING);
 
   const result = await Promise.race([readLines(missing, departure.signal).next(), hung()]);
 

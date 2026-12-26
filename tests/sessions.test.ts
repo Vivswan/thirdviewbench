@@ -4,13 +4,13 @@
 // exit code, one stderr line.
 
 import { expect, test } from "bun:test";
-import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { type SessionsRequest, sessionTurns, turnsOf } from "../scripts/sessions.mts";
 import { ILL_FORMED_RECORD } from "../scripts/shared/stream.mts";
 import { type Case, type Run, readUntil, run, spawn, textOf } from "./helpers/cli.ts";
+import { scratch } from "./helpers/scratch.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = "scripts/sessions.mts";
@@ -18,7 +18,6 @@ const SESSION = "tests/data/sessions/session.jsonl";
 const REQUESTS = "tests/data/sessions/requests.jsonl";
 const TURNS = "tests/data/sessions/turns.jsonl";
 const MISSING = "tests/data/sessions/missing.jsonl";
-const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-sessions-test-");
 
 const SESSION_TEXT = readFileSync(join(ROOT, SESSION), "utf8");
 const REQUESTS_TEXT = readFileSync(join(ROOT, REQUESTS), "utf8");
@@ -248,8 +247,8 @@ test('the Python side reads the bytes: requests.jsonl names session.jsonl, and t
 
 for (const { name, log, error, ...expected } of LOGS) {
   test(`the line rules and the stderr contract the Python side reads: ${name}`, async () => {
-    using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
-    const path = join(scratch.path, "log.jsonl");
+    using own = scratch("sessions");
+    const path = join(own.path, "log.jsonl");
     writeFileSync(path, log);
     const stderr =
       error === undefined
@@ -271,9 +270,9 @@ for (const { name, args, stdin, ...expected } of RUNS) {
 }
 
 test("two logs swapped would pass a quiet log between two alike silently: session.jsonl, a log with no human turn, then another log write the first's turns, nothing, then the other's, in that order", async () => {
-  using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
-  const quiet = join(scratch.path, "quiet.jsonl");
-  const other = join(scratch.path, "other.jsonl");
+  using own = scratch("sessions");
+  const quiet = join(own.path, "quiet.jsonl");
+  const other = join(own.path, "other.jsonl");
   writeFileSync(quiet, QUIET_LOG);
   writeFileSync(other, SEVERAL_REPLIES);
   const requests = [SESSION, quiet, other].map((path) => `${JSON.stringify({ path })}\n`).join("");
@@ -286,8 +285,8 @@ test("two logs swapped would pass a quiet log between two alike silently: sessio
 });
 
 test("a log refused on its second turn after an accepted log: request 1's turns stay on stdout, nothing of request 2's follows, and the stderr line names request 2 and turn 1", async () => {
-  using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
-  const later = join(scratch.path, "later.jsonl");
+  using own = scratch("sessions");
+  const later = join(own.path, "later.jsonl");
   writeFileSync(later, LONE_SECOND_TURN_LOG);
   const requests = [SESSION, later].map((path) => `${JSON.stringify({ path })}\n`).join("");
   const error = `turn 1 of session s1: ${ILL_FORMED_RECORD}`;

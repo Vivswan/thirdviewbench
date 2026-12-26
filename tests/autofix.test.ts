@@ -4,8 +4,7 @@
 // fix runs red or commits a partial tree.
 
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -18,9 +17,7 @@ import {
   RUFF_FORMAT,
   RUFF_REPORT,
 } from "../.github/actions/autofix/autofix.mts";
-
-// Where the scratch trees go, one per case, under the temp directory.
-const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-autofix-");
+import { scratch } from "./helpers/scratch.ts";
 
 // The file MARKER leaves, so a case can tell whether the fixers before it let the fix go on.
 const RAN = "ran.txt";
@@ -143,7 +140,7 @@ function withOutputFile(path: string, step: () => void): void {
 test.each(CASES)(
   "$name",
   ({ files, fixers, expected, filesAfter }) => {
-    using tree = mkdtempDisposableSync(SCRATCH_PREFIX);
+    using tree = scratch("autofix");
     for (const [name, text] of Object.entries(files)) writeFileSync(join(tree.path, name), text);
 
     const outcome = fix(fixers, tree.path);
@@ -158,7 +155,7 @@ test.each(CASES)(
 );
 
 test("the findings reach the runner's output file under the hook's key, one line each", () => {
-  using tree = mkdtempDisposableSync(SCRATCH_PREFIX);
+  using tree = scratch("autofix");
   const output = join(tree.path, "output");
   writeFileSync(output, "");
   withOutputFile(output, () => publish([BIOME_FINDING, RUFF_FINDING]));

@@ -4,17 +4,16 @@
 // kept for the options the scripts do not use today. A script's own flags are pinned in its file.
 
 import { expect, test } from "bun:test";
-import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Command, Option } from "commander";
 
 import { command, type HelpText } from "../scripts/shared/cli.mts";
 import { run } from "./helpers/cli.ts";
+import { scratch } from "./helpers/scratch.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const SCRATCH_PREFIX = join(tmpdir(), "thirdviewbench-cli-test-");
 const NEXT = "next: rerun with --help\n";
 const WIDE_TERMINAL = 200;
 
@@ -264,14 +263,14 @@ for (const { script, usage, terms } of SCRIPTS) {
 for (const script of SCRIPTS) {
   for (const { name, args, stderr } of usageCases(script)) {
     test(`a usage error exits 2 where commander would exit 1, with the problem and the next step on stderr and nothing created: ${script.script}, ${name}`, async () => {
-      using scratch = mkdtempDisposableSync(SCRATCH_PREFIX);
+      using own = scratch("cli");
 
-      expect(await run(script.script, args, { cwd: scratch.path })).toEqual({
+      expect(await run(script.script, args, { cwd: own.path })).toEqual({
         exitCode: 2,
         stdout: "",
         stderr: stderr + NEXT,
       });
-      expect(readdirSync(scratch.path)).toEqual([]);
+      expect(readdirSync(own.path)).toEqual([]);
     });
   }
 }

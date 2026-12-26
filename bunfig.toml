@@ -1,3 +1,5 @@
 # bun test walks the whole tree, ignored folders included, so the tests' own folder is named.
 [test]
 root = "tests"
+# The run's scratch root under the OS temp dir, made before the first test and removed after the last.
+preload = ["./tests/preload.ts"]

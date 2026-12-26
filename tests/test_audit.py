@@ -1,14 +1,11 @@
 """The audit over the hand-written logs under tests/data/audit, with stand-ins for the classify and render workers: no browser, and no network but tiktoken's one fetch of o200k_base into its cache when the cache is cold."""
 
 import argparse
-import contextlib
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
-import tempfile
 import threading
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -2293,22 +2290,8 @@ def test_the_command_line_refuses_what_the_run_cannot_take(
     assert not (tmp_path / "out").exists()
 
 
-@contextlib.contextmanager
-def scratch_checkout(tmp_path: Path) -> Iterator[Path]:
-    """A git checkout under tmp_path holding this repository's ignore rules and nothing else, gone when the block ends however it ends, so the guard is asked about folders made and unmade at will, never the real ones."""
-
-    checkout = tmp_path / "checkout"
-    checkout.mkdir()
-    try:
-        subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
-        shutil.copy(ROOT / ".gitignore", checkout / ".gitignore")
-        yield checkout
-    finally:
-        shutil.rmtree(checkout)
-
-
 def test_from_a_linked_worktree_a_bare_out_sits_under_the_main_checkout_and_its_tracked_paths_are_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A run from a pinned worktree must write beside the runs before it, under the main checkout, and the guard must still refuse a tracked path there.
 
@@ -2319,46 +2302,43 @@ def test_from_a_linked_worktree_a_bare_out_sits_under_the_main_checkout_and_its_
     code's own root.
     """
 
-    with scratch_checkout(tmp_path) as checkout:
-        subprocess.run(
-            [
-                "git",
-                "-c",
-                "user.email=a@example.com",
-                "-c",
-                "user.name=a",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "root",
-            ],
-            cwd=checkout,
-            check=True,
-        )
-        tree = tmp_path / "tree"
-        subprocess.run(
-            ["git", "worktree", "add", "-q", "--detach", str(tree)],
-            cwd=checkout,
-            check=True,
-        )
-        monkeypatch.setattr("thirdviewbench.cli.ROOT", tree)
-        main = checkout.resolve()
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=a@example.com",
+            "-c",
+            "user.name=a",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "root",
+        ],
+        cwd=checkout,
+        check=True,
+    )
+    tree = tmp_path / "tree"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "--detach", str(tree)],
+        cwd=checkout,
+        check=True,
+    )
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", tree)
+    main = checkout.resolve()
 
-        assert main_checkout() == main
-        assert build_parser().parse_args(["audit", str(LOGS)]).out is None
-        assert default_out() == main / "private" / "audit"
-        assert output_folder(str(main / "work" / "audit")) == main / "work" / "audit"
-        with pytest.raises(
-            argparse.ArgumentTypeError, match="where git would track it"
-        ):
-            output_folder(str(main / "src" / "audit-out"))
+    assert main_checkout() == main
+    assert build_parser().parse_args(["audit", str(LOGS)]).out is None
+    assert default_out() == main / "private" / "audit"
+    assert output_folder(str(main / "work" / "audit")) == main / "work" / "audit"
+    with pytest.raises(argparse.ArgumentTypeError, match="where git would track it"):
+        output_folder(str(main / "src" / "audit-out"))
 
-        subprocess.run(
-            ["git", "worktree", "remove", "--force", str(tree)],
-            cwd=checkout,
-            check=True,
-        )
+    subprocess.run(
+        ["git", "worktree", "remove", "--force", str(tree)],
+        cwd=checkout,
+        check=True,
+    )
 
     monkeypatch.setattr("thirdviewbench.cli.ROOT", tmp_path / "no-git")
 
@@ -2404,16 +2384,18 @@ def test_the_command_line_takes_an_out_under_work_without_creating_it() -> None:
     ],
 )
 def test_out_under_an_ignored_folder_is_taken_before_and_after_the_folder_exists(
-    folder: str, present: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path,
+    folder: str,
+    present: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A folder-only rule such as /work/ is, to git, no match for a bare name that does not exist yet. A guard that asked about the bare folder refused --out work until the first run had made it."""
 
-    with scratch_checkout(tmp_path) as checkout:
-        monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
-        if present:
-            (checkout / folder).mkdir(parents=True)
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
+    if present:
+        (checkout / folder).mkdir(parents=True)
 
-        assert output_folder(f"{checkout}/{folder}") == (checkout / folder).resolve()
+    assert output_folder(f"{checkout}/{folder}") == (checkout / folder).resolve()
 
 
 @pytest.mark.parametrize(
@@ -2434,40 +2416,37 @@ def test_out_under_an_ignored_folder_is_taken_before_and_after_the_folder_exists
     ],
 )
 def test_out_where_git_would_track_it_is_refused_naming_the_rule(
-    folder: str, present: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path,
+    folder: str,
+    present: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The re-include !/data/public/ is folder-only too, so asked about the bare absent name git calls data/public ignored. A guard that asked that way let the audit copy whole session logs into the tracked tier."""
 
-    with scratch_checkout(tmp_path) as checkout:
-        monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
-        if present:
-            (checkout / folder).mkdir(parents=True)
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
+    if present:
+        (checkout / folder).mkdir(parents=True)
 
-        with pytest.raises(
-            argparse.ArgumentTypeError, match="where git would track it"
-        ):
-            output_folder(f"{checkout}/{folder}")
+    with pytest.raises(argparse.ArgumentTypeError, match="where git would track it"):
+        output_folder(f"{checkout}/{folder}")
 
 
 def test_out_is_judged_as_a_folder_and_not_by_one_file_the_run_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A rule over the one name records.jsonl, here in .git/info/exclude, would admit a folder in the tracked tier to a guard that asked about that file, while the run writes counts.json, renders/ and whole session copies beside it."""
 
-    with scratch_checkout(tmp_path) as checkout:
-        info = checkout / ".git" / "info"
-        info.mkdir(exist_ok=True)
-        (info / "exclude").write_text("records.jsonl\n", encoding="utf-8")
-        monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
+    info = checkout / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "exclude").write_text("records.jsonl\n", encoding="utf-8")
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
 
-        with pytest.raises(
-            argparse.ArgumentTypeError, match="where git would track it"
-        ):
-            output_folder(f"{checkout}/data/public/audit")
+    with pytest.raises(argparse.ArgumentTypeError, match="where git would track it"):
+        output_folder(f"{checkout}/data/public/audit")
 
 
 def test_out_at_a_file_is_refused_as_one_inside_the_repository_and_outside(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Asked with a trailing slash, git answers for a folder of the file's name, ignored under work/, and a file outside the repository met the outside return before any check.
 
@@ -2475,36 +2454,33 @@ def test_out_at_a_file_is_refused_as_one_inside_the_repository_and_outside(
     fail later with less to say.
     """
 
-    with scratch_checkout(tmp_path) as checkout:
-        monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
-        notes = checkout / "work" / "notes.txt"
-        notes.parent.mkdir()
-        notes.write_text("kept\n", encoding="utf-8")
+    monkeypatch.setattr("thirdviewbench.cli.ROOT", checkout)
+    notes = checkout / "work" / "notes.txt"
+    notes.parent.mkdir()
+    notes.write_text("kept\n", encoding="utf-8")
 
-        with pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"):
-            output_folder(str(notes))
+    with pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"):
+        output_folder(str(notes))
 
-        with pytest.raises(
-            argparse.ArgumentTypeError,
-            match="is a file, so nothing can be made under it",
-        ):
-            output_folder(str(notes / "deeper" / "audit"))
-
-    with (
-        tempfile.NamedTemporaryFile(suffix=".txt") as outside,
-        pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"),
+    with pytest.raises(
+        argparse.ArgumentTypeError,
+        match="is a file, so nothing can be made under it",
     ):
-        output_folder(outside.name)
+        output_folder(str(notes / "deeper" / "audit"))
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("", encoding="utf-8")
+    with pytest.raises(argparse.ArgumentTypeError, match="is a file, not a folder"):
+        output_folder(str(outside))
 
 
-def test_out_is_refused_by_name_when_git_cannot_answer(tmp_path: Path) -> None:
+def test_out_is_refused_by_name_when_git_cannot_answer(checkout: Path) -> None:
     """A checkout whose git cannot answer at all, as with a broken config, exits 128 like a folder outside any checkout. Read as outside, the guard would let a tracked path through, so only git's own "not a git repository" reads as outside."""
 
-    with scratch_checkout(tmp_path) as checkout:
-        (checkout / ".git" / "config").write_text("[core\n", encoding="utf-8")
+    (checkout / ".git" / "config").write_text("[core\n", encoding="utf-8")
 
-        with pytest.raises(argparse.ArgumentTypeError, match="git could not say"):
-            output_folder(str(checkout / "work" / "audit"))
+    with pytest.raises(argparse.ArgumentTypeError, match="git could not say"):
+        output_folder(str(checkout / "work" / "audit"))
 
 
 def test_the_reference_tokenizer_counts_a_special_token_spelling_as_text() -> None:

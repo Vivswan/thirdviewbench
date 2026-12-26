@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 import subprocess
-import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -1373,6 +1372,7 @@ def test_the_release_is_implied_by_one_file_and_asked_for_among_several(
     ],
 )
 def test_inside_the_work_tree_only_a_real_exclusion_is_named_with_its_rule(
+    checkout: Path,
     name: str,
     mutation: Mutation,
     code: int,
@@ -1382,15 +1382,14 @@ def test_inside_the_work_tree_only_a_real_exclusion_is_named_with_its_rule(
 ) -> None:
     """A tracked tier would lose a source named build without a word. A file the managed !*.code-workspace rule includes is no exclusion, so its only line is the layout's, and a root named -foo is a path to git, not a switch.
 
-    The scratch folder sits in the work tree, where git's rules reach, and goes with the block.
+    The scratch folder sits in a checkout of its own under tmp_path, where this repository's rules reach, and goes with it.
     """
 
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix="root-check-scratch-") as scratch:
-        root = Path(scratch) / name
-        shutil.copytree(PUBLIC, root)
-        apply(root, mutation)
+    root = checkout / name
+    shutil.copytree(PUBLIC, root)
+    apply(root, mutation)
 
-        outcome = run([str(root)], capsys)
+    outcome = run([str(root)], capsys)
 
     assert (outcome[0], outcome[1][3], outcome[2]) == (
         code,
@@ -1400,15 +1399,15 @@ def test_inside_the_work_tree_only_a_real_exclusion_is_named_with_its_rule(
 
 
 def test_a_root_ignored_as_a_whole_skips_the_ignore_check(
+    checkout: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """An ignored tier, as data/personal is, loses nothing to a rule, so the check stands down and says so instead of naming every file."""
 
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix="root-check-scratch-") as scratch:
-        root = Path(scratch) / "build" / "public"
-        shutil.copytree(PUBLIC, root)
+    root = checkout / "build" / "public"
+    shutil.copytree(PUBLIC, root)
 
-        code, out, err = run([str(root)], capsys)
+    code, out, err = run([str(root)], capsys)
 
     assert (code, err) == (0, [])
     assert out[3] == f"ignored: skipped, {root} is ignored as a whole"
@@ -1423,6 +1422,7 @@ def test_a_root_ignored_as_a_whole_skips_the_ignore_check(
     ids=["a broken global config", "a GIT_DIR naming no repository"],
 )
 def test_a_git_that_cannot_answer_is_a_problem_never_a_skip(
+    checkout: Path,
     variable: str,
     value: str,
     line: str,
@@ -1436,11 +1436,10 @@ def test_a_git_that_cannot_answer_is_a_problem_never_a_skip(
     config.write_text("[core\n", encoding="utf-8")
     monkeypatch.setenv(variable, value.format(config=config))
 
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix="root-check-scratch-") as scratch:
-        root = Path(scratch) / "public"
-        shutil.copytree(PUBLIC, root)
+    root = checkout / "public"
+    shutil.copytree(PUBLIC, root)
 
-        code, out, err = run([str(root)], capsys)
+    code, out, err = run([str(root)], capsys)
 
     assert (code, out[3], err) == (
         1,
@@ -1480,7 +1479,10 @@ def test_a_wrong_release_is_a_usage_error_before_any_release_file_is_read(
 
 @pytest.mark.parametrize("failing", ["rev-parse", "-q", "--stdin"])
 def test_each_git_call_that_fails_is_the_same_problem(
-    failing: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    checkout: Path,
+    failing: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Whichever of the three git calls exits 128, the question was not answered: a problem with git's line, never a pass by fall-through."""
 
@@ -1498,11 +1500,10 @@ def test_each_git_call_that_fails_is_the_same_problem(
 
     monkeypatch.setattr(check_module, "git", failing_git)
 
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix="root-check-scratch-") as scratch:
-        root = Path(scratch) / "public"
-        shutil.copytree(PUBLIC, root)
+    root = checkout / "public"
+    shutil.copytree(PUBLIC, root)
 
-        code, out, err = run([str(root)], capsys)
+    code, out, err = run([str(root)], capsys)
 
     assert (code, out[3], err) == (
         1,
