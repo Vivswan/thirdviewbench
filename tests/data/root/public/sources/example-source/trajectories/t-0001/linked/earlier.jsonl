@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"55555555-5555-4555-8555-555555555555","uuid":"0e0e0001-0000-4000-8000-000000000000","timestamp":"2026-01-31T16:00:00.000Z","message":{"role":"user","content":"From now on, answer with file names only."}}
+{"type":"assistant","sessionId":"55555555-5555-4555-8555-555555555555","uuid":"0e0e0002-0000-4000-8000-000000000000","timestamp":"2026-01-31T16:00:05.000Z","message":{"id":"msg_e1","role":"assistant","content":[{"type":"text","text":"Understood."}]}}

@@ -2,6 +2,7 @@
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +15,7 @@ from thirdviewbench.audit.run import (
     plan,
 )
 from thirdviewbench.contracts.emit import emit
+from thirdviewbench.root.check import UsageError, check
 from thirdviewbench.workers import ROOT, WorkerError
 
 
@@ -54,6 +56,16 @@ def output_folder(text: str) -> Path:
     raise argparse.ArgumentTypeError(
         f"git could not answer whether it ignores {text}: {reason}"
     )
+
+
+def folder(text: str) -> Path:
+    """A folder that is there."""
+
+    path = Path(text)
+    if path.is_dir():
+        return path
+
+    raise argparse.ArgumentTypeError(f"{text} is not a folder")
 
 
 def known_pairs(text: str) -> list[KnownPair]:
@@ -113,6 +125,35 @@ def run_audit(args: argparse.Namespace) -> None:
     print(result.model_dump_json(indent=2))
 
 
+def run_root_check(args: argparse.Namespace) -> None:
+    """Check the tier at args.root: one line per check on stdout, one per problem on stderr with the count last, exit 1 on any."""
+
+    try:
+        outcomes = check(args.root, args.release)
+    except UsageError as error:
+        print(f"root check: {error}", file=sys.stderr)
+        raise SystemExit(2) from error
+    except OSError as error:
+        print(f"root check: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+
+    for outcome in outcomes:
+        print(f"{outcome.name}: {outcome.covered}")
+
+    problems = [
+        f"{outcome.name}: {problem}"
+        for outcome in outcomes
+        for problem in outcome.problems
+    ]
+    if not problems:
+        return
+
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    print(f"{len(problems)} problem(s) under {args.root}", file=sys.stderr)
+    raise SystemExit(1)
+
+
 def add_audit(commands: Commands) -> None:
     """The audit branch: `thirdviewbench audit <path>... --out DIR [flags]`."""
 
@@ -170,8 +211,29 @@ def add_audit(commands: Commands) -> None:
     parser.set_defaults(run=run_audit)
 
 
+def add_root(commands: Commands) -> None:
+    """The root branch: `thirdviewbench root check <root> [--release NAME]`."""
+
+    parser = commands.add_parser(
+        "root", help="one data tier, data/<tier>, by what sits under it on disk"
+    )
+    actions = parser.add_subparsers(title="actions", required=True)
+
+    check_action = actions.add_parser(
+        "check",
+        help="the tier against the layout and its contracts, git's ignore rules, the tiers beside it, and its release manifest",
+    )
+    check_action.add_argument("root", type=folder, help="the tier, data/<tier>")
+    check_action.add_argument(
+        "--release",
+        metavar="NAME",
+        help="the manifest under releases/ to check, implied when the folder holds one manifest",
+    )
+    check_action.set_defaults(run=run_root_check)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    """The command tree: `thirdviewbench contracts emit [--out DIR]` and `thirdviewbench audit <path>... --out DIR`."""
+    """The command tree: `thirdviewbench contracts emit [--out DIR]`, `thirdviewbench audit <path>... --out DIR`, and `thirdviewbench root check <root>`."""
 
     root = argparse.ArgumentParser(
         prog="thirdviewbench",
@@ -196,6 +258,7 @@ def build_parser() -> argparse.ArgumentParser:
     emit_action.set_defaults(run=run_emit)
 
     add_audit(commands)
+    add_root(commands)
 
     return root
 

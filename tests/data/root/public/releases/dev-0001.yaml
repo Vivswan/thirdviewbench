@@ -1,0 +1,12 @@
+name: dev-0001
+seed: 7
+tokenizer: o200k_base
+trajectories:
+  t-0001: f52e94cb74089eda8cc54e964bcbe80d689e63df3c4a3c8834de94e28a8b9ff1
+rewordings:
+  plain:
+    - Answer with file names only, one per line.
+    - File names alone, each on its own line.
+row_kind: dev
+profile_hash: 0cf6a669b9f370f9de9ac872b3a90c3f86a7d0b35441c0f2dfff0270d30e5ca9
+calibration_hash: 66ed6660dd43897d50adae1e16293a90a0a43b1a4657d0ff30f4b7496a77057c

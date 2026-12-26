@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.audit import AuditRecord, Counts, Plan
 from thirdviewbench.contracts.classify import Classification, ClassifyRequest
 from thirdviewbench.contracts.render import Render, RenderRequest
+from thirdviewbench.contracts.root import Profile, Release, Source, Task
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 
 type Exports = list[tuple[str, type[BaseModel]]]
@@ -25,6 +26,12 @@ SCHEMAS: dict[str, Exports] = {
         ("auditRecordSchema", AuditRecord),
         ("countsSchema", Counts),
         ("planSchema", Plan),
+    ],
+    "root": [
+        ("sourceSchema", Source),
+        ("taskSchema", Task),
+        ("releaseSchema", Release),
+        ("profileSchema", Profile),
     ],
 }
 

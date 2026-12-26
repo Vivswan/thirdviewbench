@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import BaseModel, ValidationError
 
 from thirdviewbench.contracts.audit import AuditRecord
@@ -13,10 +14,25 @@ from thirdviewbench.contracts.classify import (
     PredicateQuestion,
 )
 from thirdviewbench.contracts.render import Render
+from thirdviewbench.contracts.root import Release, Source, Task
 from thirdviewbench.contracts.sessions import SessionsRequest, Turn
 
 DATA = Path(__file__).parent / "data"
+TIER = DATA / "root" / "public"
 CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]
+
+
+def documents(path: Path) -> list[object]:
+    """The example records of one file: one per line of a .jsonl, the whole of a .json or a .yaml."""
+
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".jsonl":
+        return [json.loads(line) for line in text.splitlines()]
+
+    if path.suffix == ".yaml":
+        return [yaml.safe_load(text)]
+
+    return [json.loads(text)]
 
 
 @pytest.mark.parametrize(
@@ -28,6 +44,17 @@ CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"
         (Classification, DATA / "classify" / "expected.jsonl"),
         (Render, DATA / "render" / "render.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
+        (Source, TIER / "sources" / "example-source" / "source.yaml"),
+        (
+            Task,
+            TIER
+            / "sources"
+            / "example-source"
+            / "trajectories"
+            / "t-0001"
+            / "task.json",
+        ),
+        (Release, TIER / "releases" / "dev-0001.yaml"),
     ],
     ids=[
         "sessions-requests",
@@ -36,14 +63,15 @@ CHOICES = [{"value": "a", "description": "A"}, {"value": "b", "description": "B"
         "classifications",
         "render",
         "audit-records",
+        "source",
+        "task",
+        "release",
     ],
 )
 def test_example_records_still_parse(model: type[BaseModel], examples: Path) -> None:
     """The test data and the model drift apart silently: every example record must still round-trip through its model."""
 
-    records = [
-        json.loads(line) for line in examples.read_text(encoding="utf-8").splitlines()
-    ]
+    records = documents(examples)
 
     assert [model.model_validate(record).model_dump() for record in records] == records
 

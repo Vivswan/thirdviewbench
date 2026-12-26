@@ -33,3 +33,7 @@ The Python command, `uv run thirdviewbench`, drives them:
   - **Out:** `records.jsonl` (the `AuditRecord` of `src/thirdviewbench/contracts/audit.py`: identifiers and numbers, never text), `sessions/` (flagged logs copied whole, named by session id and content hash, so a log that grew keeps its earlier snapshot beside it), `renders/`, `counts.json`.
   - **`--dry-run`** walks and counts, sending nothing. **`--help`** lists the flags.
 - **`thirdviewbench contracts emit`:** the schema modules, what `bun run bootstrap` runs first.
+- **`thirdviewbench root check <root> [--release <name>]`:** one data tier, `data/<tier>`, against the layout and the contracts of `src/thirdviewbench/contracts/root.py`, git's ignore rules, the tiers beside it, and its release manifest.
+  - **In:** the tier's folder. `--release` names the manifest under `releases/`, implied when the folder holds one manifest, skipped when it holds none.
+  - **Out:** one line per check on stdout. A problem is one line on stderr, the count last, exit 1: a child outside the layout or a symlink, a `calibration/` outside the private tier, a trajectory without `session.jsonl` or `task.json`, a file a contract refuses, a file git ignores in a tracked tier, a session a sibling tier holds too, a manifest hash the files here do not match.
+  - **`--help`** lists the flags.

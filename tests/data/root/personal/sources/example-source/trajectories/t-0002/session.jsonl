@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"66666666-6666-4666-8666-666666666666","uuid":"0f0f0001-0000-4000-8000-000000000000","timestamp":"2026-02-02T11:00:00.000Z","message":{"role":"user","content":"Rename the branch."}}
+{"type":"assistant","sessionId":"66666666-6666-4666-8666-666666666666","uuid":"0f0f0002-0000-4000-8000-000000000000","timestamp":"2026-02-02T11:00:05.000Z","message":{"id":"msg_f1","role":"assistant","content":[{"type":"text","text":"feat/example"}]}}

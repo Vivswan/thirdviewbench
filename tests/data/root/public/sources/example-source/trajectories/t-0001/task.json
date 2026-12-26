@@ -1,0 +1,4 @@
+{
+  "queries": ["Now the docs folder.", "And the scripts folder."],
+  "rubric": ["One file per line.", "No prose around the list."]
+}
