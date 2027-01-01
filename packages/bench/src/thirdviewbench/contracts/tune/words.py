@@ -7,7 +7,6 @@ from pydantic import Field
 from thirdviewbench.contracts.refusal import TEXT_RULE, Reason, RuleError, listed
 from thirdviewbench.contracts.sessions import SHA256
 from thirdviewbench.data.tune.constants import (
-    SESSION_HASH_LENGTH,
     SHADOW_RULE,
     STATEMENT,
 )
@@ -16,8 +15,8 @@ from thirdviewbench.data.tune.constants import (
 Sha256 = Annotated[str, Field(pattern=SHA256), TEXT_RULE]
 
 
-# A session id as a proposer sees it: the first SESSION_HASH_LENGTH hex digits of a salted sha256, a figure and never the id itself.
-ANONYMIZED = rf"^[0-9a-f]{{{SESSION_HASH_LENGTH}}}$"
+# A session id as a proposer sees it: the sha256 of the salted id, whole, a figure and never the id itself.
+ANONYMIZED = SHA256
 
 
 Anonymized = Annotated[str, Field(pattern=ANONYMIZED), TEXT_RULE]

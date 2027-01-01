@@ -66,9 +66,6 @@ RESEND_WINDOW = timedelta(minutes=1)
 # How alike a resend is to the utterance it resends, as difflib's ratio reads it.
 RESEND_SIMILARITY = 0.85
 
-# The hex digits of the sha1 an utterance hash keeps.
-HASH_CHARS = 12
-
 # How every turn is located: the walk hands the pairs stage the turn itself, the pack's full prefix match.
 EXACT: Match = "pfull"
 
@@ -193,9 +190,9 @@ def normalised(text: str) -> str:
 
 
 def utterance_hash(flat: str) -> str:
-    """A short stable hash of a normalised utterance."""
+    """The sha256 hex over a normalised utterance, whole: the hash its copies share."""
 
-    return hashlib.sha1(flat.encode()).hexdigest()[:HASH_CHARS]
+    return hashlib.sha256(flat.encode()).hexdigest()
 
 
 def same_utterance(row: Located, earlier: Located) -> Fold | None:

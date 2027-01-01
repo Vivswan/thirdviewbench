@@ -561,7 +561,7 @@ class Flight[Item: Identified, Outcome, Aside]:
         """Run the session's work on a daemon thread of its own."""
 
         thread, future = on_thread(
-            f"session-{session.id[:8]}",
+            f"session-{session.id}",
             worked,
             session,
             self.work,
@@ -639,7 +639,7 @@ class Flight[Item: Identified, Outcome, Aside]:
 
         self.halted = end.error
         return (
-            f"session {session.id[:8]} failed: {one_line(end.error)}, finishing the "
+            f"session {session.id} failed: {one_line(end.error)}, finishing the "
             "sessions in flight"
         )
 

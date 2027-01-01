@@ -441,7 +441,7 @@ def test_a_generic_log_reads_through_the_scan_with_the_uuid_the_worker_derives_a
     assert err.splitlines() == [
         "refused: gamma: folder 2 file 1:5: user.timestamp: Field required",
         "refused: gamma: folder 2 file 1:6: user.timestamp: carries no time zone",
-        "scan: 1 logs, 3 reader turns, 2 hits, 2 phrase rows, 2 pairs, 0 logs refused, 2 lines refused",
+        "scan: 1 logs, 3 human turns, 2 hits, 2 phrase rows, 2 pairs, 0 logs refused, 2 lines refused",
     ]
     assert [row.split("\t")[4] for row in pairs] == expected
     assert {row.split("\t")[2] for row in pairs} == {key}
@@ -668,7 +668,7 @@ def test_two_generic_logs_with_one_first_record_and_other_bodies_are_refused_by_
 
     assert err.splitlines() == [
         "refused: gamma: folder 2 file 2: the session key of log 1 of the walk again, with other content",
-        "scan: 3 logs, 2 reader turns, 1 hits, 1 phrase rows, 1 pairs, 1 logs refused, 0 lines refused",
+        "scan: 3 logs, 2 human turns, 1 hits, 1 phrase rows, 1 pairs, 1 logs refused, 0 lines refused",
     ]
     assert str(tmp_path) not in err
     assert "cut the plan" not in (out / "hits.tsv").read_text(encoding="utf-8")
@@ -862,7 +862,7 @@ def test_a_grown_copy_of_a_generic_log_is_a_version_of_its_session_in_the_scan_a
 
     assert err.splitlines() == [
         "refused: gamma: folder 2 file 3: the session key of log 1 of the walk again, with other content",
-        "scan: 3 logs, 3 reader turns, 2 hits, 2 phrase rows, 2 pairs, 1 logs refused, 0 lines refused",
+        "scan: 3 logs, 3 human turns, 2 hits, 2 phrase rows, 2 pairs, 1 logs refused, 0 lines refused",
     ]
     assert "Too long still." in (out / "hits.tsv").read_text(encoding="utf-8")
 
@@ -1205,7 +1205,7 @@ def test_two_logs_of_no_record_derive_no_key_and_never_collide(
         "refused: gamma: folder 2 file 1:2: json_invalid",
         "refused: gamma: folder 2 file 2:1: json_invalid",
         "refused: gamma: folder 2 file 2:2: json_invalid",
-        "scan: 2 logs, 0 reader turns, 0 hits, 0 phrase rows, 0 pairs, 0 logs refused, 4 lines refused",
+        "scan: 2 logs, 0 human turns, 0 hits, 0 phrase rows, 0 pairs, 0 logs refused, 4 lines refused",
     ]
     assert (
         read_log(tmp_path / "root" / "proj" / "a.jsonl", READERS["generic"]).key is None

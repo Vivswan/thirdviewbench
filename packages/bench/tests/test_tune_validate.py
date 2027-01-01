@@ -31,7 +31,6 @@ from thirdviewbench.contracts.tune.brief import (
 from thirdviewbench.contracts.tune.inputs import FileRecord
 from thirdviewbench.data.tune.constants import (
     FIND,
-    SESSION_HASH_LENGTH,
     VALIDATION_CHECKS,
     Stratum,
 )
@@ -55,11 +54,8 @@ PINNED = {
     "error_table": FileRecord(path="bundle/error_table.json", sha256="cd" * 32),
 }
 
-# The anonymized sessions the tests tag with, by a short handle: each twelve hex digits as the brief spells one.
-SESSIONS = {
-    handle: sha256_of_text(handle)[:SESSION_HASH_LENGTH]
-    for handle in ("r1", "r2", "r3", "k1", "k2")
-}
+# The anonymized sessions the tests tag with, by a short handle: each the whole salted sha256, 64 hex digits, as the brief spells one.
+SESSIONS = {handle: sha256_of_text(handle) for handle in ("r1", "r2", "r3", "k1", "k2")}
 
 # The bundle's table: r1 and r2 (random) and k1 (keyword) are in error; r3 and k2 are issued but in no error row.
 TABLE = ErrorTable(

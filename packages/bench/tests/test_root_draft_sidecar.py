@@ -127,7 +127,11 @@ def test_a_sidecar_aliased_to_the_records_file_is_refused_under_the_logs_door_be
         Oversize(caught="budget", status=None),
         Oversize(caught="provider", status=413),
         ProviderRefused(status=403),
-        Needle(kind="email", id="0123456789ab", place="trajectory.queries.0.prompt"),
+        Needle(
+            kind="email",
+            id=("0123456789ab" * 6)[:64],
+            place="trajectory.queries.0.prompt",
+        ),
     ],
     ids=[
         "under-standard",

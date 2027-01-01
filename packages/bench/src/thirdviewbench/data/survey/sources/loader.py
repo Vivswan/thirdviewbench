@@ -143,7 +143,7 @@ def package_name(folder: Path) -> str:
 
     digest = hashlib.sha256(str(folder.resolve()).encode("utf-8")).hexdigest()
 
-    return f"{PACKAGE_PREFIX}{digest[:16]}"
+    return f"{PACKAGE_PREFIX}{digest}"
 
 
 def package_of(folder: Path) -> ModuleType:

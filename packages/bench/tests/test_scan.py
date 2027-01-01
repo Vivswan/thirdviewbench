@@ -49,7 +49,7 @@ SUBAGENT = "0d0d0001"
 FILES = ("hits.tsv", "pairs.tsv", "report.json")
 
 # The one line of counts a run over the two roots ends with.
-SUMMARY = "scan: 5 logs, 21 reader turns, 13 hits, 13 phrase rows, 7 pairs, 0 logs refused, 0 lines refused"
+SUMMARY = "scan: 5 logs, 21 human turns, 13 hits, 13 phrase rows, 7 pairs, 0 logs refused, 0 lines refused"
 
 # A labels header and a row the contract takes, which each refusal case below changes in one place.
 HEADER = "set\tn\troot\tsession8\tturn_uuid8\tturn_idx\tnote\tpushback\tobject\n"
@@ -328,12 +328,12 @@ def test_the_phrases_narrow_the_pairs_stage_and_the_keyword_tally_reads_the_mark
     tallied = report_of(far).counts.per_keyword
 
     assert narrowed == (
-        "scan: 5 logs, 21 reader turns, 13 hits, 2 phrase rows, 1 pairs, "
+        "scan: 5 logs, 21 human turns, 13 hits, 2 phrase rows, 1 pairs, "
         "0 logs refused, 0 lines refused\n"
     )
     assert [row.split("\t")[4] for row in pairs[1:]] == ["0a010009"]
     assert long == (
-        "scan: 2 logs, 4 reader turns, 2 hits, 1 phrase rows, 1 pairs, "
+        "scan: 2 logs, 4 human turns, 2 hits, 1 phrase rows, 1 pairs, "
         "0 logs refused, 0 lines refused\n"
     )
     assert tallied == [1, 0]
@@ -381,9 +381,9 @@ def test_a_turn_seen_under_two_roots_counts_once_and_the_same_text_under_new_uui
         capsys,
     )
 
-    assert same.startswith("scan: 6 logs, 21 reader turns, 13 hits, ")
+    assert same.startswith("scan: 6 logs, 21 human turns, 13 hits, ")
     assert "\tdup\t" not in (tmp_path / "same" / "hits.tsv").read_text(encoding="utf-8")
-    assert fresh.startswith("scan: 6 logs, 28 reader turns, 16 hits, ")
+    assert fresh.startswith("scan: 6 logs, 28 human turns, 16 hits, ")
 
 
 def test_a_root_with_no_log_scans_to_zero_counts_and_a_valid_report(
@@ -409,7 +409,7 @@ def test_a_root_with_no_log_scans_to_zero_counts_and_a_valid_report(
 
     assert (
         err
-        == "scan: 0 logs, 0 reader turns, 0 hits, 0 phrase rows, 0 pairs, 0 logs refused, 0 lines refused\n"
+        == "scan: 0 logs, 0 human turns, 0 hits, 0 phrase rows, 0 pairs, 0 logs refused, 0 lines refused\n"
     )
     assert tuple(written(out)) == FILES
     assert (
@@ -483,7 +483,7 @@ def test_a_line_outside_the_boundary_is_refused_at_its_place_and_kind_and_the_lo
         "refused: bad: folder 2 file 4:3: other.message.usage.input_tokens: Input should be a valid integer",
         "refused: bad: folder 2 file 4:4: other.message.usage.input_tokens: Input should be greater than or equal to 0",
         f"refused: bad: folder 2 file 4:5: user.timestamp: {FormReason.NOT_RFC3339}",
-        "scan: 9 logs, 22 reader turns, 14 hits, 14 phrase rows, 7 pairs, 0 logs refused, 9 lines refused",
+        "scan: 9 logs, 22 human turns, 14 hits, 14 phrase rows, 7 pairs, 0 logs refused, 9 lines refused",
     ]
     assert tuple(written(out)) == FILES
     assert "This reply is too long." in hits
@@ -524,7 +524,7 @@ def test_a_log_that_cannot_be_read_is_refused_by_its_place_and_the_error_s_kind_
     assert err.splitlines() == [
         "refused: gamma: folder 2 file 1: No such file or directory",
         "refused: gamma: folder 2 file 2: Too many levels of symbolic links",
-        "scan: 3 logs, 4 reader turns, 2 hits, 2 phrase rows, 1 pairs, 2 logs refused, 0 lines refused",
+        "scan: 3 logs, 4 human turns, 2 hits, 2 phrase rows, 1 pairs, 2 logs refused, 0 lines refused",
     ]
     assert str(tmp_path) not in err
 
@@ -556,7 +556,7 @@ def test_a_log_whose_name_holds_a_byte_outside_utf_8_is_refused_by_its_place_and
 
     assert err.splitlines() == [
         f"refused: gamma: folder 2 file 1: {hits_module.UNDECODABLE}",
-        "scan: 2 logs, 4 reader turns, 2 hits, 2 phrase rows, 1 pairs, 1 logs refused, 0 lines refused",
+        "scan: 2 logs, 4 human turns, 2 hits, 2 phrase rows, 1 pairs, 1 logs refused, 0 lines refused",
     ]
     assert "zzListed" not in err
     for name in FILES:

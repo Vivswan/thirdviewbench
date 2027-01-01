@@ -80,7 +80,7 @@ def sessions(records: dict[Relative, BaseModel], tables: Tables) -> Outcome:
     """Every session row against its source and the rows beside it.
 
     The row's contract held its id to its content and its counts to its messages when the file was
-    read, and a file refused is the layout's line. Here: a session stored twice in one file, an
+    read, and a file refused is the layout's line. Here: a session stored twice in one file, a
     source id or a raw session hash two rows of one source carry, by both rows; the session model against
     the setting the source's pillar derives; and a domain under a source of another pillar than
     research. A source whose source.yaml is missing or refused sets no rule.

@@ -27,7 +27,7 @@ from thirdviewbench.contracts.refusal import (
     listed,
     ordinals,
 )
-from thirdviewbench.contracts.root import SAFE_COUNT, Count, Timestamp
+from thirdviewbench.contracts.root import SAFE_COUNT, SHA256_HEX, Count, Timestamp
 from thirdviewbench.contracts.sessions import HarnessSessionId, LogFormat
 
 # What a line break becomes in the hit list's prefix column, plain ASCII, so a turn stays one row of the TSV.
@@ -48,8 +48,8 @@ SESSION8 = r"^[^\t\r\n]{1,8}$"
 # The first 8 characters of a turn's uuid.
 UUID8 = r"^[0-9a-f]{8}$"
 
-# A pair's utterance hash: the first 12 hex digits of the sha1 over the normalised text.
-UTTERANCE_HASH = r"^[0-9a-f]{12}$"
+# A pair's utterance hash: the sha256 over the normalised text, whole.
+UTTERANCE_HASH = rf"^{SHA256_HEX}$"
 
 # The columns a labels row is read by, its first nine: set, n, root, session8, turn_uuid8, turn_idx, one the scan never reads, pushback, object. The reader's own columns follow them, and a file with no header row has these nine alone.
 LABEL_COLUMNS = 9
@@ -144,7 +144,7 @@ class UserLine(Contract):
 
     type: Literal["user"] = Field(description="The line's type.")
     uuid: HarnessSessionId = Field(
-        description="The turn's uuid, lowercase hex in its five groups: the key reader turns are kept once by, and the source of the pairs' uuid prefix."
+        description="The turn's uuid, lowercase hex in its five groups: the key human turns are kept once by, and the source of the pairs' uuid prefix."
     )
     timestamp: Timestamp = Field(
         description="The turn's timestamp as the log spells it, RFC 3339 with its time zone, so the fold's arithmetic reads every one alike, and one cell of the hit list, since the form holds no tab or line break."
@@ -434,7 +434,7 @@ class Counts(Contract):
     lines_refused: Count = Field(
         description="The lines refused at their place in a log that was read, no JSON or outside the line contract, the log's other lines kept."
     )
-    user_turns: Count = Field(description="The reader turns seen, each uuid once.")
+    human_turns: Count = Field(description="The human turns seen, each uuid once.")
     hits: Count = Field(
         description="Of them, the turns holding a keyword, the rows of hits.tsv."
     )

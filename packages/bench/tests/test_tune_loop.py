@@ -352,6 +352,7 @@ def test_the_session_set_hash_and_the_loop_check_bind_records_to_one_loop() -> N
     assert candidate_file("x").sha256 != loop.baseline.sha256
     same_loop(loop, loop.id, Place("x.json"))
     with pytest.raises(
-        ValueError, match=r"x.json: belongs to the loop ffffffffffff, not"
+        ValueError,
+        match=rf"x.json: belongs to the loop {'f' * 64}, not",
     ):
         same_loop(loop, "ff" * 32, Place("x.json"))

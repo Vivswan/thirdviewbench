@@ -22,6 +22,7 @@ from thirdviewbench.contracts.refusal import (
 )
 from thirdviewbench.contracts.root import (
     PROFILE_NAME,
+    SHA256_HEX,
     SOURCE_NAME,
     Count,
     GroupedId,
@@ -67,8 +68,8 @@ FORMS: tuple[Form, ...] = get_args(Form)
 ToolTurns = Literal["tool", "user"]
 TOOL_TURNS: tuple[ToolTurns, ...] = get_args(ToolTurns)
 
-# A tool call's id in the provider's shape, derived from its position alone (run/replay/contexts.py's call_id): a sha256's first 24 hex digits, so no id shows the session, the turn or the call it stands for.
-CallId = Annotated[str, Field(pattern=r"^call_[0-9a-f]{24}$"), TEXT_RULE]
+# A tool call's id in the provider's shape, derived from its position alone (run/replay/contexts.py's call_id): a whole sha256, 64 hex digits, so no id shows the session, the turn or the call it stands for.
+CallId = Annotated[str, Field(pattern=rf"^call_{SHA256_HEX}$"), TEXT_RULE]
 
 # A query's place among its trajectory's queries, counted from one.
 QueryOrdinal = Annotated[int, Field(strict=True, ge=1)]

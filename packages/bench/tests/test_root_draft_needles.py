@@ -783,7 +783,7 @@ def test_a_needle_file_is_read_by_its_entries_of_the_kinds_read_and_named_by_its
     assert identifiers.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
     assert phrases.entries == (phrase,)
     assert phrases.sha256 == identifiers.sha256
-    assert email.id == hashlib.sha256(b"email\n" + EMAIL.encode()).hexdigest()[:12]
+    assert email.id == hashlib.sha256(b"email\n" + EMAIL.encode()).hexdigest()
 
 
 @pytest.mark.parametrize(

@@ -289,8 +289,8 @@ def identified_document(given: GivenPath, what: str) -> dict[str, object]:
         own = identity_of_document(document)
         if recorded != own:
             raise ValueError(
-                f"{given.where}: {what} record's id is not its own sha256 ({recorded[:12]} "
-                f"where its bytes give {own[:12]}): the record has changed since it was written"
+                f"{given.where}: {what} record's id is not its own sha256 ({recorded} "
+                f"where its bytes give {own}): the record has changed since it was written"
             )
 
     return document

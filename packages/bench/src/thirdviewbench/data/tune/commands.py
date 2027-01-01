@@ -301,7 +301,7 @@ def round0_lines(loop: Loop, record: Round0) -> list[str]:
     """What round0 prints: the loop by id, root and locked numbers, the find call's AP_overall per run with the runs it reads and its spread, and the find section's spread, how many of the vocabulary's leaves Val measures, and the scores."""
 
     measured = loop.splits["val"].measured_leaves
-    lines = [f"loop {loop.id[:12]}: seed {loop.seed}, {loop.resamples} resamples"]
+    lines = [f"loop {loop.id}: seed {loop.seed}, {loop.resamples} resamples"]
     for view, noise in record.views.items():
         figures = " ".join(cell(figure) for figure in noise.ap_overall_per_run)
         lines.append(

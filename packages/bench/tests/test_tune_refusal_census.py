@@ -113,7 +113,7 @@ RULE_NAME = rf"^{MEMBER_NAME}(\+{MEMBER_NAME})*$"
 # A table column's name is a figure too, a record's field name or two dotted, and so is an archive file's name: both spelled by the contract and never by a file.
 COLUMN_NAME_FIGURE = rf"^{COLUMN_NAME}$"
 ARCHIVE_NAME_FIGURE = rf"^{ARCHIVE_NAME}$"
-# A hub commit's id, forty hex digits, and a needle's id, twelve, are figures too, opaque ids as a sha256 is. A file's path
+# A hub commit's id, forty hex digits, and a needle's id, sixty-four, are figures too, opaque ids as a sha256 is. A file's path
 # under the store, StorePath, is no figure: it carries a source folder's name, every row's source field, so it is the
 # transfer's and the report's and no line's.
 COMMIT_OID_FIGURE = rf"^{COMMIT_OID}$"

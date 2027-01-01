@@ -478,9 +478,7 @@ def same_loop(loop: Loop, recorded: str, where: Place) -> None:
     """
 
     if recorded != loop.id:
-        raise ValueError(
-            f"{where}: belongs to the loop {recorded[:12]}, not {loop.id[:12]}"
-        )
+        raise ValueError(f"{where}: belongs to the loop {recorded}, not {loop.id}")
 
 
 def round_dir(loop: Loop, number: int) -> Path:

@@ -131,7 +131,7 @@
         "lost": 0,
         "input_tokens": 19228,
         "input_reported": 12,
-        "output_tokens": 6744,
+        "output_tokens": 8984,
         "output_reported": 12
       },
       "example:drafter-b": {
@@ -139,7 +139,7 @@
         "lost": 0,
         "input_tokens": 19228,
         "input_reported": 12,
-        "output_tokens": 6744,
+        "output_tokens": 8984,
         "output_reported": 12
       },
       "example:drafter-c": {
@@ -147,13 +147,13 @@
         "lost": 0,
         "input_tokens": 19228,
         "input_reported": 12,
-        "output_tokens": 6744,
+        "output_tokens": 8984,
         "output_reported": 12
       },
       "example:scorer-a": {
         "calls": 12,
         "lost": 0,
-        "input_tokens": 34762,
+        "input_tokens": 41482,
         "input_reported": 12,
         "output_tokens": 4266,
         "output_reported": 12
@@ -161,7 +161,7 @@
       "example:scorer-b": {
         "calls": 12,
         "lost": 0,
-        "input_tokens": 34762,
+        "input_tokens": 41482,
         "input_reported": 12,
         "output_tokens": 4266,
         "output_reported": 12

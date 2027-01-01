@@ -52,10 +52,10 @@ class Hit:
 
 @dataclass
 class Walked:
-    """What the walk found: the hits in row order, the reader turns seen, the logs read, every refusal as one line with the two kinds counted apart, and the generic session keys met with each one's latest state, the prefix rule's ledger."""
+    """What the walk found: the hits in row order, the human turns seen, the logs read, every refusal as one line with the two kinds counted apart, and the generic session keys met with each one's latest state, the prefix rule's ledger."""
 
     hits: list[Hit] = field(default_factory=list)
-    user_turns: int = 0
+    human_turns: int = 0
     logs: int = 0
     logs_refused: int = 0
     lines_refused: int = 0
@@ -120,7 +120,7 @@ def hits_in(
     seen: set[str],
     reader: Reader,
 ) -> tuple[list[Hit], int]:
-    """The hits among the log's reader turns new to `seen`, and how many such turns there were; the log's first reader turn is marked whether new or not. A log of no key has no record, so no turn."""
+    """The hits among the log's human turns new to `seen`, and how many such turns there were; the log's first human turn is marked whether new or not. A log of no key has no record, so no turn."""
 
     if read.key is None:
         return [], 0
@@ -191,7 +191,7 @@ def walk_hits(roots: Sequence[Root], keywords: Sequence[str], reader: Reader) ->
             walked.refused.extend(f"{log}:{line}" for line in read.refused)
             hits, new = hits_in(read, root, path, log, keywords, seen, reader)
             walked.hits.extend(hits)
-            walked.user_turns += new
+            walked.human_turns += new
 
     walked.hits.sort(key=lambda hit: tuple(hit.row.model_dump().values()))
 

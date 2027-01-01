@@ -27,6 +27,7 @@ import regex
 from pydantic import StringConstraints
 
 from thirdviewbench.contracts.refusal import refuse
+from thirdviewbench.contracts.root import SHA256_HEX
 from thirdviewbench.readers.json_line import JsonLineError, lines_of, loaded_json
 
 # The flag every command takes the file by; one naming it otherwise hands its own to the reader.
@@ -46,9 +47,8 @@ NO_KIND = f"names no kind of {', '.join(KINDS)}"
 # An entry's fields, in the file's order, and nothing else.
 FIELDS = ("id", "kind", "value")
 
-# An id: the first 12 hex digits of the sha256 over the kind, a line feed and the value, the same on every machine; the anchored form is the figure pattern a record field carries.
-ID_LENGTH = 12
-NEEDLE_ID = rf"[0-9a-f]{{{ID_LENGTH}}}"
+# An id: the sha256 over the kind, a line feed and the value, whole, the same on every machine; the anchored form is the figure pattern a record field carries.
+NEEDLE_ID = SHA256_HEX
 NeedleId = Annotated[str, StringConstraints(pattern=rf"^{NEEDLE_ID}$")]
 
 # A value that is no one line.
@@ -101,7 +101,7 @@ class Entry:
 def needle_id(kind: str, value: str) -> str:
     """The id of a kind and value, the same on every machine, so a hit named by it needs no copy of the file."""
 
-    return hashlib.sha256(f"{kind}\n{value}".encode()).hexdigest()[:ID_LENGTH]
+    return hashlib.sha256(f"{kind}\n{value}".encode()).hexdigest()
 
 
 def pattern_of(entry: Entry) -> regex.Pattern[str]:

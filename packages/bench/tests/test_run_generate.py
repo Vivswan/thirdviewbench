@@ -99,7 +99,7 @@ STRUCTURED_CALL: dict[str, object] = {
         "content": None,
         "tool_calls": [
             {
-                "id": "call_0123456789abcdef01234567",
+                "id": "call_0123456789abcdef012345670123456789abcdef012345670123456789abcdef",
                 "type": "function",
                 "function": {"name": "ls", "arguments": '{"path": "tests"}'},
             }
@@ -431,7 +431,8 @@ def test_a_tool_call_the_api_returns_as_its_own_structure_gets_the_one_nudge_and
             True,
         )
     assert not any(
-        message.get("tool_call_id") == "call_0123456789abcdef01234567"
+        message.get("tool_call_id")
+        == "call_0123456789abcdef012345670123456789abcdef012345670123456789abcdef"
         for request in received
         for message in request.body["messages"]
     )
@@ -526,7 +527,7 @@ def function_call_document(arguments: object) -> dict[str, object]:
         {
             "type": "function_call",
             "id": "fc_example",
-            "call_id": "call_0123456789abcdef01234567",
+            "call_id": "call_0123456789abcdef012345670123456789abcdef012345670123456789abcdef",
             "name": "ls",
             "arguments": arguments,
             "status": "completed",

@@ -614,7 +614,7 @@ def a_file_with_a_wrong_id(tmp_path: Path) -> Path:
 
     path = needle_file(tmp_path)
     lines = path.read_text(encoding="utf-8").splitlines()
-    lines[1] = lines[1].replace(needle_id("handle", NEEDLES["handle"]), "0" * 12)
+    lines[1] = lines[1].replace(needle_id("handle", NEEDLES["handle"]), "0" * 64)
     path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
 
     return path

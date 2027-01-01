@@ -128,13 +128,13 @@ estimate: example:embedder-model: 12 calls, 2520 input tokens, 0 output tokens
 estimate: all models: 72 calls, 20760 input tokens, 5640 output tokens
 session 7bab2aa31c21547fa21606a4f28e62853c76374bb396ff4fa20001e32b995ed5: kept, 5 queries, 30 facts
 session 6096799d30d201978b0a5b2c694baab8ed61dd58aea2d81e23b07a623af62f29: kept, 5 queries, 30 facts
-cost: example:drafter-a: 12 calls, 19228 input tokens over 12 of 12 calls, 6744 output tokens over 12 of 12 calls
-cost: example:drafter-b: 12 calls, 19228 input tokens over 12 of 12 calls, 6744 output tokens over 12 of 12 calls
-cost: example:drafter-c: 12 calls, 19228 input tokens over 12 of 12 calls, 6744 output tokens over 12 of 12 calls
-cost: example:scorer-a: 12 calls, 34762 input tokens over 12 of 12 calls, 4266 output tokens over 12 of 12 calls
-cost: example:scorer-b: 12 calls, 34762 input tokens over 12 of 12 calls, 4266 output tokens over 12 of 12 calls
+cost: example:drafter-a: 12 calls, 19228 input tokens over 12 of 12 calls, 8984 output tokens over 12 of 12 calls
+cost: example:drafter-b: 12 calls, 19228 input tokens over 12 of 12 calls, 8984 output tokens over 12 of 12 calls
+cost: example:drafter-c: 12 calls, 19228 input tokens over 12 of 12 calls, 8984 output tokens over 12 of 12 calls
+cost: example:scorer-a: 12 calls, 41482 input tokens over 12 of 12 calls, 4266 output tokens over 12 of 12 calls
+cost: example:scorer-b: 12 calls, 41482 input tokens over 12 of 12 calls, 4266 output tokens over 12 of 12 calls
 cost: example:embedder-model: 12 calls, 780 input tokens over 12 of 12 calls, 0 output tokens over 0 of 12 calls
-cost: all models: 72 calls, 127988 input tokens over 72 of 72 calls, 28764 output tokens over 60 of 72 calls
+cost: all models: 72 calls, 141428 input tokens over 72 of 72 calls, 35484 output tokens over 60 of 72 calls
 run: 2 kept, 0 dropped, 0 failed, 0 refused, 0 log(s) refused, 0 hold(s), 0.0 min
 """
 
@@ -271,9 +271,9 @@ def options(
 
 
 def needle_id(kind: str, value: str) -> str:
-    """An entry's id as the needle file's format derives it, computed here on its own: the first 12 hex digits of the sha256 over the kind, a line feed and the value."""
+    """An entry's id as the needle file's format derives it, computed here on its own: the sha256 over the kind, a line feed and the value, whole."""
 
-    return hashlib.sha256(f"{kind}\n{value}".encode()).hexdigest()[:12]
+    return hashlib.sha256(f"{kind}\n{value}".encode()).hexdigest()
 
 
 def identified(text: str) -> Identity:
@@ -381,7 +381,7 @@ def query_request(session: str, drafter: str, round_number: int = 0) -> str:
 def handle(text: str) -> str:
     """A query's handle in a facts request id, as the pipeline spells it."""
 
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def facts_request(

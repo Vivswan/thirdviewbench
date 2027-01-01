@@ -6,6 +6,7 @@ Tune-side counts and hashes, and a bundle written into a fresh folder that lists
 wrote and names no file outside itself.
 """
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -31,7 +32,6 @@ from thirdviewbench.data.tune.loop import pins_of
 from thirdviewbench.data.tune.round.brief import (
     BUNDLE_FILE,
     ERROR_TABLE_FILE,
-    INCUMBENT_PREFIX,
     TEMPLATES_FILE,
     SectionBrief,
     anonymized,
@@ -114,7 +114,7 @@ def test_anonymized_ids_are_stable_under_one_salt_and_differ_across_salts() -> N
     assert anonymized("s-alpha", "salt-one") == anonymized("s-alpha", "salt-one")
     assert anonymized("s-alpha", "salt-one") != anonymized("s-alpha", "salt-two")
     assert anonymized("s-alpha", "salt-one") != anonymized("s-beta", "salt-one")
-    assert len(anonymized("s-alpha", "salt-one")) == 12
+    assert len(anonymized("s-alpha", "salt-one")) == len(hashlib.sha256().hexdigest())
     assert "s-alpha" not in anonymized("s-alpha", "salt-one")
 
 
@@ -202,7 +202,7 @@ def test_the_bundle_is_a_fresh_folder_holding_exactly_what_it_lists_and_nothing_
     salt = tmp_path / "salt.txt"
     salt.write_text("salt\n", encoding="utf-8")
     out = tmp_path / "bundle"
-    # The incumbent under a planted stored name: the briefs name it by its file's hash prefix and never by the name.
+    # The incumbent under a planted stored name: the briefs name it by its file's whole sha256 and never by the name.
     incumbent = loop.baseline.model_copy(update={"name": PLANTED_NAME})
     sections = {FIND: SectionBrief(incumbent, history_of(rounds)[FIND])}
 
@@ -253,7 +253,7 @@ def test_the_bundle_is_a_fresh_folder_holding_exactly_what_it_lists_and_nothing_
         (out / FIND / name).read_text(encoding="utf-8")
         for name in ("merger.md", "proposer.md", "trimmer.md")
     ]
-    assert all(loop.baseline.sha256[:INCUMBENT_PREFIX] in text for text in briefs)
+    assert all(loop.baseline.sha256 in text for text in briefs)
     assert not any(PLANTED_NAME in text for text in briefs)
     assert sorted(path.name for path in out.iterdir()) == [
         BUNDLE_FILE,

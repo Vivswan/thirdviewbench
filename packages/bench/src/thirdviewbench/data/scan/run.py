@@ -207,7 +207,7 @@ def counts_of(
         logs=walked.logs,
         logs_refused=walked.logs_refused,
         lines_refused=walked.lines_refused,
-        user_turns=walked.user_turns,
+        human_turns=walked.human_turns,
         hits=len(walked.hits),
         phrase_rows=phrase_rows,
         relay=judgement.relay,

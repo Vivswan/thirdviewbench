@@ -136,7 +136,7 @@ def run_scan(args: argparse.Namespace) -> None:
         print(f"refused: {refused}", file=sys.stderr)
     counts = scanned.report.counts
     print(
-        f"scan: {counts.logs} logs, {counts.user_turns} reader turns, {counts.hits} hits, "
+        f"scan: {counts.logs} logs, {counts.human_turns} human turns, {counts.hits} hits, "
         f"{counts.phrase_rows} phrase rows, {counts.pairs} pairs, "
         f"{counts.logs_refused} logs refused, {counts.lines_refused} lines refused",
         file=sys.stderr,

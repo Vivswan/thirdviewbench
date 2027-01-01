@@ -947,7 +947,10 @@ def test_a_sessions_failure_is_said_by_its_kind_and_place_never_by_the_exception
     )
 
     assert isinstance(code, str) and code.startswith("audit run: ")
-    assert re.search(r"session [0-9a-f]{8} failed: ", err)
+    assert re.search(
+        r"session [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} failed: ",
+        err,
+    )
     assert carried(err + code, str(tmp_path), "input_value", "planted words") == []
     if kind == "a permission error":
         assert "failed: Permission denied, finishing" in err

@@ -238,7 +238,7 @@ def wire_text(turn: RenderedTurn) -> str:
 
 
 def call_id(owner: str, ordinal: int, index: int) -> str:
-    """A call's id from its position alone, in the provider's shape: `call_` and the first 24 hex digits of sha256 over the compact JSON list `[owner, ordinal, index]` in UTF-8, `["t-0001",2,1]` for the first call of the second turn.
+    """A call's id from its position alone, in the provider's shape: `call_` and the whole sha256, 64 hex digits, over the compact JSON list `[owner, ordinal, index]` in UTF-8, `["t-0001",2,1]` for the first call of the second turn.
 
     One transcript yields the same ids on every run, and no id carries the owner, the turn or the
     call in clear.
@@ -246,7 +246,7 @@ def call_id(owner: str, ordinal: int, index: int) -> str:
 
     text = dumps([owner, ordinal, index], separators=(",", ":"), ensure_ascii=False)
 
-    return f"call_{hashlib.sha256(text.encode('utf-8')).hexdigest()[:24]}"
+    return f"call_{hashlib.sha256(text.encode('utf-8')).hexdigest()}"
 
 
 def paired(

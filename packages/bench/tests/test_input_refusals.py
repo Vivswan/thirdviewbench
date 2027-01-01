@@ -724,7 +724,7 @@ def test_validate_names_a_bad_tag_by_its_positions_and_stores_none_of_the_tags_t
     shapes = {
         "unissued": {
             place: [
-                {"session": "0123456789ab", "stratum": "random"},
+                {"session": ("0123456789ab" * 6)[:64], "stratum": "random"},
                 {"session": issued["keyword"], "stratum": "keyword"},
             ]
         },
@@ -754,7 +754,7 @@ def test_validate_names_a_bad_tag_by_its_positions_and_stores_none_of_the_tags_t
 
     assert str(refused.value) == (
         "validate: tags-planted.json: clauses key 1 of 1, 0.session: String should match "
-        "pattern '^[0-9a-f]{12}$'"
+        "pattern '^[0-9a-f]{64}$'"
     )
     assert details["unissued"].splitlines()[2:6] == [
         "changed places tagged: FAILS",

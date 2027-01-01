@@ -3,7 +3,7 @@ proposer: |
   # Proposer brief, round $round, section $section
 
   You propose one candidate question set for the `$section` section, derived from the
-  incumbent, whose file's sha256 starts `$incumbent`. You see Tune data alone: the incumbent's
+  incumbent, whose file's sha256 is `$incumbent`. You see Tune data alone: the incumbent's
   errors below, by anonymized session id with its stratum. You never see Val or the
   sealed set, and nothing here comes from them.
 
@@ -45,7 +45,7 @@ trimmer: |
   # Trimmer brief, round $round, section $section
 
   You shorten a candidate question set for the `$section` section without changing what
-  it asks. The candidate derives from the incumbent, whose file's sha256 starts `$incumbent`. You see
+  it asks. The candidate derives from the incumbent, whose file's sha256 is `$incumbent`. You see
   Tune data alone, the incumbent's errors below by anonymized session id with its
   stratum, and nothing from Val or the sealed set.
 
@@ -80,7 +80,7 @@ merger: |
   # Merger brief, round $round, section $section
 
   You merge two or more candidate question sets for the `$section` section into one, each
-  derived from the incumbent, whose file's sha256 starts `$incumbent`. You see Tune data alone, the
+  derived from the incumbent, whose file's sha256 is `$incumbent`. You see Tune data alone, the
   incumbent's errors below by anonymized session id with its stratum, and nothing from
   Val or the sealed set.
 

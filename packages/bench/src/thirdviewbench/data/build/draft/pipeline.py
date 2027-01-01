@@ -146,13 +146,13 @@ class Judged:
 
 
 def handle_of(query: Scored) -> str:
-    """The query's handle in a request id: the first eight hex digits of the sha256 of its text, so a log line names the query.
+    """The query's handle in a request id: the sha256 of its text, whole, so a log line names the query.
 
     The id opens with the session's id, the stage and the query's place in the round, and the
     place keeps two queries of one text apart.
     """
 
-    return hashlib.sha256(query.text.encode("utf-8")).hexdigest()[:8]
+    return hashlib.sha256(query.text.encode("utf-8")).hexdigest()
 
 
 def batch_id(session: str, batch: Batch, round_number: int, judge: str) -> str:

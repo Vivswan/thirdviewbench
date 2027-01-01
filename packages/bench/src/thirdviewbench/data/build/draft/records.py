@@ -690,7 +690,7 @@ class Needle(BaseModel):
     reason: Literal["needle"] = "needle"
     kind: NeedleKind = Field(description="The kind of the needle met.")
     id: NeedleId = Field(
-        description="The needle's id, the first 12 hex digits of the sha256 over its kind and value, by which the needle file names it."
+        description="The needle's id, the sha256 over its kind and value, by which the needle file names it."
     )
     place: str = Field(
         description=(

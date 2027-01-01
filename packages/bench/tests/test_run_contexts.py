@@ -1384,7 +1384,7 @@ def test_a_cut_tool_result_renders_as_its_head_the_marker_and_its_tail_and_is_co
 def test_call_ids_are_hashes_of_their_position_in_the_provider_shape_and_the_spelled_shape_is_refused() -> (
     None
 ):
-    """The ids the tool form sends show the model nothing of the session: `call_` and 24 hex digits of sha256 over the compact JSON list of the owner, the turn and the call, the same on every run over one transcript.
+    """The ids the tool form sends show the model nothing of the session: `call_` and the whole sha256, 64 hex digits, over the compact JSON list of the owner, the turn and the call, the same on every run over one transcript.
 
     A tool turn no call precedes derives its own id under call NO_CALL. A planted owner appears in no
     id and nowhere in the context, and the contract refuses the shape that spelled the owner and the
@@ -1455,11 +1455,11 @@ def test_call_ids_are_hashes_of_their_position_in_the_provider_shape_and_the_spe
         call_id(owner, 5, NO_CALL),
     ]
     assert len(set(ids_of(first))) == 3
-    assert all(re.fullmatch(r"call_[0-9a-f]{24}", found) for found in ids_of(first))
+    assert all(re.fullmatch(r"call_[0-9a-f]{64}", found) for found in ids_of(first))
     digest = hashlib.sha256(
         b'["planted-owner/0123456789ab0123456789ab0123456789ab0123456789ab0123456789ab0123",2,1]'
     ).hexdigest()
-    assert call_id(owner, 2, 1) == f"call_{digest[:24]}"
+    assert call_id(owner, 2, 1) == f"call_{digest}"
     assert "planted" not in context.model_dump_json()
     assert (
         SentToolCall(id=call_id(owner, 2, 1), name="run", arguments={}).id
@@ -1467,7 +1467,7 @@ def test_call_ids_are_hashes_of_their_position_in_the_provider_shape_and_the_spe
     )
 
     spelled = f"{owner}-t2-c1"
-    pattern = r"String should match pattern '\^call_\[0-9a-f\]\{24\}\$'$"
+    pattern = r"String should match pattern '\^call_\[0-9a-f\]\{64\}\$'$"
     with pytest.raises(ValueError, match=rf"^id: {pattern}"):
         SentToolCall(id=spelled, name="run", arguments={})
     with pytest.raises(ValueError, match=rf"^tool_call_id: {pattern}"):

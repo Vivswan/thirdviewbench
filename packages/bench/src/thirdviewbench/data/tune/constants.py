@@ -78,9 +78,6 @@ VALIDATION_CHECKS = (
     "changed places tagged",
 )
 
-# The hex characters an anonymized session id keeps.
-SESSION_HASH_LENGTH = 12
-
 # The one rule the shadow-model lock is chosen by, in words, and the lock's one statement: the one value each field carries, which the contracts close over.
 SHADOW_RULE = (
     "the model with the higher find stratified Tune AP_comb, 0.5 Tune_random and 0.5 "

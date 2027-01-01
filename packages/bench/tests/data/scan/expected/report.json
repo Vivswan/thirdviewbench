@@ -4,7 +4,7 @@
     "logs": 5,
     "logs_refused": 0,
     "lines_refused": 0,
-    "user_turns": 21,
+    "human_turns": 21,
     "hits": 13,
     "phrase_rows": 13,
     "relay": {

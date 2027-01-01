@@ -23,7 +23,6 @@ from thirdviewbench.data.tune.constants import (
     QUESTION_SET_FORMAT,
     QUESTION_SET_SUFFIX,
     SECTIONS,
-    SESSION_HASH_LENGTH,
     STRATA,
     TEMPLATES,
     VIEWS_OF,
@@ -83,9 +82,9 @@ def pinned_texts(pins: TemplatePins, where: Place) -> dict[Template, str]:
 
 
 def anonymized(session: str, salt: str) -> str:
-    """A session id as a proposer sees it: the sha256 of the salt and the id, cut short."""
+    """A session id as a proposer sees it: the sha256 of the salt and the id, whole."""
 
-    return sha256_of_text(salt + ":" + session)[:SESSION_HASH_LENGTH]
+    return sha256_of_text(salt + ":" + session)
 
 
 def error_row(
@@ -263,7 +262,7 @@ def fields_of(
     leaves: Sequence[str],
     names: Sequence[str],
 ) -> dict[str, str]:
-    """Every field a template may name: nothing but Tune-side data, the loop's frozen leaves and its own numbers; the incumbent by its file's sha256 prefix, a figure, never its stored name."""
+    """Every field a template may name: nothing but Tune-side data, the loop's frozen leaves and its own numbers; the incumbent by its file's sha256, a figure, never its stored name."""
 
     return {
         "round": str(round_number),
@@ -291,10 +290,6 @@ def require_isolated(out: GivenPath, salt: GivenPath) -> None:
         raise ValueError(
             f"{salt.where}: the salt sits inside the bundle folder, which a proposer reads"
         )
-
-
-# How much of the incumbent file's sha256 a brief prints to name it: a prefix of the hash, a figure, never the file's stored name.
-INCUMBENT_PREFIX = 12
 
 
 class SectionBrief(NamedTuple):
@@ -341,7 +336,7 @@ def write_bundle(
         fields = fields_of(
             section,
             round_number=round_number,
-            incumbent=incumbent.sha256[:INCUMBENT_PREFIX],
+            incumbent=incumbent.sha256,
             table=table,
             history=history,
             leaves=loop.vocabulary.leaves,

@@ -823,8 +823,8 @@ def test_a_name_found_on_disk_reaches_a_line_only_under_its_rule(
     """What would drift silently: a source folder's name reached a problem's detail from the listing without the contract, so a newline in it split one problem over three stderr lines once the line writer's escape went.
 
     A source folder named outside the rule root check holds it to is refused by its place before
-    any table is read or any detail carries it, on one line; an ordinary name is named in the
-    problem as before.
+    any table is read or any detail carries it, on one line; under an ordinary name the rows are
+    read and the placement problem names its kind alone, never the folder's name.
     """
 
     data = tmp_path / "data"
