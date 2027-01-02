@@ -15,7 +15,7 @@ from thirdviewbench.readers.refused import os_words
 from thirdviewbench.run.cli import add_run
 from thirdviewbench.score.calibrate import add_calibrate
 from thirdviewbench.score.cli import add_score
-from thirdviewbench.stopping import StoppedError, stopping_on_signal
+from thirdviewbench.stopping import StoppedError, exit_at_once, stopping_on_signal
 from thirdviewbench.workers import ended_at_once
 
 
@@ -64,17 +64,19 @@ def main() -> None:
     one line, the command's name and the errno's kind, exit 1, never a traceback. SIGINT or
     SIGTERM ends it on one line, the command's name and "interrupted", and the shell's exit for
     the signal, 130 or 143: the first SIGINT lets a run's units in flight end and their outcomes
-    land; a second, or SIGTERM, ends the run at once, every finally block of the run run first,
-    its calls still in flight on daemon threads the exit does not wait for, and every worker
-    process still alive terminated, since a worker leads a session of its own that a terminal's
-    interrupt never reaches. A command with a printer of its own, root continue, which holds
-    every line it prints to the needles and the configured credentials, sets it on its
-    namespace as `said`, and the interruption notice passes it too, so a credential spelled
-    like the notice's words is withheld there as everywhere; the cleanup and the signal's exit,
-    128 plus the signal's number, stay here. The OS error line here is printed as is, never
-    through `said`: it is the place and the errno's kind with no value in it; root continue's
-    own handler words every OS error of its run and the parser's reads refuse through argparse,
-    so from that command this handler is the output streams' route.
+    land, and the exit is the interpreter's own; a second, or SIGTERM, ends the run at once,
+    every finally block of the run run first, every worker process still alive terminated, since
+    a worker leads a session of its own that a terminal's interrupt never reaches, and the
+    process ended through exit_at_once after the notice, so a thread, a transport or a pool the
+    abandoned calls left behind is joined by nothing. That arm ends the process itself, so under
+    the tests it is reached in a child alone. A command with a printer of its own, root
+    continue, which holds every line it prints to the needles and the configured credentials,
+    sets it on its namespace as `said`, and the interruption notice passes it too, so a
+    credential spelled like the notice's words is withheld there as everywhere; the cleanup and
+    the signal's exit, 128 plus the signal's number, stay here. The OS error line here is
+    printed as is, never through `said`: it is the place and the errno's kind with no value in
+    it; root continue's own handler words every OS error of its run and the parser's reads
+    refuse through argparse, so from that command this handler is the output streams' route.
     """
 
     command = None
@@ -95,4 +97,6 @@ def main() -> None:
         line = said(notice) if said is not None else notice
         if line is not None:
             print(line, file=sys.stderr)
-        raise SystemExit(128 + stopped.signum) from None
+        if stopped.drained:
+            raise SystemExit(128 + stopped.signum) from None
+        exit_at_once(128 + stopped.signum)

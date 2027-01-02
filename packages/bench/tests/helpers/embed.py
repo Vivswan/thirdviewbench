@@ -25,6 +25,9 @@ its texts decides for the request:
                 it, so a test holds a request in flight and releases it
   [signal <name>]         the stop signal named sent to this process from a callback of the
                 loop, before the wait, so the fill's handler raises on the loop's own stack
+thread_left() beside it is the stand-in with a non-daemon thread left blocked for good, for
+the pin of a stop's exit waiting on no thread; asleep() a call that marks its arrival and sleeps
+past every bound, for the pin of the stop tests' dump of a child still running at its bound.
 input_tokens is the texts' word count together, attempts 1 unless a text says otherwise;
 $STAND_IN_REQUESTED_MODEL stands on every record's requested_model in place of the model asked;
 one line per request received and per record answered goes to $STAND_IN_COUNTS/traffic.jsonl.
@@ -35,6 +38,8 @@ import math
 import os
 import re
 import signal
+import threading
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from functools import partial
 from hashlib import sha256
@@ -191,6 +196,31 @@ def stand_in(
     """The embed stand-in: every request answered by its markers, up to `window` at once."""
 
     yield from in_windows(requests, partial(answered, posting=posting), window)
+
+
+def thread_left(
+    posting: Posting, requests: Iterable[EmbedRequest], window: int
+) -> Iterator[Embedding | None]:
+    """The stand-in with a thread the call leaves behind for good, so a stop's exit is pinned to wait on no thread.
+
+    A non-daemon thread blocked on an event nothing sets, started before the first request: the
+    shape a client's transport or a library's pool leaves behind.
+    """
+
+    threading.Thread(target=threading.Event().wait, name="left-behind").start()
+
+    yield from stand_in(posting, requests, window)
+
+
+def asleep(
+    _posting: Posting, _requests: Iterable[EmbedRequest], _window: int
+) -> Iterator[Embedding | None]:
+    """A stand-in for an embed call whose process must be found where it stands: the arrival marked under $STAND_IN_COUNTS/arrived, then a sleep past every bound of the stop tests, on the main thread, answering nothing."""
+
+    (marks_folder() / "arrived").write_text("", encoding="utf-8")
+    time.sleep(HOLD_SECONDS)
+
+    yield from ()
 
 
 def forbidden(

@@ -7,6 +7,7 @@ command left.
 """
 
 import argparse
+import ast
 import asyncio
 import contextlib
 import fcntl
@@ -29,6 +30,7 @@ import pytest
 from helpers.audit import QUESTIONS_FILE, SESSIONS_STAND_IN, long_session
 from helpers.audit import options as audit_options
 from helpers.audit import records_of as audit_records_of
+from helpers.command_child import DUMP_SIGNAL
 from helpers.continue_prompts import prompts_text
 from helpers.contracts import TIER_FILE as TIER_DOCUMENT
 from helpers.endpoint import ENDPOINT_ARGV, GROUP, KEY_VARIABLE, MODEL, OTHER_ARGV
@@ -79,6 +81,12 @@ TESTS = PACKAGE / "tests"
 
 # How long a child gets to reach its hold and to end after the signal: far above the seconds either takes.
 WAIT_SECONDS = 60.0
+
+# How long a child still running at its bound gets to write every thread's stack on DUMP_SIGNAL, before the kill.
+DUMP_SECONDS = 5.0
+
+# The bound the dump's own pin gives its sleeping child: past the instant its mark is written, short of the suite's patience.
+SHORT_BOUND = 0.5
 
 # How often a mark or an end is looked for.
 POLL_SECONDS = 0.005
@@ -210,10 +218,30 @@ def awaited(mark: Path) -> None:
         time.sleep(POLL_SECONDS)
 
 
-def ended(process: subprocess.Popen[str]) -> tuple[int, str, str]:
-    """The child's exit code, stdout and stderr once it ended, within the bound."""
+def ended(
+    process: subprocess.Popen[str], *, within: float = WAIT_SECONDS
+) -> tuple[int, str, str]:
+    """The child's exit code, stdout and stderr once it ended, within the bound.
 
-    out, err = process.communicate(timeout=WAIT_SECONDS)
+    A child still running at the bound is sent DUMP_SIGNAL, on which the launcher writes every
+    thread's stack to its stderr, given DUMP_SECONDS for it, then killed, and the test fails on
+    the stacks and the stderr so far, so a hang names the frame the child stood in: a dump with
+    no Python frame of its own means the child hung past the interpreter's run, and a child that
+    died of the signal means faulthandler was already finalized.
+    """
+
+    try:
+        out, err = process.communicate(timeout=within)
+    except subprocess.TimeoutExpired:
+        process.send_signal(DUMP_SIGNAL)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=DUMP_SECONDS)
+        process.kill()
+        out, err = process.communicate()
+        pytest.fail(
+            f"the child did not end within {within} s; exit {process.returncode} after "
+            f"{DUMP_SIGNAL.name} and the kill; its stderr, the stacks on the signal last:\n{err}"
+        )
 
     return process.returncode, out, err
 
@@ -646,6 +674,55 @@ def test_the_stop_signals_are_handled_in_one_module_and_no_code_line_names_keybo
         [path.name for path, text in texts.items() if importing.search(text)],
         [path.name for path, text in texts.items() if naming.search(text)],
     ) == (["stopping.py"], [])
+
+
+def calls_in(function: ast.FunctionDef) -> list[ast.Call]:
+    """Every call in the function's body, the nested functions' included."""
+
+    return [node for node in ast.walk(function) if isinstance(node, ast.Call)]
+
+
+def is_call_of(call: ast.Call, name: str) -> bool:
+    """Whether the call is of the dotted name as the tests spell it, `cli.main` or `os.kill`."""
+
+    return ast.unparse(call.func) == name
+
+
+def stops_at_once(call: ast.Call) -> bool:
+    """Whether the call builds a StoppedError without drained=True, or sends this process a signal: a stop main() would end the process on."""
+
+    if is_call_of(call, "StoppedError"):
+        return not any(
+            keyword.arg == "drained"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value is True
+            for keyword in call.keywords
+        )
+
+    return is_call_of(call, "os.kill") and ast.unparse(call.args[0]) == "os.getpid()"
+
+
+def test_mains_at_once_arm_is_reached_in_no_test_process() -> None:
+    """Under tests/ every function that calls cli.main() in this process raises its stop drained and sends itself no signal, so a stop at once reaches main() in a child alone.
+
+    The at-once arm ends the process through exit_at_once, which would end the test runner.
+    """
+
+    offenders = []
+    for path in sorted(TESTS.glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in ast.walk(tree):
+            if not isinstance(function, ast.FunctionDef):
+                continue
+            calls = calls_in(function)
+            if any(is_call_of(call, "cli.main") for call in calls):
+                offenders.extend(
+                    f"{path.name}:{call.lineno}"
+                    for call in calls
+                    if stops_at_once(call)
+                )
+
+    assert offenders == []
 
 
 def test_a_run_on_a_loop_goes_through_the_conventions_runner() -> None:
@@ -1169,6 +1246,64 @@ def test_a_stop_landing_on_the_loops_own_stack_while_root_embeds_call_holds_ends
     assert (got, err.splitlines(), stdout) == (code, ["root embed: interrupted"], "")
     assert store.read_bytes() == before
     assert not (counts / "go").exists()
+
+
+@pytest.mark.parametrize(("signum", "code"), STOP_EXITS, ids=STOP_IDS)
+def test_a_stop_while_root_embeds_call_holds_ends_the_run_though_the_call_left_a_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signum: signal.Signals, code: int
+) -> None:
+    """A stop while root embed's call holds must end the run on "root embed: interrupted" with the signal's exit within the bound though the call left a thread behind that never ends: the stop's exit waits on no thread.
+
+    The embed stand-in starts a non-daemon thread blocked for good before it holds the request,
+    the shape a client's transport or a library's pool leaves behind; the interpreter's own exit
+    joins such a thread, and CI twice read the notice printed with no exit after it.
+    """
+
+    counts = tmp_path / "counts"
+    counts.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts))
+    argv, store = embed_fill(tmp_path)
+    before = store.read_bytes()
+
+    with running("embed-thread-left", argv) as child:
+        awaited(counts / "arrived")
+        child.send_signal(signum)
+        got, stdout, err = ended(child)
+
+    assert (got, err.splitlines(), stdout) == (code, ["root embed: interrupted"], "")
+    assert store.read_bytes() == before
+
+
+def test_a_child_still_running_at_its_bound_fails_its_pin_on_every_threads_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A child of this family still running at its test's bound must fail the test on the frames it stands in, so a hang on CI names its place and not only its bound.
+
+    The launcher dumps every thread's stack on DUMP_SIGNAL and ended() asks for it before the
+    kill. The planted child is root embed over a call that marks its arrival and sleeps on the
+    main thread; the message carries that frame by its function's name, the dump's own heading,
+    and the kill's exit.
+    """
+
+    counts = tmp_path / "counts"
+    counts.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts))
+    argv, _ = embed_fill(tmp_path)
+
+    with running("embed-asleep", argv) as child:
+        awaited(counts / "arrived")
+        with pytest.raises(pytest.fail.Exception) as failed:
+            ended(child, within=SHORT_BOUND)
+
+    message = str(failed.value)
+    assert ("most recent call first" in message, " in asleep" in message) == (
+        True,
+        True,
+    )
+    assert (child.returncode, f"exit {-signal.SIGKILL} after" in message) == (
+        -signal.SIGKILL,
+        True,
+    )
 
 
 def turn(role: str, text: str) -> dict[str, object]:

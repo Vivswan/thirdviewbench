@@ -1,18 +1,38 @@
 """One stop convention across the commands: SIGINT and SIGTERM end a command on one stderr line, "<command>: interrupted", and the shell's exit for the signal, 130 or 143, never a traceback.
 
 The command module runs every command under stopping_on_signal(), where either signal raises
-StoppedError in the main thread at once, and maps the error to the line and a SystemExit at 128
-plus the signal's number. A run with units in flight, the audit's and the draft's sessions,
-stands under draining() inside it: the first SIGINT ends new starts and lets the units in flight
-end, and the block's own end raises the same error; a second SIGINT, or SIGTERM, tells the run to
-abandon the units in flight and raises it at once. The run's threads are daemon threads, so the
-interpreter's exit never waits on a call still in flight. A run on an asyncio loop goes
-through run_stoppable(), asyncio.run's shape, which on a stop cancels and retrieves every task
-the unwound loop left, the main task's exception read, so the exit logs no task's traceback.
+StoppedError in the main thread at once, and maps the error to the line and the exit, 128 plus
+the signal's number: a SystemExit after a drained stop, exit_at_once() after a stop at once. A
+run with units in flight, the audit's and the draft's sessions, stands under draining() inside
+it: the first SIGINT ends new starts and lets the units in flight end, and the block's own end
+raises the same error; a second SIGINT, or SIGTERM, tells the run to abandon the units in flight
+and raises it at once. A run on an asyncio loop goes through run_stoppable(), asyncio.run's
+shape, which on a stop cancels and retrieves every task the unwound loop left, the main task's
+exception read, so the exit logs no task's traceback. exit_at_once() runs the exit hooks,
+flushes the streams and ends the process through os._exit. Whatever the abandoned calls left
+behind, a thread, a client's transport, a library's pool, is joined by nothing between the
+notice and the exit.
+
+The guarantee the three give together: every stop, under either signal, landing in any phase of
+the loop or in any held call, ends the run within the bound. The landings, each pinned: the
+loop idle in its selector's wait; a callback the loop runs; a task's step; a call's first step,
+before the window's run awaited it; one of several calls gathered under a run's main coroutine;
+a held call awaiting its route, or sleeping on a thread under a retry; and the call's own thread
+or transport left behind at the exit. The mechanism has three parts. The handler raises a
+KeyboardInterrupt, which the loop re-raises from its own stack instead of logging it. The tasks
+left are cancelled and retrieved, here or at the window's end. The at-once arm of the command
+module ends the process waiting on no thread. Outside the guarantee: a command that catches
+KeyboardInterrupt, replaces the handler, blocks in its own cleanup, leaves an executor's sleep
+no stop wakes, registers an exit hook that blocks, or leaves a multiprocessing child running,
+which the exit hooks join.
 """
 
 import asyncio
+import atexit
+import contextlib
+import os
 import signal
+import sys
 import threading
 from collections.abc import (
     Callable,
@@ -146,7 +166,15 @@ def run_stoppable[T](main: Coroutine[Any, Any, T]) -> T:
 
     A stop raised inside one of several calls gathered under `main` fails that call's task and
     unwinds the loop before `main` has read it: the tasks left are cancelled and retrieved, and
-    `main`'s own exception, the stop as it reached it, is read before the loop closes.
+    `main`'s own exception, the stop as it reached it, is read before the loop closes. The scope
+    of the guarantee, with the window runner's retrieval and the command module's arm: a stop
+    under either signal, landing in any phase of this loop (its selector's wait, a callback, a
+    task's step, a gathered call's first step) or in any held call (awaiting its route, sleeping
+    on a thread under a retry), ends the run within the bound. The loop re-raises the stop as a
+    KeyboardInterrupt. Whatever it left is retrieved here. The exit at once waits on no thread
+    the call left behind. Outside the guarantee: a catch of KeyboardInterrupt, a handler
+    replaced, a cleanup that blocks, an executor's sleep no stop wakes, an exit hook that
+    blocks, a multiprocessing child left running.
 
     Raises:
         BaseException: whatever ended `main`, the stop included.
@@ -164,3 +192,24 @@ def run_stoppable[T](main: Coroutine[Any, Any, T]) -> T:
                 if task.done() and not task.cancelled():
                     task.exception()
             raise
+
+
+def exit_at_once(code: int) -> NoReturn:
+    """The process's end with `code` and no wait on any thread, as multiprocessing ends a forked child: the exit hooks run, the two standard streams are flushed, and os._exit ends the process.
+
+    The interpreter's own exit first joins every non-daemon thread and every executor thread,
+    then runs the module teardown and the C level's destructors, where a library joins its
+    workers; a call a stop abandoned can leave any of those behind, a client's transport, a
+    retry's sleep on a thread, a pool's workers, and one join holds the exit past the notice for
+    good. The exit hooks still run, since multiprocessing unlinks a pool's semaphores and
+    logging flushes its handlers there; a hook that blocks would hold this exit too. Called in a
+    process that is ending for good, never in one that goes on: a test of the at-once arm runs
+    the command in a child, since this end would take the test runner with it.
+    """
+
+    # atexit's own runner of its registry, as multiprocessing/popen_fork.py ends a forked child before os._exit.
+    atexit._run_exitfuncs()
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(OSError):
+            stream.flush()
+    os._exit(code)
