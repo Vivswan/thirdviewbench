@@ -14,6 +14,9 @@ request:
                       Markdown one; [edit drops once] the first time alone
   [fail]              stage 1 answers nothing: a 503 after one call; [fail once] on the first
                       request carrying the marker's text alone; [review fail] the same at stage 2
+  [host first]        stage 1 adds the line `Host: <PLANTED_HOST>` on the first request carrying
+                      the marker's text alone; [host later] on every request after the first, so
+                      two sessions of one hash answer differently in either order
 stopping_asker() is a second asker, for the stop pins: its first call held, its second sending
 the stop signal to this process from inside its own frame.
 """
@@ -47,6 +50,9 @@ OUTCOME = "SourceFill: the fix landed and every test passed."
 # A Markdown heading line stage 1 plants under [markdown].
 NOTES = "# Notes"
 
+# The host stage 1 plants under [host first] and [host later], an RFC 2606 name the tests' needle file may carry.
+PLANTED_HOST = "planted-host.example"
+
 # How a request the route failed is said, the fill's own words with the status figure.
 FAILED = "the route failed the request after 1 call(s): status 503"
 
@@ -79,6 +85,7 @@ class StandIn:
     prompts: ContinuePrompts
     requests: list[Asked] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)
+    sightings: dict[str, int] = field(default_factory=dict)
 
     def style_of_prompt(self, prompt: str) -> Style | None:
         """The style whose prompt this is, None for any other text."""
@@ -99,6 +106,19 @@ class StandIn:
         self.seen.add(key)
 
         return True
+
+    def plants_host(self, text: str) -> bool:
+        """Whether stage 1 plants the host line now: under [host first] on the first request carrying this text alone, under [host later] on every request after the first; never without a marker."""
+
+        if "[host first]" not in text and "[host later]" not in text:
+            return False
+
+        earlier = self.sightings.get(text, 0)
+        self.sightings[text] = earlier + 1
+        if "[host first]" in text:
+            return earlier == 0
+
+        return earlier > 0
 
     def compacted(
         self, style: Style, messages: Sequence[ChatCompletionMessageParam]
@@ -125,6 +145,8 @@ class StandIn:
             lines.append(f"Finding: {FACT}")
         if "[markdown]" in text:
             lines.append(NOTES)
+        if self.plants_host(text):
+            lines.append(f"Host: {PLANTED_HOST}")
 
         return Answer("\n".join(lines) + "\n", 1, {})
 

@@ -319,8 +319,10 @@ def spec_of(prompts: ContinuePrompts) -> ContinuationSpec:
 class HeldContinuation(Contract):
     """One session root continue held back, as the work folder keeps it beside the table: its identity, the models its plan named, why it was held, what was made before the fault and the text the check refused.
 
-    The reason is fixed words with positions. Written as <work>/<tier>/<source>/<session>.json
-    and removed once the session lands.
+    The reason is fixed words with positions. Written as <work>/<tier>/<source>/<session>.json;
+    after a run the tier's folder holds the records of the held sessions absent from the tables
+    and no other, a source the run did not read excepted; under a needle file, the texts a record
+    keeps are the ones that carry no needle.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -334,8 +336,8 @@ class HeldContinuation(Contract):
         description="Why the session was held: the stage, the checkpoint and the position in the fill's own words, never a text of the session or a reply."
     )
     checkpoints: Annotated[list[Checkpoint], Strict()] = Field(
-        description="The checkpoints made before the fault, in turn order; empty when the first window faulted."
+        description="The checkpoints made before the fault, in turn order, cut before the first whose text carries a needle of the run's file; empty when the first window faulted."
     )
     rejected: Text | None = Field(
-        description="The text the check refused, a stage's second output or a leaking checkpoint; None when the route answered nothing."
+        description="The text the check refused, a stage's second output or a leaking checkpoint; None when the route answered nothing, and when the text carries a needle of the run's file, which no record quotes."
     )

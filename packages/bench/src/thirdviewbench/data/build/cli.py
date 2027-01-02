@@ -494,8 +494,17 @@ def retried_clause(retried_by_kind: Mapping[RetriedKind, int]) -> str:
     return f", {sum(retried_by_kind.values())} retried ({listed})"
 
 
+def rejudged_clause(rejudged: int) -> str:
+    """The per-source line's tail for the landed rows the re-judge held, `, <n> landed row(s) re-judged and held`; nothing at zero, so that line reads as before."""
+
+    if not rejudged:
+        return ""
+
+    return f", {rejudged} landed row(s) re-judged and held"
+
+
 def pointed_needles(command: argparse.ArgumentParser) -> Needles | None:
-    """The needle file NEEDLE_FILE names, read with the store's kinds, None when the variable is unset or empty: what a held reason's route line is scrubbed through, with no flag of the command's own.
+    """The needle file NEEDLE_FILE names, read with the store's kinds, None when the variable is unset or empty: what a held reason's route line is scrubbed through and every row's strings are held to, with no flag of the command's own.
 
     Raises:
         OSError: the file cannot be read, placed at the variable.
@@ -511,7 +520,11 @@ def pointed_needles(command: argparse.ArgumentParser) -> Needles | None:
 
 
 def run_root_continue(args: argparse.Namespace) -> None:
-    """Fill the continuations file of every source under args.root through the two stages: one line per source on stdout, its retried calls by kind when any, tier.yaml's line last, one per problem on stderr with the count last, exit 1 on any."""
+    """Fill the continuations file of every source under args.root through the two stages, and print the run: one line per source on stdout, tier.yaml's line last, one line per problem on stderr with the count last, exit 1 on any.
+
+    A source's line carries its retried calls by kind and the landed rows the re-judge held,
+    each clause only when its count is above zero.
+    """
 
     compactors: list[Compactor] = args.compactors
     try:
@@ -542,6 +555,7 @@ def run_root_continue(args: argparse.Namespace) -> None:
             f"{outcome.source}: {outcome.sessions} session(s), {outcome.kept} kept, "
             f"{outcome.landed} landed, {outcome.held} held, {outcome.calls} call(s)"
             f"{retried_clause(outcome.retried_by_kind)}"
+            f"{rejudged_clause(outcome.rejudged)}"
         )
     pinned = "pinned" if filled.pinned else "unchanged"
     line_out(f"{TIER_FILE}: continuations {pinned}")
@@ -759,7 +773,10 @@ def add_root(commands: Commands) -> None:
         "not, or a reply the route did not give, holds the session: no row, and its record under --work. "
         "The record's reason carries the route's own error line for a status the retries leave alone, its "
         f"first line cut at {SAID_WIDTH} characters and scrubbed through the needle file {NEEDLE_FILE} names, "
-        "and a reply with no text its stop word and block kinds."
+        "and a reply with no text its stop word and block kinds. A row whose text carries a needle of that "
+        "file holds the session too, said by the row's field and the needle's kind and id; a rerun re-judges "
+        "every landed row against the file before its new work, and a row carrying one leaves the table for "
+        f"its session to be continued again. {NEEDLE_FILE} unset or empty names no file: no scrub, no gate."
     )
     continue_action.add_argument(
         "root",
