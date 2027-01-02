@@ -2,16 +2,15 @@
 
 Each union member is found under the label pydantic writes for it, a key spelled like a label or
 a type prints by place, and every record's session_model keeps the dataset's text whole, the hub's
-form holding only where a model is declared or dispatched; the models' discovery the other
-censuses import lives here.
+form holding only where a model is declared or dispatched.
 """
 
-from types import MappingProxyType, ModuleType
+from types import MappingProxyType
 
 import pytest
+from helpers.contracts import contract_models
 from helpers.root import message, session_row
 from pydantic import (
-    BaseModel,
     ModelWrapValidatorHandler,
     RootModel,
     model_validator,
@@ -38,24 +37,6 @@ from thirdviewbench.contracts.survey.hub import DiskFiles
 from thirdviewbench.contracts.survey.run import (
     Message,
 )
-from thirdviewbench.testing import contracts_modules
-
-
-def contract_models() -> list[tuple[ModuleType, type[BaseModel]]]:
-    """Every model a module of thirdviewbench.contracts declares, with its module, through the renderer's own discovery, which walks the packages below it; a parametrized RootModel[...] pydantic makes on the way is none."""
-
-    found = []
-    for module in contracts_modules():
-        found.extend(
-            (module, value)
-            for name, value in vars(module).items()
-            if isinstance(value, type)
-            and issubclass(value, BaseModel)
-            and value.__module__ == module.__name__
-            and "[" not in name
-        )
-
-    return found
 
 
 def union_nodes(schema: object, out: list[dict[str, object]]) -> None:

@@ -16,24 +16,22 @@ from pathlib import Path
 import pytest
 from helpers.code import CODE
 from helpers.survey_companion import (
+    FIELD_CSV,
     FILES,
     NAME,
     PLANTED,
     REVISIONS,
+    TABLE_CSV,
+    WHERE,
+    csv_text,
     declared_on,
     disk_declaration,
+    disk_field,
     example_run,
     opened_by,
     rows_file,
     source_with,
     written_folder,
-)
-from test_survey_companion_field import (
-    FIELD_CSV,
-    TABLE_CSV,
-    WHERE,
-    csv_text,
-    disk_field,
 )
 
 from thirdviewbench.contracts.refusal import RefusalError

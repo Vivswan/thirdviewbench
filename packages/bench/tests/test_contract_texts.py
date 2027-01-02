@@ -18,6 +18,7 @@ from enum import Enum, StrEnum
 from typing import Annotated, Any, Literal
 
 import pytest
+from helpers.contracts import contract_models
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -29,7 +30,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticCustomError, PydanticSerializationError, to_json
-from test_contract_unions import contract_models
 
 from thirdviewbench.contracts import location as location_module
 from thirdviewbench.contracts.draft import DraftRequest

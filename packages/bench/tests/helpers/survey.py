@@ -1,8 +1,8 @@
 """What this tree's survey tests share beyond the package's helpers.
 
 The example sources beside the registry's, one per grading word, the tree's pinned data they are
-staged through, the test-only JSON Lines reader, the stand-in hub's shell, and the leaderboard
-rows a case varies.
+staged through, the test-only JSON Lines reader, the stand-in hub's shell, the leaderboard
+rows a case varies, and one survey's summaries over given rows.
 """
 
 import json
@@ -18,6 +18,8 @@ from helpers.code import CODE
 
 from thirdviewbench.contracts.survey.declared import FileEntry, GlobEntry
 from thirdviewbench.contracts.survey.run import Run
+from thirdviewbench.contracts.survey.summary import RunSummary
+from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats import json_files, parquet
 from thirdviewbench.data.survey.sources.formats.nebius_trajectory import (
@@ -41,7 +43,14 @@ from thirdviewbench.data.survey.sources.records import (
     typed,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.testing import Pinned, rows_of, units_in
+from thirdviewbench.testing import (
+    Pinned,
+    options_of,
+    rows_file,
+    rows_of,
+    summaries_in,
+    units_in,
+)
 from thirdviewbench.workers import PACKAGE
 
 # One OTLP span in its JSON shape, as a trace row of an OpenTelemetry source lists them.
@@ -366,3 +375,20 @@ def spans_of(row: Row) -> list[Span]:
     assert all(isinstance(item, dict) for item in spans)
 
     return spans
+
+
+def surveyed(source: str, folder: Path, rows: list[Row]) -> list[RunSummary]:
+    """The summaries of a survey over the rows, as the source's file under the folder, in stream order."""
+
+    options = options_of(PINNED, source, folder)
+    options = replace(
+        options,
+        source=replace(
+            options.source,
+            entries=(FileEntry(path=str(rows_file(PINNED, source, folder, rows))),),
+        ),
+    )
+
+    survey(options)
+
+    return summaries_in(options.out / "summaries.jsonl")

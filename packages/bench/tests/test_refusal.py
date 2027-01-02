@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
+from helpers.refusal import SENTINEL, Spoof
 from helpers.root import placed
 from pydantic import (
     BaseModel,
@@ -73,8 +74,6 @@ from thirdviewbench.readers.strict_yaml import (
 from thirdviewbench.testing import contracts_modules
 from thirdviewbench.workers import PACKAGE
 
-# A sentence planted where a key, a value or a tag is written, which no line of a refusal may carry.
-SENTINEL = "could this reader take the answer from the first screen"
 SECOND = "would the reader want the point before the setup"
 
 # The sentinel under 300 single-item lists, past the depth pydantic validates a JSON value to.
@@ -271,31 +270,6 @@ class Words(BaseModel):
     one_of: Literal["a", "b"] = "a"
     color: Color = Color.red
     deep: TextJson = None
-
-
-class Spoof(BaseModel):
-    """A contract whose validator raises pydantic's own error types with planted words: a custom error under an allowed type with a planted template and context, and a known error with planted expected values."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    text: str = "t"
-    one_of: Literal["a", "b"] = "a"
-    custom: bool = False
-    known: bool = False
-
-    @model_validator(mode="after")
-    def spoof(self) -> Spoof:
-        """Raise the planted error the document asks for."""
-
-        if self.custom:
-            raise PydanticCustomError(
-                "string_type", "unknown name {name}", {"name": SENTINEL}
-            )
-
-        if self.known:
-            raise PydanticKnownError("literal_error", {"expected": SENTINEL})
-
-        return self
 
 
 class KnownSpoof(BaseModel):

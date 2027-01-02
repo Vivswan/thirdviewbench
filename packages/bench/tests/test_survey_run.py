@@ -29,6 +29,7 @@ from helpers.survey import (
     bare_hub_shell,
     issue_row,
     runs_written,
+    surveyed,
     with_tool_output,
 )
 
@@ -950,23 +951,6 @@ def test_a_hand_check_file_the_system_will_not_stat_ends_a_refilter_by_name_and_
     assert str(refused.value) == "hand-check.jsonl: Too many levels of symbolic links"
     assert str(options.out) not in str(refused.value)
     assert link.is_symlink() and link.readlink() == Path("hand-check.jsonl")
-
-
-def surveyed(source: str, folder: Path, rows: list[Row]) -> list[RunSummary]:
-    """The summaries of a survey over the rows, as the source's file under the folder, in stream order."""
-
-    options = options_of(PINNED, source, folder)
-    options = replace(
-        options,
-        source=replace(
-            options.source,
-            entries=(FileEntry(path=str(rows_file(PINNED, source, folder, rows))),),
-        ),
-    )
-
-    survey(options)
-
-    return summaries_in(options.out / "summaries.jsonl")
 
 
 def assert_same_bytes_again_and_under_refilter(source: str, folder: Path) -> None:

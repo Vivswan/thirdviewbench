@@ -20,18 +20,27 @@ from helpers.survey_companion import (
     BETA_PATH,
     COMMIT,
     DATED_ROWS,
+    FIELD_CSV,
     FILES,
     LATER_COMMIT,
     LATER_FILES,
     NAME,
+    PLANTED_KEY,
+    PLANTED_VALUE,
     PREP,
     REPOSITORY,
     REVISIONS,
+    ROWS,
     RUNS,
+    TABLE_CSV,
     TREE_PATH,
+    WHERE,
     StandIn,
+    csv_text,
     declared_on,
     disk_declaration,
+    disk_field,
+    fielded,
     part_of,
     rows_file,
     source_with,
@@ -72,29 +81,10 @@ from thirdviewbench.data.survey.sources.records import (
 from thirdviewbench.data.survey.worker import OUTSIDE_CONTRACT
 from thirdviewbench.testing import OUTPUTS
 
-# The table's path under the repository in each format, beside the instructions and outside the opener's form.
-TABLE_CSV = "tables/domains.csv"
+# The table's path under the repository in the JSON Lines format, beside the CSV one.
 TABLE_JSONL = "tables/domains.jsonl"
 
-# A key and a value the table plants: no refusal, record or traceback below carries either.
-PLANTED_KEY = "/example/planted-key"
-PLANTED_VALUE = "/example/planted-value"
-
-# The table's rows: alpha and beta each a domain, the planted row third; gamma has none.
-ROWS = (
-    ("run-alpha", "mathematics"),
-    ("run-beta", "biology"),
-    (PLANTED_KEY, PLANTED_VALUE),
-)
-
-# The field part's columns over each format's table, the run column the key, matched against the run's source id, and the domain column the text; the part's host and table of revisions come from the folder or the host it is declared over.
-FIELD_CSV = {
-    "table": TABLE_CSV,
-    "format": "csv",
-    "key": "run",
-    "key_from": "source_id",
-    "value": "domain",
-}
+# The field part's columns over the JSON Lines table, as FIELD_CSV's over the CSV one.
 FIELD_JSONL = {
     "table": TABLE_JSONL,
     "format": "jsonl",
@@ -103,34 +93,11 @@ FIELD_JSONL = {
     "value": "domain",
 }
 
-# The run's position the door is read at, which every refusal below opens with.
-WHERE = "group 0 row 1"
-
 # The instants of the dated table's test, one between the rows, one at the second, one after it, one before the first.
 BETWEEN = "2026-03-01T00:00:00Z"
 AT_SECOND = "2026-06-01T00:00:00Z"
 AFTER = "2026-12-31T23:59:59Z"
 BEFORE = "2025-01-01T00:00:00Z"
-
-
-def disk_field(folder: Path, columns: dict[str, str]) -> dict[str, object]:
-    """The field part hosted by the folder on disk, at the one revision, with the columns given."""
-
-    return {
-        "host": "disk",
-        "repository": str(folder),
-        "revisions": REVISIONS,
-        **columns,
-    }
-
-
-def csv_text(
-    rows: tuple[tuple[str, str], ...] = ROWS,
-    header: tuple[str, str] = ("run", "domain"),
-) -> str:
-    """The rows as a CSV table under the header."""
-
-    return "".join(",".join(cells) + "\n" for cells in (header, *rows))
 
 
 def jsonl_text(
@@ -182,23 +149,6 @@ def date(at: str | None) -> RunDate | None:
     """The run's date at the instant, None for an undated run."""
 
     return None if at is None else RunDate(at=at, kind="event timestamp")
-
-
-def fielded(run: Run, field: CompanionField) -> Run:
-    """The companion source's fielded rule as an adapter with a field writes one.
-
-    The survey reads the door under the run's source id, the row's id, and the text fills a
-    slot of the run, the language slot standing in for the domain slot that lands separately.
-
-    The fact rides in the run's facts.
-    """
-
-    return run.model_copy(
-        update={
-            "language": run.language if field.text is None else field.text,
-            "facts": {**run.facts, **field.facts},
-        }
-    )
 
 
 # The words an adapter's own table over the field admits, the test's stand-in for the domain words: the table's planted value is outside them.

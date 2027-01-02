@@ -1,8 +1,12 @@
-"""What the contracts' test modules share: the hand-written example records' folder, the pinned survey's folder, one drafting record the contract accepts, and a key's place as the readers say it."""
+"""What the contracts' test modules share: the hand-written example records' folder, the pinned survey's folder, one drafting record the contract accepts, a key's place as the readers say it, and every contract model with its module."""
 
 from collections.abc import Iterable
+from types import ModuleType
 from typing import Any
 
+from pydantic import BaseModel
+
+from thirdviewbench.testing import contracts_modules
 from thirdviewbench.workers import PACKAGE
 
 DATA = PACKAGE / "tests" / "data"
@@ -119,3 +123,20 @@ def place_among(
         named.insert(len(named) if before is None else named.index(before), key)
 
     return f"{word} {named.index(key) + 1} of {len(named)}"
+
+
+def contract_models() -> list[tuple[ModuleType, type[BaseModel]]]:
+    """Every model a module of thirdviewbench.contracts declares, with its module, through the renderer's own discovery, which walks the packages below it; a parametrized RootModel[...] pydantic makes on the way is none."""
+
+    found = []
+    for module in contracts_modules():
+        found.extend(
+            (module, value)
+            for name, value in vars(module).items()
+            if isinstance(value, type)
+            and issubclass(value, BaseModel)
+            and value.__module__ == module.__name__
+            and "[" not in name
+        )
+
+    return found

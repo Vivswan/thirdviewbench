@@ -12,8 +12,8 @@ from functools import partial
 from typing import Annotated, Literal
 
 import pytest
+from helpers.refusal import SENTINEL, Spoof
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
-from test_refusal import SENTINEL, Spoof
 
 from thirdviewbench.contracts.audit import Counts
 from thirdviewbench.contracts.refusal import RefusalError

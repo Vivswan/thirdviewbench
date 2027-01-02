@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from helpers.claude_code import entry, reply, result, text
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.claude_code import CLAUDE_CODE_MARKERS, ClaudeCodeMarkers
@@ -70,37 +71,6 @@ process.exit(3);
 """
 
 
-def entry(kind: str, content: object, **more: object) -> dict[str, object]:
-    """A session row of the kind, its content under the message, the fields the format fixes beside them, and `more` on the row; no identity, which the driver mints."""
-
-    return {
-        "parentUuid": None,
-        "isSidechain": False,
-        "userType": "external",
-        "type": kind,
-        "message": {"role": kind, "content": content},
-        **more,
-    }
-
-
-def reply(
-    content: object, response: object, stop: object = None, **more: object
-) -> dict[str, object]:
-    """An assistant row whose message carries the response's id and stop reason, as Claude Code writes one row per block of a response."""
-
-    row = entry("assistant", content, **more)
-    row["message"] = {
-        "id": response,
-        "type": "message",
-        "role": "assistant",
-        "model": "example-model",
-        "content": content,
-        "stop_reason": stop,
-    }
-
-    return row
-
-
 def queued(prompt: object, **more: object) -> dict[str, object]:
     """An attachment row that queued a prompt the user typed while the assistant worked, `more` on the attachment."""
 
@@ -115,22 +85,10 @@ def queued(prompt: object, **more: object) -> dict[str, object]:
     }
 
 
-def text(words: object) -> dict[str, object]:
-    """A text block."""
-
-    return {"type": "text", "text": words}
-
-
 def use(name: object, arguments: object) -> dict[str, object]:
     """A tool_use block."""
 
     return {"type": "tool_use", "id": "toolu-1", "name": name, "input": arguments}
-
-
-def result(content: object) -> dict[str, object]:
-    """A tool_result block answering the one call."""
-
-    return {"type": "tool_result", "tool_use_id": "toolu-1", "content": content}
 
 
 # A row with one field of a shape the worker does not read it as, by the line the reader refuses it with after the

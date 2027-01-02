@@ -1,4 +1,8 @@
-"""What the companion test modules share: the hand-written source and companion folder, its revisions and files, the runs and the reader, the source and declaration builders, the opened run, and the stand-in host with its loopback addresses."""
+"""What the companion test modules share: the hand-written source and companion folder, its revisions and files, the runs and the reader, the source and declaration builders, the opened run, and the stand-in host with its loopback addresses.
+
+The per-run field's table beside them: its CSV path, the planted pair, the rows, the CSV field
+part and text, and the fielded rule over a run.
+"""
 
 import gzip
 import hashlib
@@ -30,6 +34,7 @@ from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats import hub
 from thirdviewbench.data.survey.sources.formats.hub import configure_hub
 from thirdviewbench.data.survey.sources.records import (
+    CompanionField,
     Reader,
     Row,
     RowGroup,
@@ -488,3 +493,67 @@ DATED_ROWS = [
     {"since": "2026-01-01T00:00:00Z", "commit": COMMIT},
     {"since": "2026-06-01T00:00:00Z", "commit": LATER_COMMIT},
 ]
+
+
+# The table's path under the repository in the CSV format, beside the instructions and outside the opener's form.
+TABLE_CSV = "tables/domains.csv"
+
+# A key and a value the table plants: no refusal, record or traceback below carries either.
+PLANTED_KEY = "/example/planted-key"
+PLANTED_VALUE = "/example/planted-value"
+
+# The table's rows: alpha and beta each a domain, the planted row third; gamma has none.
+ROWS = (
+    ("run-alpha", "mathematics"),
+    ("run-beta", "biology"),
+    (PLANTED_KEY, PLANTED_VALUE),
+)
+
+# The field part's columns over the CSV table, the run column the key, matched against the run's source id, and the domain column the text; the part's host and table of revisions come from the folder or the host it is declared over.
+FIELD_CSV = {
+    "table": TABLE_CSV,
+    "format": "csv",
+    "key": "run",
+    "key_from": "source_id",
+    "value": "domain",
+}
+
+# The run's position the door is read at, which every refusal below opens with.
+WHERE = "group 0 row 1"
+
+
+def disk_field(folder: Path, columns: dict[str, str]) -> dict[str, object]:
+    """The field part hosted by the folder on disk, at the one revision, with the columns given."""
+
+    return {
+        "host": "disk",
+        "repository": str(folder),
+        "revisions": REVISIONS,
+        **columns,
+    }
+
+
+def csv_text(
+    rows: tuple[tuple[str, str], ...] = ROWS,
+    header: tuple[str, str] = ("run", "domain"),
+) -> str:
+    """The rows as a CSV table under the header."""
+
+    return "".join(",".join(cells) + "\n" for cells in (header, *rows))
+
+
+def fielded(run: Run, field: CompanionField) -> Run:
+    """The companion source's fielded rule as an adapter with a field writes one.
+
+    The survey reads the door under the run's source id, the row's id, and the text fills a
+    slot of the run, the language slot standing in for the domain slot that lands separately.
+
+    The fact rides in the run's facts.
+    """
+
+    return run.model_copy(
+        update={
+            "language": run.language if field.text is None else field.text,
+            "facts": {**run.facts, **field.facts},
+        }
+    )

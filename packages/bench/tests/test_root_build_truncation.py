@@ -33,8 +33,7 @@ from helpers.root_build import (
     sessions_of,
     tier_file_bytes,
 )
-from helpers.survey import PINNED, issue_run
-from test_survey_run import surveyed
+from helpers.survey import PINNED, issue_run, surveyed
 
 from thirdviewbench.contracts.build import BuildRecord, BuildReport
 from thirdviewbench.contracts.refusal import RefusalError

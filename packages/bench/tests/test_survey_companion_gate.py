@@ -13,24 +13,22 @@ from helpers.survey_companion import (
     ALPHA_PATH,
     BETA_PATH,
     COMMIT,
+    FIELD_CSV,
     FILES,
     LATER_COMMIT,
     NAME,
     PREP,
     REVISIONS,
+    TABLE_CSV,
+    WHERE,
+    csv_text,
     declared_on,
     disk_declaration,
+    disk_field,
     part_of,
     repository_companion,
     source_with,
     written_folder,
-)
-from test_survey_companion_field import (
-    FIELD_CSV,
-    TABLE_CSV,
-    WHERE,
-    csv_text,
-    disk_field,
 )
 
 from thirdviewbench.contracts.refusal import RefusalError

@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from helpers.atif import SOURCE, read_back
 from helpers.code import CODE
 from helpers.survey import DATA, PINNED, SURVEYED
 from pydantic import TypeAdapter, ValidationError
@@ -71,8 +72,6 @@ from thirdviewbench.testing import (
     summaries_in,
 )
 from thirdviewbench.workers import PACKAGE
-
-SOURCE = "example"
 
 # The companion read a run opened from a repository companion at the all-zero commit records, the opener alone.
 REPOSITORY_READ = CompanionRead(
@@ -207,12 +206,6 @@ def files_in(folder: Path) -> dict[str, str]:
     return {
         path.name: path.read_text(encoding="utf-8") for path in sorted(folder.iterdir())
     }
-
-
-def read_back(document: bytes, where: str = "document") -> atif.ReadTrajectory:
-    """The document's root trajectory through the bench's reader."""
-
-    return atif.root_of(atif.document_in(document, SOURCE, where), SOURCE, where)
 
 
 def shapes(messages: list[Message]) -> list[tuple[str, str, list[ToolCall], str]]:
