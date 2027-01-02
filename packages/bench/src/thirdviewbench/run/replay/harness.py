@@ -8,6 +8,11 @@ reproduces; the rate policy's retries and backoff cover a worker that dies, neve
 is final for its cell. Every refusal names the trajectory by its place, the placement, the model as
 given and the refusal's kind from a closed set, with the worker's exit code where the worker
 refused, never a word of the worker's and never a path of this machine.
+
+A tool output the build cut goes into the trajectory as the harness itself cuts one, the form
+records.NATIVE_GAPS pins per harness version, so the request carries no marker of the bench's; a
+harness with no pinned form refuses the cell before the worker runs, and a request derived under
+another version of a pinned harness refuses it after.
 """
 
 import shlex
@@ -70,6 +75,11 @@ from thirdviewbench.data.survey.atif_store import (
     document_records,
     trajectory_body,
     without_slots,
+)
+from thirdviewbench.data.survey.sources.records import (
+    NATIVE_GAPS,
+    NO_NATIVE_GAP,
+    native_text,
 )
 from thirdviewbench.readers.json_text import dumps
 from thirdviewbench.retry import Retry
@@ -197,9 +207,14 @@ class HarnessAsk:
 
 
 class HarnessRefusal(StrEnum):
-    """Every reason a harness cell is refused for, before the worker is asked, once it answered, or once it left, each one fixed sentence: the one form every refusal of a cell takes, a {0}-style slot taking a figure alone."""
+    """Every reason a harness cell is refused for, before the worker is asked, once it answered, or once it left, each one fixed sentence: the one form every refusal of a cell takes.
+
+    A {0}-style slot takes a figure or a closed word, an enum's member, alone.
+    """
 
     NOT_LAID = "no file of this run lays the placement for the harness"
+    CUT_UNRENDERED = "a tool output the build cut takes no native form here: {0}"
+    CUT_VERSION = "a cut tool output took the form of a harness version the request was not derived under"
     STEP_UNMAPPED = "step {0} of {1} is in no message of the request"
     RULE_ABSENT = "the rule is in no text of the request"
     HOME_NAMED = "a text of the request names this machine's home"
@@ -214,9 +229,9 @@ def refusal(
     endpoint: str,
     model: str,
     kind: HarnessRefusal,
-    *counts: int,
+    *atoms: int | StrEnum,
 ) -> RunError:
-    """The one refusal of a harness cell: the trajectory's place, the placement or the baseline, the model as given as NAME:model, then the kind's sentence with its figures.
+    """The one refusal of a harness cell: the trajectory's place, the placement or the baseline, the model as given as NAME:model, then the kind's sentence with its figures or closed words.
 
     The atoms come one by one, never the ask or its model whole, so every line is made of a
     position, a closed word, the operator's own argument and a figure.
@@ -225,7 +240,7 @@ def refusal(
     laid = "harness baseline" if placement is None else placement
 
     return RunError(
-        f"{place}: {laid} under model {endpoint}:{model}: {kind.format(*counts)}"
+        f"{place}: {laid} under model {endpoint}:{model}: {kind.format(*atoms)}"
     )
 
 
@@ -342,12 +357,12 @@ def placement_files(ask: HarnessAsk) -> list[PlacementFile]:
     raise refusal(place, placement, endpoint, model, HarnessRefusal.NOT_LAID)
 
 
-def message_of(turn: RenderedTurn) -> Message:
-    """A cut turn as the survey's message the ATIF writer takes: its role, kind and provenance as the row had them, its text as rendered, its calls by name and arguments."""
+def message_of(turn: RenderedTurn, text: str) -> Message:
+    """A cut turn as the survey's message the ATIF writer takes: its role, kind and provenance as the row had them, `text` as its text, its calls by name and arguments."""
 
     return Message(
         role=turn.role,
-        text=turn.text,
+        text=text,
         tool_calls=[
             ToolCall(name=call.name, arguments=call.arguments) for call in turn.calls
         ],
@@ -418,12 +433,49 @@ def provider_of(ask: HarnessAsk) -> str | None:
     return ask.model.id.split("/", 1)[0]
 
 
+def harness_texts(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[str]:
+    """Each turn's text as the harness's trajectory carries it: as rendered, and a tool output the build cut in the harness's own form through native_text, where a real session of the harness would have cut it itself, never the plain cell's marker.
+
+    Raises:
+        RunError: a turn carries a cut and the harness has no native form pinned, said by the ask, the harness's sentence and the reason.
+    """
+
+    gap = NATIVE_GAPS.get(ask.harness)
+    texts: list[str] = []
+    for turn in turns:
+        if turn.cut is None:
+            texts.append(turn.text)
+        elif gap is None:
+            raise refusal(
+                ask.pointer.place(),
+                ask.placement,
+                ask.model.endpoint,
+                ask.model.id,
+                HarnessRefusal.CUT_UNRENDERED,
+                NO_NATIVE_GAP[ask.harness],
+            )
+        else:
+            texts.append(native_text(turn.cut, gap))
+
+    return texts
+
+
+def cut_rendered(ask: HarnessAsk) -> bool:
+    """Whether the ask's written trajectory carries a tool output the build cut, rendered in the harness's own form of one version."""
+
+    return any(turn.cut is not None for turn in written_turns(ask.body.turns))
+
+
 def document_of(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[Document]:
     """The cut trajectory as the records of an ATIF trajectories document for the harness, the turns as steps through the store's one writer.
 
     Every agent step carries its token counts; the trajectory and its first step start at EPOCH;
     the agent is named after the source with the recorded model and, for the harness that runs
-    under a provider entry, that provider; no bench slot rides along.
+    under a provider entry, that provider; no bench slot rides along; a cut tool output is in the
+    harness's own form, by harness_texts.
+
+    Raises:
+        RunError: a turn carries a cut and the harness has no native form pinned, said by the ask.
     """
 
     body = {
@@ -432,8 +484,9 @@ def document_of(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[Document
         ),
         "start_time": EPOCH,
     }
+    texts = harness_texts(ask, turns)
     records = document_records(
-        [message_of(turn) for turn in turns],
+        [message_of(turn, text) for turn, text in zip(turns, texts, strict=True)],
         trajectory_id=ask.pointer.id,
         body=body,
         tokens=[turn.tokens for turn in turns],
@@ -531,6 +584,9 @@ def texts_of(context: HarnessContext) -> list[str]:
 def checked(ask: HarnessAsk, context: HarnessContext, steps: int) -> None:
     """The returned context held to the ask: every step of the cut trajectory named in the map, the rule present in the request where a file was laid, no text naming this machine's home, and the profile exact.
 
+    Where a cut tool output was rendered in the harness's own form, the harness is at the version
+    that form was measured at.
+
     Raises:
         RunError: a check fails, said by the ask and the check.
     """
@@ -562,6 +618,10 @@ def checked(ask: HarnessAsk, context: HarnessContext, steps: int) -> None:
 
     if not context.profile.exact:
         raise refusal(place, placement, endpoint, model, HarnessRefusal.INEXACT)
+
+    gap = NATIVE_GAPS.get(ask.harness)
+    if gap is not None and cut_rendered(ask) and context.harness.version != gap.version:
+        raise refusal(place, placement, endpoint, model, HarnessRefusal.CUT_VERSION)
 
 
 def rule_index(ask: HarnessAsk, context: HarnessContext) -> int | None:

@@ -41,11 +41,21 @@ from thirdviewbench.contracts.run import (
     ToolTurns,
 )
 from thirdviewbench.contracts.sessions import TOKENIZERS, TokenizerName
-from thirdviewbench.contracts.survey.run import Message, Provenance, ToolCall, TurnKind
+from thirdviewbench.contracts.survey.run import (
+    Message,
+    Provenance,
+    ToolCall,
+    TruncatedText,
+    TurnKind,
+)
 from thirdviewbench.data.audit.chat import carried
 from thirdviewbench.data.audit.tokens import WORDS, Counter, counter_of, encoding_of
 from thirdviewbench.data.build.boilerplate import Seen
-from thirdviewbench.data.survey.sources.records import rendered_call, rendered_text
+from thirdviewbench.data.survey.sources.records import (
+    GAP_MARKER,
+    rendered_call,
+    rendered_text,
+)
 from thirdviewbench.readers.json_text import dumps
 from thirdviewbench.run.replay.rule import rule_hash
 from thirdviewbench.run.replay.util import RunError
@@ -84,16 +94,17 @@ class RenderedCall:
 
 @dataclass(frozen=True)
 class RenderedTurn:
-    """One message as the context carries it: its role in the row, its kind, its text, its calls, the id a tool turn answers, and its tokens over the text with the calls.
+    """One message as the context carries it: its role in the row, its kind, its text, its calls, the id a tool turn answers, its tokens over the text with the calls, and the stored cut its text renders where the build cut it.
 
     Attributes:
         role: the role in the row, what the turn goes out under.
         kind: what the turn is to the benchmark, as the row marks it: a tool's result under the user role is no human turn, and no placement opens it with the rule.
         provenance: where the words came from, recorded or rebuilt, as the row marks it; a harness cell's trajectory carries it on every step.
-        text: the message's text.
+        text: the message's text, a cut tool output as the plain cell shows it, its head, GAP_MARKER and its tail.
         calls: the calls an assistant turn made, each with its id.
         call_id: the id a tool result answers, under the tool role or the user role; None on every other kind.
         tokens: the tokens of the text and the calls' lines, under the tier's tokenizer.
+        cut: the stored cut the text renders, for a harness cell to render in its harness's own form; None for a text the build left whole, or a cut whose text the body's cut left the tail of alone.
     """
 
     role: Role
@@ -103,6 +114,7 @@ class RenderedTurn:
     calls: tuple[RenderedCall, ...]
     call_id: str | None
     tokens: int
+    cut: TruncatedText | None
 
     def __post_init__(self) -> None:
         """Refuse a tool result with no answered call, and any other turn with one: paired() gives every result its id by kind, whatever its role, so a turn built by any other path cannot reach a cut unpaired.
@@ -323,6 +335,7 @@ def rendered(seen: Seen, measure: TokenMeasure, owner: str) -> list[RenderedTurn
             calls,
             answered,
             0,
+            message.text if isinstance(message.text, TruncatedText) else None,
         )
         for role, message, calls, answered in paired(seen.turns, owner)
     ]
@@ -337,6 +350,7 @@ def rendered(seen: Seen, measure: TokenMeasure, owner: str) -> list[RenderedTurn
             turn.calls,
             turn.call_id,
             count,
+            turn.cut,
         )
         for turn, count in zip(turns, counts, strict=True)
     ]
@@ -369,8 +383,41 @@ def cut_text(place: str, text: str, keep: int, measure: TokenMeasure) -> str:
     )
 
 
+def cut_kept(cut: TruncatedText, rest: str) -> TruncatedText | None:
+    """The stored cut as `rest`, the end of its rendering the body's cut kept, still holds it: its head cut to what is left of it, empty where the body's cut landed inside the marker, None where the tail alone is left and the turn is a plain text now.
+
+    The rendering is read in the two spellings a kept end takes: the text's own under a tiktoken
+    encoding, and the words counter's, every run of whitespace one space, compared word by word.
+    """
+
+    marker = GAP_MARKER.format(dropped=cut.dropped_tokens)
+    if rest.endswith(marker + cut.tail):
+        head = rest[: len(rest) - len(marker) - len(cut.tail)]
+        return TruncatedText(
+            kind="truncated",
+            head=head,
+            tail=cut.tail,
+            dropped_tokens=cut.dropped_tokens,
+        )
+
+    words, tail_words, marker_words = rest.split(), cut.tail.split(), marker.split()
+    before = words[: len(words) - len(tail_words)]
+    if len(words) <= len(tail_words) or words[len(before) :] != tail_words:
+        return None
+
+    whole = before[len(before) - len(marker_words) :] == marker_words
+    head = " ".join(before[: len(before) - len(marker_words)]) if whole else ""
+
+    return TruncatedText(
+        kind="truncated", head=head, tail=cut.tail, dropped_tokens=cut.dropped_tokens
+    )
+
+
 def recut(turn: RenderedTurn, tail: str, tokens: int) -> RenderedTurn:
-    """A turn cut at its start to `tail`: the calls whose lines survive whole at the tail's end stay calls, the rest of the tail is the text, so a partly cut call rides as text and its tool turn's id answers no call."""
+    """A turn cut at its start to `tail`: the calls whose lines survive whole at the tail's end stay calls, the rest of the tail is the text, so a partly cut call rides as text and its tool turn's id answers no call.
+
+    A stored cut is re-read over the text kept, through cut_kept.
+    """
 
     kept: list[RenderedCall] = []
     rest = tail
@@ -385,8 +432,17 @@ def recut(turn: RenderedTurn, tail: str, tokens: int) -> RenderedTurn:
 
         kept.insert(0, call)
 
+    cut = None if turn.cut is None else cut_kept(turn.cut, rest)
+
     return RenderedTurn(
-        turn.role, turn.kind, turn.provenance, rest, tuple(kept), turn.call_id, tokens
+        turn.role,
+        turn.kind,
+        turn.provenance,
+        rest,
+        tuple(kept),
+        turn.call_id,
+        tokens,
+        cut,
     )
 
 
@@ -633,6 +689,7 @@ def assembled(
                     turn.calls,
                     turn.call_id,
                     0,
+                    turn.cut,
                 )
             )
         )

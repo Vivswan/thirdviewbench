@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from helpers.endpoint import ENDPOINT
+from helpers.endpoint import ENDPOINT, grouped
 from helpers.replay import (
     FIRST,
     MODEL,
@@ -28,7 +28,12 @@ from pydantic import TypeAdapter
 
 from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.atif import Record, StepRecord, TrajectoryRecord
-from thirdviewbench.contracts.harness import HarnessContext, HarnessId, PlacementFile
+from thirdviewbench.contracts.harness import (
+    SERVED,
+    HarnessContext,
+    HarnessId,
+    PlacementFile,
+)
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.run import (
     BaselinePosition,
@@ -41,9 +46,22 @@ from thirdviewbench.contracts.run import (
     SentSystem,
     SentUser,
 )
-from thirdviewbench.contracts.survey.run import Message, MessageRole, ToolCall, TurnKind
+from thirdviewbench.contracts.survey.run import (
+    Message,
+    MessageRole,
+    ToolCall,
+    TruncatedText,
+    TurnKind,
+)
 from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.survey.atif_store import document_records, trajectory_body
+from thirdviewbench.data.survey.sources.records import (
+    GAP_MARKER,
+    NATIVE_GAPS,
+    NO_NATIVE_GAP,
+    native_text,
+    rendered_text,
+)
 from thirdviewbench.run.replay import harness as harness_module
 from thirdviewbench.run.replay.contexts import (
     Body,
@@ -74,6 +92,7 @@ from thirdviewbench.run.replay.harness import (
     placement_files,
     query_of,
     request_of,
+    steps_of,
     unlaid,
     written_turns,
 )
@@ -475,7 +494,7 @@ def test_a_cut_that_takes_a_call_leaves_the_surviving_call_its_own_result(
         assert [t.call_id for t in results] == [call.id for call in calls]
         assert [t.text for t in results] == texts
         records = document_records(
-            [message_of(t) for t in kept],
+            [message_of(t, t.text) for t in kept],
             trajectory_id="t",
             body=trajectory_body(SOURCE, "example-model"),
         )
@@ -945,3 +964,228 @@ def test_an_assembly_asks_once_per_position_and_model(tmp_path: Path) -> None:
 
     assert len(assembly.asks) == 2
     assert Cell.model_fields["baseline"].description is not None
+
+
+# A tool output the build cut, as a session stores one, between a call and the next human turn.
+CUT = TruncatedText(
+    kind="truncated", head="first lines\n", tail="\nlast lines", dropped_tokens=12
+)
+
+
+def cut_turns(
+    root: Path, text: str | TruncatedText = CUT, role: MessageRole = "tool"
+) -> list[RenderedTurn]:
+    """Three turns rendered over the tier's measure: a human turn, an assistant call, and its result with `text` under `role`, the tool role or the user role a Claude Code session records a result under."""
+
+    tier = read_tier(root)
+    messages = [
+        Message(
+            role="user",
+            kind="human",
+            provenance="recorded",
+            text="Run it.",
+            tool_calls=[],
+        ),
+        Message(
+            role="assistant",
+            kind="assistant",
+            provenance="recorded",
+            text="",
+            tool_calls=[ToolCall(name="run", arguments={"command": "ls"})],
+        ),
+        Message(
+            role=role,
+            kind="tool_result",
+            provenance="recorded",
+            text=text,
+            tool_calls=[],
+        ),
+    ]
+
+    return rendered(
+        stripped_messages(messages), measure_of(tier.declared.tokenizer), FIRST
+    )
+
+
+def result_texts(document: list[dict[str, object]]) -> list[str]:
+    """Every tool result's text in the document, in order."""
+
+    texts: list[str] = []
+    for record in document:
+        if record["type"] != "step":
+            continue
+
+        step = record["step"]
+        assert isinstance(step, dict)
+        for action in step.get("actions", []):
+            assert isinstance(action, dict)
+            for part in action.get("output", []):
+                assert isinstance(part, dict)
+                texts.append(str(part["text"]))
+
+    return texts
+
+
+def test_a_cut_tool_output_rides_in_the_codex_trajectory_as_codex_writes_its_own_cut(
+    tmp_path: Path,
+) -> None:
+    """Under Codex the cut goes out as Codex 0.180.0 cuts a tool output itself: the head, then the removed-tokens notice between two U+2026 ellipses, then the tail, never the bench's marker; the plain cell keeps the marker.
+
+    The pin is verbatim's own rendering of Codex's cut (resumed/truncate.ts at main 02eafbc7,
+    2027-01-02): a 12,000-byte text of H, M and T runs cut to a budget of 1,000 tokens kept
+    2,000 bytes of each end around the notice for the 2,000 tokens removed, and a short text
+    stayed whole; Codex's planner (utils/string/src/truncate.rs at rust-v0.180.0) writes the same
+    marker. The expected text below is that sample, so a change of the marker's words, its
+    ellipses or its unit reads red here.
+    """
+
+    sample = "H" * 2000 + "\u20262000 tokens truncated\u2026" + "T" * 2000
+    part = TruncatedText(
+        kind="truncated", head="H" * 2000, tail="T" * 2000, dropped_tokens=2000
+    )
+    assert native_text(part, NATIVE_GAPS["codex"]) == sample
+    assert NATIVE_GAPS["codex"].version == "0.180.0"
+
+    root = run_tier(tmp_path)
+    turns = cut_turns(root)
+    ask = ask_of(root, turns, model=grouped("gpt-6.3-astra"))
+    assert ask.harness == "codex"
+
+    document = document_of(ask, written_turns(turns))
+
+    shown = "first lines\n\u202612 tokens truncated\u2026\nlast lines"
+    assert result_texts(document) == [shown]
+    assert "tokens dropped" not in atif_text(document)
+    # The plain cell's rendering is untouched: the one renderer's marker, as the draft's transcript shows it.
+    stored = Message(
+        role="tool", kind="tool_result", provenance="recorded", text=CUT, tool_calls=[]
+    )
+    assert turns[2].text == rendered_text(stored)
+    assert GAP_MARKER.format(dropped=12) in turns[2].text
+
+
+@pytest.mark.parametrize(
+    ("model", "harness"),
+    [
+        ("claude-opus-5", "claude-code"),
+        ("qwen-3", "opencode"),
+        ("gemini-4-neon", "antigravity"),
+    ],
+)
+def test_a_harness_with_no_native_form_refuses_a_cut_tool_output_by_name_before_the_worker_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model: str, harness: str
+) -> None:
+    """A harness whose own cut of a tool output is unmeasured, or states a figure the stored cut does not carry, refuses the cell at plan time by the ask, the harness and the reason, with no bench marker sent in its place and no worker started.
+
+    The same trajectory with the output whole is written.
+
+    Claude Code 2.1.358 cuts to a head-only preview naming the whole size in KB and a file
+    (measured live: a 31,000-character output came back as its first 2KB), OpenCode 2.7.0 writes a
+    note of lines and bytes with a file (tool-output.ts cutNote at v2.7.0), and Antigravity 1.6.7
+    has no measured cut.
+    """
+
+    root = run_tier(tmp_path)
+    turns = cut_turns(root)
+    ask = ask_of(root, turns, model=grouped(model))
+    assert ask.harness == harness
+
+    with pytest.raises(RunError) as refused:
+        document_of(ask, written_turns(turns))
+
+    assert str(refused.value) == (
+        f"trajectory 1 of 2: project_file under model example:{model}: a tool output the "
+        f"build cut takes no native form here: {NO_NATIVE_GAP[ask.harness]}"
+    )
+
+    def never(*_: object, **__: object) -> Iterator[HarnessContext]:
+        raise AssertionError("the worker ran before the cut was refused")
+
+    monkeypatch.setattr(harness_module, "run_worker", never)
+    rate = options(tmp_path / "out", ENDPOINT).rate
+    with pytest.raises(RunError, match=r"takes no native form here"):
+        derived([ask], measure_of("o200k_base"), rate, "tool", script=STAND_IN)
+
+    whole = cut_turns(root, "first lines\nlast lines")
+    document = document_of(
+        ask_of(root, whole, model=grouped(model)), written_turns(whole)
+    )
+    assert result_texts(document) == ["first lines\nlast lines"]
+
+
+@pytest.mark.parametrize("role", ["user", "tool"])
+def test_a_cut_result_under_the_user_role_takes_the_native_form_or_refuses_like_one_under_the_tool_role(
+    tmp_path: Path, role: MessageRole
+) -> None:
+    """A tool result a session records under the user role, as Claude Code's do, is the same result to the harness trajectory as one under the tool role: its cut goes out in Codex's own form and refuses by name under the three other harnesses.
+
+    Both rendered from the stored messages with no id supplied by hand. The case a reader found:
+    the user-role result's call went unpaired and the result was left out of the trajectory, so
+    the cut reached no renderer and no refusal.
+    """
+
+    root = run_tier(tmp_path)
+    turns = cut_turns(root, role=role)
+    shown = "first lines\n\u202612 tokens truncated\u2026\nlast lines"
+
+    codex = ask_of(root, turns, model=grouped("gpt-6.3-astra"))
+    assert result_texts(document_of(codex, written_turns(turns))) == [shown]
+
+    for model in ("claude-opus-5", "qwen-3", "gemini-4-neon"):
+        with pytest.raises(RunError, match=r"takes no native form here"):
+            document_of(ask_of(root, turns, model=grouped(model)), written_turns(turns))
+
+
+def test_every_harness_has_its_native_gap_or_its_reason_and_the_gap_takes_the_count() -> (
+    None
+):
+    """The four harnesses partition over the two tables, so a harness verbatim serves tomorrow, added to Served, lands in neither and fails here; every pinned marker takes the dropped count once and names where it was read.
+
+    A dict typed over Served admits a missing key, so the type check passes a fifth harness and
+    this assertion is what catches it.
+    """
+
+    assert set(NATIVE_GAPS) | set(NO_NATIVE_GAP) == set(SERVED)
+    assert set(NATIVE_GAPS) & set(NO_NATIVE_GAP) == set()
+    for gap in NATIVE_GAPS.values():
+        assert gap.marker.count("{dropped}") == 1
+        assert gap.version and gap.source
+
+
+def test_a_cut_rendered_in_one_versions_form_refuses_a_request_derived_under_another(
+    tmp_path: Path, scratch_temp: Path
+) -> None:
+    """The native form is pinned to the harness version it was measured at: a request verbatim derived under another version refuses the cell after the answer, while the same version passes and a trajectory with no cut passes under any version.
+
+    The stand-in, which claims version 0.0.0, is refused end to end.
+    """
+
+    root = run_tier(tmp_path)
+    turns = cut_turns(root)
+    ask = ask_of(root, turns, model=grouped("gpt-6.3-astra"))
+    steps = steps_of(document_of(ask, written_turns(turns)))
+    answer = example_contexts()[0]
+    pinned = answer.model_copy(
+        update={"harness": HarnessId(name="codex", version="0.180.0")}
+    )
+    other = answer.model_copy(
+        update={"harness": HarnessId(name="codex", version="0.181.0")}
+    )
+
+    checked(ask, pinned, steps)
+    with pytest.raises(RunError) as refused:
+        checked(ask, other, steps)
+
+    assert str(refused.value) == (
+        "trajectory 1 of 2: project_file under model example:gpt-6.3-astra: a cut tool "
+        "output took the form of a harness version the request was not derived under"
+    )
+    whole = cut_turns(root, "first lines\nlast lines")
+    checked(ask_of(root, whole, model=grouped("gpt-6.3-astra")), other, steps)
+
+    rate = options(tmp_path / "out", ENDPOINT).rate
+    with pytest.raises(
+        RunError, match=r"a harness version the request was not derived under$"
+    ):
+        derived([ask], measure_of("o200k_base"), rate, "tool", script=STAND_IN)
+    assert list(scratch_temp.iterdir()) == []

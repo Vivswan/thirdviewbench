@@ -7,6 +7,7 @@ import tarfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, assert_never
 
@@ -14,6 +15,7 @@ import ijson
 from pydantic import TypeAdapter, ValidationError
 
 from thirdviewbench.contracts.code import TreeCode
+from thirdviewbench.contracts.harness import Served
 from thirdviewbench.contracts.refusal import (
     HouseRefusal,
     RefusalError,
@@ -852,7 +854,59 @@ def rendered_call(call: ToolCall) -> str:
     return f"{call.name}({rendered(call.arguments)})"
 
 
+@dataclass(frozen=True)
+class NativeGap:
+    """What one harness writes in place of a tool output's cut middle, measured at one version, the text a harness cell's trajectory carries where the plain cell shows GAP_MARKER.
+
+    Attributes:
+        version: the harness version the text was measured at, the one verbatim serves; a request derived under another version refuses the cell.
+        marker: the text between the head and the tail, {dropped} standing for the dropped count, in tokens, the unit the harness states; the count is the tier's tokenizer's, where the harness's own would be its estimate over the bytes it dropped.
+        source: where the text was read, for the next measurement.
+    """
+
+    version: str
+    marker: str
+    source: str
+
+
+class NoNativeGap(StrEnum):
+    """Why a harness's own cut of a tool output cannot be rendered from the stored form, one fixed sentence per such harness, which a plan-time refusal carries: the figures its form states are none the stored cut carries, or no form is measured."""
+
+    CLAUDE_CODE = (
+        "claude-code 2.1.358 cuts a tool output to a head-only preview naming the whole output's size and a file, "
+        "or around a count of the characters cut, none of which the stored cut carries"
+    )
+    OPENCODE = (
+        "opencode 2.7.0 cuts a tool output around a note counting lines and bytes and naming a file, "
+        "none of which the stored cut carries"
+    )
+    ANTIGRAVITY = "no cut of a tool output is measured for antigravity 1.6.7"
+
+
+# The native gap of every harness whose form states its figure in tokens, the one unit the stored cut carries, each read at the named place, where the next reader re-measures it; the ellipsis is U+2026, as Codex writes it.
+NATIVE_GAPS: dict[Served, NativeGap] = {
+    "codex": NativeGap(
+        version="0.180.0",
+        marker="\u2026{dropped} tokens truncated\u2026",
+        source=(
+            "plan_token_truncation in codex-rs/utils/string/src/truncate.rs at rust-v0.180.0, applied to a "
+            "function or custom tool call's output as it joins the history unless its audio budget was applied "
+            "already, core/src/context_manager/history.rs through truncate_function_output_payload, under the "
+            "tokens policy every model of models-manager/models.json declares; verbatim's resumed/truncate.ts "
+            "writes the same on replay"
+        ),
+    ),
+}
+
+# Why each other harness renders no gap, the sentence its plan-time refusal carries; a harness is in this table or in NATIVE_GAPS, never both, never neither.
+NO_NATIVE_GAP: dict[Served, NoNativeGap] = {
+    "claude-code": NoNativeGap.CLAUDE_CODE,
+    "opencode": NoNativeGap.OPENCODE,
+    "antigravity": NoNativeGap.ANTIGRAVITY,
+}
+
 # The marker a reader shows in a cut tool output's gap, on a line of its own, from the stored count alone: rendered at read by every renderer through rendered_text, in no stored text.
+# A harness cell's trajectory shows the harness's own marker through native_text instead.
 GAP_MARKER = "\n[... {dropped} tokens dropped ...]\n"
 
 
@@ -869,6 +923,12 @@ def rendered_text(message: Message) -> str:
             return head + GAP_MARKER.format(dropped=dropped) + tail
         case other:
             assert_never(other)
+
+
+def native_text(part: TruncatedText, gap: NativeGap) -> str:
+    """The cut as the harness writes one of its own: the head, the harness's marker with the dropped tokens in its place, the tail; derived at read for a harness cell's trajectory alone, the stored form untouched."""
+
+    return part.head + gap.marker.format(dropped=part.dropped_tokens) + part.tail
 
 
 def nonempty(value: object, what: str, source: str) -> str:

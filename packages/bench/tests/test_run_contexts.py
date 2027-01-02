@@ -108,6 +108,7 @@ from thirdviewbench.run.replay.contexts import (
     baseline_of,
     body_of,
     call_id,
+    cut_to,
     measure_of,
     placed,
     rendered,
@@ -1412,6 +1413,92 @@ def test_a_cut_tool_result_renders_as_its_head_the_marker_and_its_tail_and_is_co
     assert turns[2].tokens == count(shown)
     assert turns[2].call_id == call_id("t-0009", 2, 1)
     assert "tokens dropped" not in messages[2].model_dump_json()
+    # The stored cut rides beside its rendering, for a harness cell to render its own way; a whole text carries none.
+    assert turns[2].cut == part
+    assert [turn.cut for turn in turns[:2]] == [None, None]
+
+
+@pytest.mark.parametrize("tokenizer", ["o200k_base", "words"])
+def test_the_first_kept_turns_cut_is_re_read_where_the_body_cuts_inside_its_head_its_marker_or_its_tail(
+    tokenizer: str,
+) -> None:
+    """A body cut landing inside a cut tool output keeps the text the distance needs and re-reads the stored cut over it: in the head, the cut with the head that is left; in the marker, the cut with no head; in the tail, a plain text and no cut.
+
+    Under the words counter, whose kept end respells whitespace, the same three readings.
+
+    The plain cell's text is the exact-token suffix as before; the cut is what a harness cell
+    renders in the harness's own form in place of the marker it would otherwise carry.
+    """
+
+    measure = measure_of(tokenizer)
+    part = TruncatedText(
+        kind="truncated",
+        head="first lines\nmore of the head here\n",
+        tail="\nlast lines\nand the end",
+        dropped_tokens=12,
+    )
+    marker = "\n[... 12 tokens dropped ...]\n"
+    messages = [
+        Message(
+            role="user",
+            kind="human",
+            provenance="recorded",
+            text="Run it.",
+            tool_calls=[],
+        ),
+        Message(
+            role="assistant",
+            kind="assistant",
+            provenance="recorded",
+            text="",
+            tool_calls=[ToolCall(name="run", arguments={"command": "ls"})],
+        ),
+        Message(
+            role="tool",
+            kind="tool_result",
+            provenance="recorded",
+            text=part,
+            tool_calls=[],
+        ),
+        Message(
+            role="user",
+            kind="human",
+            provenance="recorded",
+            text="And then?",
+            tool_calls=[],
+        ),
+    ]
+    turns = rendered(stripped_messages(messages), measure, "t-0009")
+    last = turns[3].tokens
+    tail_tokens, shown_tokens = measure.count([part.tail, marker + part.tail])
+
+    in_head = cut_to("trajectory 1 of 1", turns, last + shown_tokens + 3, measure)[0]
+    in_marker = cut_to("trajectory 1 of 1", turns, last + tail_tokens + 2, measure)[0]
+    in_tail = cut_to("trajectory 1 of 1", turns, last + tail_tokens - 1, measure)[0]
+
+    assert in_head.cut is not None
+    assert in_head.cut.tail == part.tail
+    assert 0 < len(in_head.cut.head) < len(part.head)
+    assert in_head.text.endswith(
+        " ".join((marker + part.tail).split())
+        if tokenizer == "words"
+        else marker + part.tail
+    )
+    assert in_marker.cut == TruncatedText(
+        kind="truncated", head="", tail=part.tail, dropped_tokens=12
+    )
+    assert in_marker.text.endswith(
+        " ".join(part.tail.split()) if tokenizer == "words" else part.tail
+    )
+    assert in_tail.cut is None
+    assert " ".join(part.tail.split()).endswith(in_tail.text) or part.tail.endswith(
+        in_tail.text
+    )
+    assert [turn.tokens for turn in (in_head, in_marker, in_tail)] == [
+        shown_tokens + 3,
+        tail_tokens + 2,
+        tail_tokens - 1,
+    ]
 
 
 def test_call_ids_are_hashes_of_their_position_in_the_provider_shape_and_the_spelled_shape_is_refused() -> (
