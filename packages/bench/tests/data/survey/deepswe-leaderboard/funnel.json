@@ -1,0 +1,72 @@
+{
+  "source": "deepswe-leaderboard",
+  "registry": "public",
+  "adapter_version": "1",
+  "revision": {
+    "kind": "files"
+  },
+  "declared": {
+    "subsets": [],
+    "field_filters": {},
+    "skip_files": [],
+    "model": null
+  },
+  "settings": {
+    "limit": 0,
+    "tokenizer": "words",
+    "reach_tokens": 1000,
+    "workers": 2,
+    "hand_check": 2,
+    "seed": 0,
+    "retries": 5,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "scrub_list": null
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "runs_in": 5,
+  "grading": "pass_fail",
+  "after": {
+    "complete": 2,
+    "resolved": 2,
+    "deduplicated": 2,
+    "scrub_clean": 2,
+    "setting": 2
+  },
+  "runs_out": 2,
+  "end_kinds": {
+    "final_report": 1,
+    "source_end": 1
+  },
+  "tagged": {
+    "dictated_format": 0,
+    "own_format_instruction": 0,
+    "directive_in_system": 0,
+    "directive_in_opening_user": 0,
+    "directive_in_later_user": 0,
+    "directive_in_assistant": 0,
+    "assistant_protocol": 0
+  },
+  "problems": {
+    "ended with no assistant turn": 1
+  },
+  "row_groups_read": 5,
+  "row_groups_listed": 5,
+  "bytes_read": 0,
+  "bytes_cached": 0,
+  "bytes_listed": 0,
+  "hub_retries": 0,
+  "wall_seconds": 4.6,
+  "refiltered": false,
+  "code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  },
+  "sources_code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  }
+}

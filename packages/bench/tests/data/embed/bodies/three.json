@@ -1,0 +1,4 @@
+{
+  "model": "example-embedding-model",
+  "input": ["First of three.", "Second of three.", "Third of three."]
+}

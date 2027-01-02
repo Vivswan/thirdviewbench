@@ -1,0 +1,10 @@
+{
+  "model": "example-reasoner",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Two queries, your best."
+    }
+  ],
+  "reasoning_effort": "medium"
+}

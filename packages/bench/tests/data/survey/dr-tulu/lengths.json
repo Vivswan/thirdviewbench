@@ -1,0 +1,29 @@
+{
+  "source": "dr-tulu",
+  "registry": "public",
+  "tokenizer": "words",
+  "runs": {
+    "count": 2,
+    "tokens": {
+      "median": 61,
+      "p90": 81,
+      "max": 81
+    },
+    "human_turns": {
+      "median": 1,
+      "max": 1
+    }
+  },
+  "pool": {
+    "count": 2,
+    "tokens": {
+      "median": 61,
+      "p90": 81,
+      "max": 81
+    },
+    "human_turns": {
+      "median": 1,
+      "max": 1
+    }
+  }
+}

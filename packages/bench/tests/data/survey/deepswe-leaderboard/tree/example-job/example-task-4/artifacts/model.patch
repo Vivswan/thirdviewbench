@@ -1,0 +1,5 @@
+--- a/src/config.py
++++ b/src/config.py
+@@ -20,1 +20,1 @@
+-    return defaults
++    return {**defaults, **overrides}

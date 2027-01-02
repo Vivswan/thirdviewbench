@@ -1,0 +1,58 @@
+units 7, sha256 5cd430b0c7327166e3b036aed5230f929f00040ba481f6f272f740f41d244049
+thresholds 0.5 0.7 0.9 0.95, recall/precision/f1 and false positives/false negatives per threshold, - where undefined
+yes marked ! with no positive, unmeasured, and ? with one, anecdotal
+pr-auc the average precision over the units ranked by probability, ties one step, a refusal or a unit with no record below all, - with no positive
+recorded 6, missing 1
+
+questions file 1 of the report, sha256 f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13, prompts file sha256 e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41, tokenizer words, reader rule earlier, recorded 4, question texts 1404 characters
+
+question                yes    no refused chosen  pr-auc                       @0.5                       @0.7                       @0.9                      @0.95
+pushback                  2     1       1      -  1.0000   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0   0.5000/1.0000/0.6667 0/1   0.5000/1.0000/0.6667 0/1
+too_long                  2     1       1      -  0.8333   1.0000/0.6667/0.8000 1/0   0.5000/1.0000/0.6667 0/1             0.0000/-/- 0/2             0.0000/-/- 0/2
+said_twice               0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+wrong_device             0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+too_dense                0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+in_pieces                0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+point_last               0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+hard_words               0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+unmarked_guess           0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+many_questions           0!     3       1      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+restated_rule            1?     2       1      -  1.0000   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0             0.0000/-/- 0/1
+object=reply              2     1       1      2       -   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0   0.5000/1.0000/0.6667 0/1   0.5000/1.0000/0.6667 0/1
+object=artifact          0!     3       1      0       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+object=none              1?     2       1      1       -   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0             0.0000/-/- 0/1             0.0000/-/- 0/1
+fixed_after=yes          1?     1       1      1       -   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0             0.0000/-/- 0/1             0.0000/-/- 0/1
+fixed_after=partial      0!     2       1      1       -             -/0.0000/- 1/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+fixed_after=ack          0!     2       1      0       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+fixed_after=no           1?     1       1      0       -             0.0000/-/- 0/1             0.0000/-/- 0/1             0.0000/-/- 0/1             0.0000/-/- 0/1
+fixed_after=n-a          0!     2       1      1       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+
+mean leaf pr-auc: 0.9167 over 2
+
+questions file 2 of the report, sha256 f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13, prompts file sha256 e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41, tokenizer o200k_base, reader rule earlier, recorded 2, question texts 1404 characters
+
+question                yes    no refused chosen  pr-auc                       @0.5                       @0.7                       @0.9                      @0.95
+pushback                 1?     1       0      -  0.5000   1.0000/0.5000/0.6667 1/0   0.0000/0.0000/0.0000 1/1             0.0000/-/- 0/1             0.0000/-/- 0/1
+too_long                 0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+said_twice               0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+wrong_device             1?     1       0      -  1.0000   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0   1.0000/1.0000/1.0000 0/0             0.0000/-/- 0/1
+too_dense                0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+in_pieces                0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+point_last               0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+hard_words               0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+unmarked_guess           0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+many_questions           0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+restated_rule            0!     2       0      -       -                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0                  -/-/- 0/0
+object=reply             0!     0       0      2       -                          -                          -                          -                          -
+object=artifact          0!     0       0      0       -                          -                          -                          -                          -
+object=none              0!     0       0      0       -                          -                          -                          -                          -
+fixed_after=yes          0!     0       0      0       -                          -                          -                          -                          -
+fixed_after=partial      0!     0       0      0       -                          -                          -                          -                          -
+fixed_after=ack          0!     0       0      0       -                          -                          -                          -                          -
+fixed_after=no           0!     0       0      0       -                          -                          -                          -                          -
+fixed_after=n-a          0!     0       0      2       -                          -                          -                          -                          -
+
+mean leaf pr-auc: 1.0000 over 1
+
+missing
+  bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb 0a0a0007-0000-4000-8000-000000000007

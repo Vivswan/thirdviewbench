@@ -1,0 +1,1 @@
+"""The survey's records: the tier table it ranks by, the run an adapter reads from its source, the run summary written per run, the funnel, lengths, reach and shortlist over the summaries, and the sidecar of a hub file's copy under the cache."""

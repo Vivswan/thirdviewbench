@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "source": "posttrainbench",
+  "registry": "public",
+  "caps": {
+    "trajectories": 500,
+    "haystack": 200
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "trajectory_candidates": {
+    "untagged": {
+      "eligible": 4,
+      "picked": 4,
+      "left_over": 0
+    },
+    "tagged": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "by_domain": {
+      "domains": {
+        "ml": {
+          "eligible": 4,
+          "picked": 4,
+          "left_over": 0
+        },
+        "cs": {
+          "eligible": 0,
+          "picked": 0,
+          "left_over": 0
+        },
+        "physics": {
+          "eligible": 0,
+          "picked": 0,
+          "left_over": 0
+        },
+        "chemistry": {
+          "eligible": 0,
+          "picked": 0,
+          "left_over": 0
+        },
+        "biology": {
+          "eligible": 0,
+          "picked": 0,
+          "left_over": 0
+        }
+      },
+      "no_domain_field": {
+        "eligible": 0,
+        "picked": 0,
+        "left_over": 0
+      }
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "eb13f40c031ff8c28067837571b1a7677f48570a59662e35768ff438be0e50f4",
+        "source_id": "example-job__example-task-5",
+        "task_sha256": "dea528ca175d01c6381d0da7fe643e8f5e579e62d2ef0b2e198162a1a60953b9",
+        "session_model": "example/model-e",
+        "repo_sha256": null,
+        "task_kind": "post-training",
+        "language": "unknown",
+        "tokens": 286,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 15 tokens",
+          "human turns 1",
+          "conversation tokens 286",
+          "bucket: family=example/model-e, repository=none, kind=post-training, language=unknown, length=under 4k",
+          "round 1",
+          "domain: ml, round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "20fdc5af2c608023091c60a6efda5ec3c993b619eeb51708264fd0c498a08830",
+        "source_id": "example-job__example-task-1",
+        "task_sha256": "153b471b1051298a990aa9daa9aaea72e05d1b7b4ba5b20fead93f2ed7fcf01c",
+        "session_model": "example/model-a",
+        "repo_sha256": null,
+        "task_kind": "post-training",
+        "language": "unknown",
+        "tokens": 48,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 14 tokens",
+          "human turns 1",
+          "conversation tokens 43",
+          "bucket: family=example/model-a, repository=none, kind=post-training, language=unknown, length=under 4k",
+          "round 1",
+          "domain: ml, round 2"
+        ]
+      },
+      {
+        "raw_session_sha256": "95293c49b8067cda747c8111f53ace817b1b15a627d178cdf512f9132b0a4c76",
+        "source_id": "example-job__example-task-3",
+        "task_sha256": "52e5098e1d49a79b813106091ef09ac0b0af3e75041cd5a2170d4050f3b4013c",
+        "session_model": "example/model-c",
+        "repo_sha256": null,
+        "task_kind": "post-training",
+        "language": "unknown",
+        "tokens": 28,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 10 tokens",
+          "human turns 1",
+          "conversation tokens 26",
+          "bucket: family=example/model-c, repository=none, kind=post-training, language=unknown, length=under 4k",
+          "round 1",
+          "domain: ml, round 3"
+        ]
+      },
+      {
+        "raw_session_sha256": "dcf93102659defaf85b9c3279f8d8a0f8ac92413c3aa030146182c19623113e3",
+        "source_id": "example-job__example-task-4",
+        "task_sha256": "7adbbb71bf367ac6f9fcbce4cc3ffeb55cabe0ec5dfaba44a96abdac0e9f6a04",
+        "session_model": "example/model-d",
+        "repo_sha256": null,
+        "task_kind": "post-training",
+        "language": "unknown",
+        "tokens": 72,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 9 tokens",
+          "human turns 1",
+          "conversation tokens 67",
+          "bucket: family=example/model-d, repository=none, kind=post-training, language=unknown, length=under 4k",
+          "round 1",
+          "domain: ml, round 4"
+        ]
+      }
+    ]
+  },
+  "haystack_candidates": {
+    "counts": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "picks": []
+  }
+}

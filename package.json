@@ -1,0 +1,39 @@
+{
+  "name": "thirdviewbench",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vivswan/thirdviewbench.git"
+  },
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "bootstrap": "bun scripts/bootstrap.mts",
+    "lint": "bun node_modules/.bin/biome ci .",
+    "typecheck": "bun check",
+    "typecheck:python": "cd packages/bench && uv run ty check src/ tests/",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@actions/core": "3.0.1",
+    "@babel/parser": "^8.1.9",
+    "@babel/traverse": "^8",
+    "@biomejs/biome": "2.6.12",
+    "@types/bun": "^1.5.0",
+    "ajv": "8.21.0",
+    "json-schema-to-ts": "3.1.1"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  },
+  "overrides": {
+    "mermaid": "13.0.0"
+  }
+}

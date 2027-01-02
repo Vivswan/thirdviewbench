@@ -1,0 +1,5 @@
+{
+  "benchmark": "Example Bench",
+  "disallowed_data_examples": [],
+  "required_api_keys": ["EXAMPLE_GRADER_KEY"]
+}

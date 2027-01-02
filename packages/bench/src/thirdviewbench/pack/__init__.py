@@ -1,0 +1,1 @@
+"""The store's archives and its upload: one run's archive, runs/<tier>/<run_id>/, written from its work folder and read back against it; the upload's plan over the tier trees with the needle scan; the store mirrored to the hub repository."""

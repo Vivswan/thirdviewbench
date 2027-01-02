@@ -1,0 +1,5 @@
+data: {"id":"chatcmpl-example-1","object":"chat.completion.chunk","created":1767225600,"model":"example/model-a","system_fingerprint":"fp_example","choices":[{"index":0,"delta":{"role":"assistant","content":"","refusal":null},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-example-1","object":"chat.completion.chunk","created":1767225600,"model":"example/model-a","system_fingerprint":"fp_example","choices":[{"index":0,"delta":{"content":"The file "},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-example-1","object":"chat.completion.chunk","created":1767225600,"model":"example/model-a","system_fingerprint":"fp_example","choices":[{"index":0,"delta":{"content":"is at /example/path."},"logprobs":null,"finish_reason":null}]}

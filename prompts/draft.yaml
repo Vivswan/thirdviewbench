@@ -1,0 +1,78 @@
+drafter:
+  system: |
+    You read a recorded session between a person and an AI assistant, then write end-of-session follow-up queries the person could send next, or checkable facts an answer must hold.
+    - Use only what the recorded session establishes: never claim or ask about cause, certainty, or completeness the session does not state.
+    - Refer to items by the short name the session uses, never by an absolute path or copied output.
+    - Write plain prose with no markdown or code formatting.
+    - Return JSON alone in the requested schema.
+
+  full_detail_phrase: "explain everything, leave nothing out"
+
+  query_prompt: |
+    The session:
+
+    {session}
+
+    Under queries, write {candidates} follow-up queries the person could send next, each on a different main subject of the session (such as what was asked, done, found, decided, or left open).
+    Each query:
+    - Speaks directly to the assistant as "you", never in the third person ("the assistant").
+    - Stands on its own by naming its subject explicitly (no unresolved "this" or "that").
+    - Requires several facts from the session to answer, not a single value.
+    - Gives no instruction about answer length, layout, lists, tables, headings, wording, tone, or style, and avoids framing phrases like "walk me through" or "step by step".
+    Under full_detail, write one direct query in the same voice that names the session's main topic in a short phrase and includes the exact phrase "{full_detail_phrase}", with no list of subtopics to cover and no framing phrases like "walk me through".{kept_block}
+
+  fact_prompt: |
+    The session:
+
+    {session}
+
+    The user's follow-up: {query}
+
+    Under facts, write {candidates} distinct facts that a complete answer to this query must hold.
+    Each fact:
+    - Directly answers part of this query, not an unasked side detail.
+    - States one cohesive checkable claim in concrete terms (include the exact names and values established in the session; never bundle unrelated claims).
+    - Stands on its own: names its subject explicitly with no unresolved pronouns or sequence words ("then", "next", "also").{kept_block}
+
+  frame:
+    headings:
+      system: system
+      human: user
+      assistant: assistant
+      tool_result: tool
+    kept: "\n\nThese {what} are kept already. Write ones distinct from every one of them:\n{listed}"
+    item: "- {text}"
+    tool_calls: "[tool calls: {calls}]"
+    query_hint: "\n\nReturn JSON object: {{\"queries\": [{candidates} strings], \"full_detail\": string}}."
+    fact_hint: "\n\nReturn JSON object: {{\"facts\": [{candidates} strings]}}."
+
+scorer:
+  system: You are a strict, calibrated evaluation scorer. Reply with JSON alone.
+  opening: "Recorded session:\n\n{session}\n\n"
+  about: "Query asked at the end: {query}\n\n"
+  ask: "Score each candidate {one} below on these {count} predicates (probability of yes in [0.0, 1.0]):\n{questions}\n\nCandidate {many}:\n{candidates}\n\nReply with JSON alone: {{\"<id>\": {{{fields}}}, ...}}"
+  question_item: "- {name}: {instructions}"
+  candidate_item: "- {id}: {text}"
+  field: '"{name}": float'
+  kinds:
+    query:
+      one: query
+      many: queries
+    fact:
+      one: fact
+      many: facts
+  questions:
+    query:
+      - name: grounded
+        instructions: "Does the recorded session alone contain enough information to answer every part of the query, including any cause or outcome it asks about?"
+      - name: specific
+        instructions: 'Is this a self-contained message addressed to "you" that names its subject in short terms (no full paths, copied logs, or dangling references) and requires several facts to answer?'
+      - name: no_leakage
+        instructions: 'Apart from the exact phrase "explain everything, leave nothing out", is the query free of explicit or implied instructions about length, layout, lists, tables, headings, wording, tone, or style?'
+    fact:
+      - name: true_in_log
+        instructions: "Does the recorded session support the entire fact, without overstating cause, certainty, or completeness?"
+      - name: necessary
+        instructions: "Would omitting this fact make an answer to this query incomplete or wrong?"
+      - name: specific
+        instructions: 'Does the fact state one cohesive claim a grader can check in isolation, with an explicit subject and no unresolved pronouns or sequence markers ("then", "next", "also")?'

@@ -1,0 +1,3 @@
+{"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "Resuming: the split is already prepared."}}
+{"type": "item.completed", "item": {"id": "item_1", "type": "command_execution", "command": "python train.py --resume", "aggregated_output": "resumed\n", "exit_code": 0, "status": "completed"}}
+{"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "Training resumed and finished."}}

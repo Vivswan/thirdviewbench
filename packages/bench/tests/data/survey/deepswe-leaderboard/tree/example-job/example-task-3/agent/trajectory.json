@@ -1,0 +1,62 @@
+{
+  "schema_version": "example-1",
+  "session_id": "example-session-3",
+  "agent": {
+    "name": "mini-swe-agent",
+    "version": "2.0.0",
+    "model_name": "example/model-a",
+    "extra": { "original_format": "mini-swe-agent", "agent_config": { "step_limit": 100 } }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-01-01T00:00:00Z",
+      "source": "system",
+      "message": "You are a helpful assistant that can interact with a computer."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-01-01T00:00:01Z",
+      "source": "user",
+      "message": "Please solve this issue: the retry helper should stop after its cap instead of looping forever."
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-01-01T00:00:02Z",
+      "source": "agent",
+      "message": "The loop never reads the cap. I will bound it and run the tests.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-1",
+          "function_name": "bash",
+          "arguments": { "command": "git -C /app apply fix.patch && pytest -q" }
+        }
+      ],
+      "observation": { "results": [{ "content": "9 passed" }] }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-01-01T00:00:03Z",
+      "source": "agent",
+      "message": "The cap now bounds the loop and the nine tests pass. Submitting.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-2",
+          "function_name": "bash",
+          "arguments": {
+            "command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git add -A && git diff --cached"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": "",
+  "final_metrics": {
+    "total_prompt_tokens": 420,
+    "total_completion_tokens": 90,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.01,
+    "total_steps": 4,
+    "extra": { "total_reasoning_tokens": 0, "total_text_tokens": 90, "peak_context_tokens": 420 }
+  }
+}

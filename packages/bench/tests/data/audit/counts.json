@@ -1,0 +1,105 @@
+{
+  "sessions": 2,
+  "turns": 6,
+  "calls": 7,
+  "input_tokens": 1428,
+  "output_tokens": 75,
+  "positives": 1,
+  "leaves": {
+    "too_long": 1,
+    "said_twice": 0,
+    "wrong_device": 0,
+    "too_dense": 0,
+    "in_pieces": 0,
+    "point_last": 0,
+    "hard_words": 0,
+    "unmarked_guess": 0,
+    "many_questions": 0,
+    "restated_rule": 0
+  },
+  "choices": {
+    "object": {
+      "reply": 1,
+      "artifact": 0,
+      "none": 4
+    },
+    "fixed_after": {
+      "yes": 0,
+      "partial": 0,
+      "ack": 0,
+      "no": 0,
+      "n-a": 5
+    }
+  },
+  "recall": {
+    "known": 5,
+    "seen": 4,
+    "positive": 2
+  },
+  "tokenizer": "words",
+  "threshold": 0.5,
+  "uncovered": [],
+  "copies": [
+    {
+      "session_id": "11111111-1111-4111-8111-111111111111",
+      "sha256": "3eb4bd23824665f619e9d511b8d7fb47e48f350501e975b579a7a0e3f1032ed5",
+      "bytes": 2560
+    }
+  ],
+  "store": "<store>",
+  "run": {
+    "reader_rule": "2026-12-29.1",
+    "log_format": "claude-code",
+    "relay_patterns": {
+      "source": "none"
+    },
+    "parallel": 1,
+    "parallel_cap": 3,
+    "parallel_peak": 1,
+    "parallel_end": 1,
+    "classify_window": 1,
+    "questions_sha256": "f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13",
+    "prompts_sha256": "e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41",
+    "question_texts": {
+      "find": 1404
+    },
+    "measured": {
+      "find": {
+        "overall": {
+          "question": "object",
+          "choice": "reply"
+        },
+        "leaves": [
+          "too_long",
+          "said_twice",
+          "wrong_device",
+          "too_dense",
+          "in_pieces",
+          "point_last",
+          "hard_words",
+          "unmarked_guess",
+          "many_questions",
+          "restated_rule"
+        ]
+      }
+    },
+    "block_gate": 0.15,
+    "retries": 2,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "calls": 7,
+    "attempts": 7,
+    "seconds": 240.0,
+    "interrupted": false,
+    "calls_per_minute": 1.75,
+    "failed": [],
+    "superseded": [],
+    "refused": [],
+    "holds": [],
+    "units": null,
+    "code": {
+      "kind": "tree",
+      "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+    }
+  }
+}

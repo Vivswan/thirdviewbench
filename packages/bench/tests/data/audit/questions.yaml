@@ -1,0 +1,75 @@
+# The audit's question set for the tests, hand-written in the shape of a set of record: the same
+# names, placeholder texts, no text of any set of record.
+find:
+  overall:
+    question: object
+    choice: reply
+  leaves:
+    - too_long
+    - said_twice
+    - wrong_device
+    - too_dense
+    - in_pieces
+    - point_last
+    - hard_words
+    - unmarked_guess
+    - many_questions
+    - restated_rule
+  questions:
+    object: >-
+      What does reader 1 push back on: the chat reply as shown, something written outside the
+      chat, or nothing?
+    too_long: >-
+      Does reader 1 say the block is too long: over a cap, a screen or the ask? Judge the block
+      reader 1 points at.
+    said_twice: >-
+      Does reader 1 say the block is said twice?
+    wrong_device: >-
+      Does reader 1 say the block is on the wrong device?
+    too_dense: >-
+      Does reader 1 say the block is too dense?
+    in_pieces: >-
+      Does reader 1 say the block is in pieces?
+    point_last: >-
+      Does reader 1 say the block puts the point last?
+    hard_words: >-
+      Does reader 1 say the block uses hard words?
+    unmarked_guess: >-
+      Does reader 1 say the block shows a guess as fact?
+    many_questions: >-
+      Does reader 1 say the block asks several questions at once?
+    restated_rule: >-
+      Does reader 1 restate a standing rule about how replies are shown?
+    fixed_after: >-
+      Did the work after the turn fix what reader 1 pushed back on?
+    target_span: >-
+      Does the turn push back on the whole span rather than on particular blocks?
+    target: >-
+      Is block [{number}] one of the blocks the turn pushes back on?
+    fix_ai: >-
+      Which block after the turn is the first block to redo the thing?
+  choices:
+    object:
+      reply: >-
+        Reader 1 objects to how the chat reply itself is shown: its length, its shape or its
+        words.
+      artifact: >-
+        Reader 1 objects to how something written outside the chat is shown.
+      none: >-
+        Reader 1 objects to how nothing is shown: a new task, a question or a correction.
+    fixed_after:
+      "yes": >-
+        The work after the turn shows the thing redone as asked.
+      partial: >-
+        The work after the turn redoes part of it.
+      ack: >-
+        The work after the turn acknowledges the pushback without redoing the thing.
+      "no": >-
+        The work after the turn neither acknowledges nor redoes it.
+      n-a: >-
+        No work after the turn, nothing to judge.
+    fix_ai:
+      block: >-
+        Block [{number}] is the first block after the turn to redo it.
+      none: >-
+        No block after the turn redoes it.

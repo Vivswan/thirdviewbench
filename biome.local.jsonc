@@ -1,0 +1,64 @@
+// The repository's own biome layer: exclusions, the formatter, extra rules, and per-path overrides with their
+// reasons. The managed biome.json extends this file and applies last, so the floor cannot be lowered here; the one
+// relaxation is a per-path `overrides` entry below with its reason beside it (docs/modules/typescript.md).
+{
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  // packages/gateway/src/render/app.css is a Tailwind v4 sheet: @source, @theme and @custom-variant are its directives.
+  "css": { "parser": { "tailwindDirectives": true } },
+  "overrides": [
+    {
+      // Streamdown sets content-visibility inline on code blocks; only !important reaches past an inline style.
+      "includes": ["packages/gateway/src/render/app.css"],
+      "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
+    },
+    {
+      // The bytes the report command writes, which its test compares whole, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/calibration/report.json"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The bytes root draft writes beside its records, which its test compares whole, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/root-draft/report.json"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The bytes the survey writes as its shortlist and its funnel, pinned as written, so the formatter leaves them.
+      "includes": [
+        "packages/bench/tests/data/survey/*/shortlist.json",
+        "packages/bench/tests/data/survey/*/funnel.json"
+      ],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The graders' hand-written inputs, whose bytes the votes carry as text hashes, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/graders/*.md"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The bytes the scan writes as its report, which its test compares whole, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/scan/expected/report.json"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The runner's hand-written tier, written through root build: the release's hashes pin the pointer files' bytes, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/run/tier/**"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The bytes the score command writes over the composed set, which its test compares whole, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/score/score.yaml"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The pages are hand-kept: biome's markdown formatter pads every table row to the widest cell, so one cell's edit rewrites the whole table, and it opens blank lines around a fence inside a list item. The linter still reads them.
+      "includes": ["**/*.md"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // The bytes pack run writes as the archive, which its test compares whole, so the formatter leaves them.
+      "includes": ["packages/bench/tests/data/pack/expected/**"],
+      "formatter": { "enabled": false }
+    }
+  ]
+}

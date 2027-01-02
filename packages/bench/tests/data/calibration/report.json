@@ -1,0 +1,1596 @@
+{
+  "sets": [
+    {
+      "name": "records",
+      "run": 1,
+      "units": 7,
+      "units_sha256": "5cd430b0c7327166e3b036aed5230f929f00040ba481f6f272f740f41d244049",
+      "missing": [
+        {
+          "session": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "uuid": "0a0a0007-0000-4000-8000-000000000007"
+        }
+      ]
+    }
+  ],
+  "thresholds": [
+    0.5,
+    0.7,
+    0.9,
+    0.95
+  ],
+  "versions": [
+    {
+      "set": "records",
+      "run": 1,
+      "questions_sha256": "f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13",
+      "prompts_sha256": "e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41",
+      "tokenizer": "words",
+      "reader_rule": "2026-12-26.1",
+      "recorded": 4,
+      "question_texts": {
+        "find": 1404
+      },
+      "questions": [
+        {
+          "name": "pushback",
+          "positives": 2,
+          "negatives": 1,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 2,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 1,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 2,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 1,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.5,
+              "precision": 1.0,
+              "f1": 0.6667
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.5,
+              "precision": 1.0,
+              "f1": 0.6667
+            }
+          ],
+          "average_precision": 1.0
+        },
+        {
+          "name": "too_long",
+          "positives": 2,
+          "negatives": 1,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 2,
+              "false_positives": 1,
+              "false_negatives": 0,
+              "true_negatives": 0,
+              "recall": 1.0,
+              "precision": 0.6667,
+              "f1": 0.8
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.5,
+              "precision": 1.0,
+              "f1": 0.6667
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 2,
+              "true_negatives": 1,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 2,
+              "true_negatives": 1,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": 0.8333
+        },
+        {
+          "name": "said_twice",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "wrong_device",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "too_dense",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "in_pieces",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "point_last",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "hard_words",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "unmarked_guess",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "many_questions",
+          "positives": 0,
+          "negatives": 3,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 3,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "restated_rule",
+          "positives": 1,
+          "negatives": 2,
+          "refusals": 1,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 2,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": 1.0
+        },
+        {
+          "name": "object",
+          "answered": 3,
+          "refusals": 1,
+          "with_truth": 3,
+          "classes": [
+            {
+              "value": "reply",
+              "chosen": 2,
+              "truths": 2,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 2,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 2,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0,
+                  "f1": 0.6667
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.5,
+                  "precision": 1.0,
+                  "f1": 0.6667
+                }
+              ]
+            },
+            {
+              "value": "artifact",
+              "chosen": 0,
+              "truths": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 3,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 3,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 3,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 3,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            },
+            {
+              "value": "none",
+              "chosen": 1,
+              "truths": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 2,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "fixed_after",
+          "answered": 3,
+          "refusals": 1,
+          "with_truth": 2,
+          "classes": [
+            {
+              "value": "yes",
+              "chosen": 1,
+              "truths": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 1,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": 1.0,
+                  "precision": 1.0,
+                  "f1": 1.0
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            },
+            {
+              "value": "partial",
+              "chosen": 1,
+              "truths": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 1,
+                  "false_negatives": 0,
+                  "true_negatives": 1,
+                  "recall": null,
+                  "precision": 0.0,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            },
+            {
+              "value": "ack",
+              "chosen": 0,
+              "truths": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            },
+            {
+              "value": "no",
+              "chosen": 0,
+              "truths": 1,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 1,
+                  "true_negatives": 1,
+                  "recall": 0.0,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            },
+            {
+              "value": "n-a",
+              "chosen": 1,
+              "truths": 0,
+              "rates": [
+                {
+                  "threshold": 0.5,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.7,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.9,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                },
+                {
+                  "threshold": 0.95,
+                  "true_positives": 0,
+                  "false_positives": 0,
+                  "false_negatives": 0,
+                  "true_negatives": 2,
+                  "recall": null,
+                  "precision": null,
+                  "f1": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "mean_average_precision": {
+        "leaves": 2,
+        "mean": 0.9167
+      },
+      "spread": null
+    },
+    {
+      "set": "records",
+      "run": 1,
+      "questions_sha256": "f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13",
+      "prompts_sha256": "e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41",
+      "tokenizer": "o200k_base",
+      "reader_rule": "2026-12-26.1",
+      "recorded": 2,
+      "question_texts": {
+        "find": 1404
+      },
+      "questions": [
+        {
+          "name": "pushback",
+          "positives": 1,
+          "negatives": 1,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 1,
+              "false_positives": 1,
+              "false_negatives": 0,
+              "true_negatives": 0,
+              "recall": 1.0,
+              "precision": 0.5,
+              "f1": 0.6667
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 1,
+              "false_negatives": 1,
+              "true_negatives": 0,
+              "recall": 0.0,
+              "precision": 0.0,
+              "f1": 0.0
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": 0.5
+        },
+        {
+          "name": "too_long",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "said_twice",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "wrong_device",
+          "positives": 1,
+          "negatives": 1,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 1,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 1,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 1,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 1,
+              "recall": 1.0,
+              "precision": 1.0,
+              "f1": 1.0
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 1,
+              "true_negatives": 1,
+              "recall": 0.0,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": 1.0
+        },
+        {
+          "name": "too_dense",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "in_pieces",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "point_last",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "hard_words",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "unmarked_guess",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "many_questions",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "restated_rule",
+          "positives": 0,
+          "negatives": 2,
+          "refusals": 0,
+          "rates": [
+            {
+              "threshold": 0.5,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.7,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.9,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            },
+            {
+              "threshold": 0.95,
+              "true_positives": 0,
+              "false_positives": 0,
+              "false_negatives": 0,
+              "true_negatives": 2,
+              "recall": null,
+              "precision": null,
+              "f1": null
+            }
+          ],
+          "average_precision": null
+        },
+        {
+          "name": "object",
+          "answered": 2,
+          "refusals": 0,
+          "with_truth": 0,
+          "classes": [
+            {
+              "value": "reply",
+              "chosen": 2,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "artifact",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "none",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            }
+          ]
+        },
+        {
+          "name": "fixed_after",
+          "answered": 2,
+          "refusals": 0,
+          "with_truth": 0,
+          "classes": [
+            {
+              "value": "yes",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "partial",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "ack",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "no",
+              "chosen": 0,
+              "truths": 0,
+              "rates": []
+            },
+            {
+              "value": "n-a",
+              "chosen": 2,
+              "truths": 0,
+              "rates": []
+            }
+          ]
+        }
+      ],
+      "mean_average_precision": {
+        "leaves": 1,
+        "mean": 1.0
+      },
+      "spread": null
+    }
+  ]
+}

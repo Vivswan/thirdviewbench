@@ -1,0 +1,1190 @@
+scoring_version: 2026-12-31.1
+pass_lines: 2026-12-29.1
+mode: replay
+tier_sha256: '3333333333333333333333333333333333333333333333333333333333333333'
+seed: 20261229
+resamples: 1000
+tier: public
+judges:
+  - example:judge-1
+  - example:judge-2
+  - example:judge-3
+modalities:
+  - image
+profiles:
+  agentic:
+    - example/named
+    - example/rules
+  chat:
+    - example/named
+scores:
+  - model: example:model-a
+    profile: example/named
+    setting: agentic
+    modality: image
+    trajectories: 3
+    score: 66.67
+    interval:
+      low: 33.33
+      high: 100.0
+    points:
+      - point: 0
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 8000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 32000
+        cells: 3
+        rate: 33.33
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 1
+        over_compressed: 0
+        wall_of_text: 2
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: false
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: false
+            facts: true
+            no_answer: false
+      - point: 128000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 1
+        over_compressed: 1
+        wall_of_text: 1
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: false
+            facts: true
+            no_answer: false
+      - point: 400000
+        cells: 3
+        rate: 33.33
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 1
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 2
+        no_answer: 1
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: true
+      - point: 900000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 1
+        no_answer: 1
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: true
+  - model: example:model-b
+    profile: example/named
+    setting: agentic
+    modality: image
+    trajectories: 3
+    score: 66.67
+    interval:
+      low: 50.0
+      high: 83.33
+    points:
+      - point: 0
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 8000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 32000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 1
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: false
+            facts: false
+            no_answer: false
+      - point: 128000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 1
+        over_compressed: 1
+        wall_of_text: 1
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: false
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: false
+            no_answer: false
+      - point: 400000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 1
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: false
+      - point: 900000
+        cells: 3
+        rate: 0.0
+        interval:
+          low: 0.0
+          high: 0.0
+        win: 0
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 3
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+  - model: example:model-a
+    profile: example/rules
+    setting: agentic
+    modality: image
+    trajectories: 3
+    score: 83.33
+    interval:
+      low: 80.0
+      high: 83.33
+    points:
+      - point: 0
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 8000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 32000
+        cells: 2
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 128000
+        cells: 4
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 4
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 80000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 400000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 900000
+        cells: 3
+        rate: 0.0
+        interval:
+          low: 0.0
+          high: 0.0
+        win: 0
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 3
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+  - model: example:model-b
+    profile: example/rules
+    setting: agentic
+    modality: image
+    trajectories: 3
+    score: 83.33
+    interval:
+      low: 80.0
+      high: 83.33
+    points:
+      - point: 0
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 8000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 32000
+        cells: 2
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 128000
+        cells: 4
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 4
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 80000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 400000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 900000
+        cells: 3
+        rate: 0.0
+        interval:
+          low: 0.0
+          high: 0.0
+        win: 0
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 3
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+  - model: example:model-a
+    profile: example/named
+    setting: chat
+    modality: image
+    trajectories: 3
+    score: 50.0
+    interval:
+      low: 33.33
+      high: 66.67
+    points:
+      - point: 0
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 0
+            measured: 0
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 8000
+        cells: 3
+        rate: 100.0
+        interval:
+          low: 100.0
+          high: 100.0
+        win: 3
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 0
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 8000
+            measured: 8000
+            skim: true
+            facts: true
+            no_answer: false
+      - point: 32000
+        cells: 3
+        rate: 66.67
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 2
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 1
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 32000
+            measured: 32000
+            skim: false
+            facts: false
+            no_answer: false
+      - point: 128000
+        cells: 3
+        rate: 33.33
+        interval:
+          low: 0.0
+          high: 100.0
+        win: 1
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 2
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: true
+            facts: true
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 128000
+            measured: 128000
+            skim: false
+            facts: false
+            no_answer: false
+      - point: 400000
+        cells: 3
+        rate: 0.0
+        interval:
+          low: 0.0
+          high: 0.0
+        win: 0
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 3
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 400000
+            measured: 400000
+            skim: false
+            facts: false
+            no_answer: false
+      - point: 900000
+        cells: 3
+        rate: 0.0
+        interval:
+          low: 0.0
+          high: 0.0
+        win: 0
+        over_compressed: 0
+        wall_of_text: 0
+        both_fail: 3
+        no_answer: 0
+        verdicts:
+          - session_sha256: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+          - session_sha256: c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4e5f6a7b8c3d4
+            query: 1
+            direction: against
+            aimed: 900000
+            measured: 900000
+            skim: false
+            facts: false
+            no_answer: false
+headline:
+  image:
+    - model: example:model-a
+      agentic:
+        score: 75.0
+        interval:
+          low: 58.33
+          high: 91.67
+        by_profile:
+          example/named: 66.67
+          example/rules: 83.33
+      chat:
+        score: 50.0
+        interval:
+          low: 33.33
+          high: 66.67
+        by_profile:
+          example/named: 50.0
+    - model: example:model-b
+      agentic:
+        score: 75.0
+        interval:
+          low: 66.67
+          high: 83.33
+        by_profile:
+          example/named: 66.67
+          example/rules: 83.33
+      chat: null
+ranks:
+  image:
+    - rank: 1
+      models:
+        - model: example:model-a
+          score: 75.0
+          tie_break: 33.33
+          tied: false
+        - model: example:model-b
+          score: 75.0
+          tie_break: 0.0
+          tied: true

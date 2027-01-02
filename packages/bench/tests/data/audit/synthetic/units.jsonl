@@ -1,0 +1,52 @@
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000003", "label": "positive", "leaves": ["point_last"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000007", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000011", "label": "positive", "leaves": ["hard_words"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000015", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000019", "label": "negative", "leaves": [], "choices": {"object": "none"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000023", "label": "positive", "leaves": ["said_twice"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "a1a1a1a1-a1a1-4aa1-8aa1-a1a1a1a1a1a1", "uuid": "a1a1a1a1-0000-4000-8000-000000000027", "label": "positive", "leaves": ["in_pieces", "wrong_device"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000003", "label": "positive", "leaves": ["too_long"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000007", "label": "positive", "leaves": ["too_dense", "too_long"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000011", "label": "positive", "leaves": ["many_questions"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000015", "label": "positive", "leaves": ["said_twice"], "choices": {"object": "reply", "fixed_after": "no"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000017", "label": "negative", "leaves": [], "choices": {"object": "artifact", "fixed_after": "yes"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000021", "label": "positive", "leaves": ["hard_words"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "b2b2b2b2-b2b2-4bb2-8bb2-b2b2b2b2b2b2", "uuid": "b2b2b2b2-0000-4000-8000-000000000025", "label": "positive", "leaves": ["point_last"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000003", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000007", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000009", "label": "negative", "leaves": [], "choices": {"object": "none"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000015", "label": "positive", "leaves": ["too_long", "point_last"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000019", "label": "positive", "leaves": ["in_pieces", "wrong_device"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000023", "label": "positive", "leaves": ["too_dense"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "c3c3c3c3-c3c3-4cc3-8cc3-c3c3c3c3c3c3", "uuid": "c3c3c3c3-0000-4000-8000-000000000027", "label": "positive", "leaves": ["many_questions"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000003", "label": "positive", "leaves": ["too_long"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000007", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000011", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000013", "label": "negative", "leaves": [], "choices": {"object": "none"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000017", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "no"}}
+{"session": "d4d4d4d4-d4d4-4dd4-8dd4-d4d4d4d4d4d4", "uuid": "d4d4d4d4-0000-4000-8000-000000000021", "label": "positive", "leaves": ["point_last"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000003", "label": "positive", "leaves": ["hard_words"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000007", "label": "positive", "leaves": ["wrong_device", "in_pieces"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000011", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000015", "label": "negative", "leaves": [], "choices": {"object": "none"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000019", "label": "positive", "leaves": ["said_twice", "too_long"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000023", "label": "positive", "leaves": ["many_questions"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "e5e5e5e5-e5e5-4ee5-8ee5-e5e5e5e5e5e5", "uuid": "e5e5e5e5-0000-4000-8000-000000000027", "label": "positive", "leaves": ["too_dense", "too_long"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "f6f6f6f6-f6f6-4ff6-8ff6-f6f6f6f6f6f6", "uuid": "f6f6f6f6-0000-4000-8000-000000000003", "label": "positive", "leaves": ["too_long", "point_last"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "f6f6f6f6-f6f6-4ff6-8ff6-f6f6f6f6f6f6", "uuid": "f6f6f6f6-0000-4000-8000-000000000007", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "f6f6f6f6-f6f6-4ff6-8ff6-f6f6f6f6f6f6", "uuid": "f6f6f6f6-0000-4000-8000-000000000011", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "f6f6f6f6-f6f6-4ff6-8ff6-f6f6f6f6f6f6", "uuid": "f6f6f6f6-0000-4000-8000-000000000015", "label": "positive", "leaves": ["too_dense"], "choices": {"object": "reply", "fixed_after": "no"}}
+{"session": "f6f6f6f6-f6f6-4ff6-8ff6-f6f6f6f6f6f6", "uuid": "f6f6f6f6-0000-4000-8000-000000000019", "label": "positive", "leaves": ["said_twice"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000005", "label": "positive", "leaves": ["too_long", "restated_rule"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000009", "label": "positive", "leaves": ["wrong_device"], "choices": {"object": "reply", "fixed_after": "no"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000013", "label": "positive", "leaves": ["hard_words"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000017", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000021", "label": "positive", "leaves": ["too_long", "in_pieces", "restated_rule"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "a7a7a7a7-a7a7-4aa7-8aa7-a7a7a7a7a7a7", "uuid": "a7a7a7a7-0000-4000-8000-000000000025", "label": "positive", "leaves": ["point_last"], "choices": {"object": "reply", "fixed_after": "no"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000005", "label": "positive", "leaves": ["restated_rule", "point_last"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000009", "label": "positive", "leaves": ["unmarked_guess"], "choices": {"object": "reply", "fixed_after": "yes"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000013", "label": "positive", "leaves": ["too_dense"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000017", "label": "negative", "leaves": [], "choices": {"object": "none"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000021", "label": "positive", "leaves": ["many_questions"], "choices": {"object": "reply", "fixed_after": "partial"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000025", "label": "positive", "leaves": ["said_twice"], "choices": {"object": "reply", "fixed_after": "ack"}}
+{"session": "b8b8b8b8-b8b8-4bb8-8bb8-b8b8b8b8b8b8", "uuid": "b8b8b8b8-0000-4000-8000-000000000029", "label": "positive", "leaves": ["too_long", "point_last"], "choices": {"object": "reply", "fixed_after": "yes"}}

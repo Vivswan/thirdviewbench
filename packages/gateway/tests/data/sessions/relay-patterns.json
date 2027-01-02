@@ -1,0 +1,6 @@
+[
+  { "match": "starts", "text": "Relayed from another thread:" },
+  { "match": "starts", "text": "Watcher update on request #" },
+  { "match": "starts", "text": "Handoff summary:" },
+  { "match": "contains", "text": "(relayed by the orchestrator)" }
+]

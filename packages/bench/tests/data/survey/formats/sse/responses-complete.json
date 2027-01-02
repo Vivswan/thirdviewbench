@@ -1,0 +1,88 @@
+{
+  "id": "resp_example_1",
+  "object": "response",
+  "created_at": 1767225600,
+  "status": "completed",
+  "background": false,
+  "error": null,
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": null,
+  "model": "example/model-a",
+  "output": [
+    {
+      "id": "rs_example_1",
+      "type": "reasoning",
+      "summary": [],
+      "encrypted_content": "an opaque body"
+    },
+    {
+      "id": "msg_example_1",
+      "type": "message",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Listing /example/path now.",
+          "annotations": [],
+          "logprobs": []
+        }
+      ]
+    },
+    {
+      "id": "fc_example_1",
+      "type": "function_call",
+      "status": "completed",
+      "arguments": "{\"command\": \"ls -a\"}",
+      "call_id": "call_example_1",
+      "name": "bash"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "reasoning": {
+    "effort": "medium",
+    "summary": null
+  },
+  "store": true,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    }
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "type": "function",
+      "name": "bash",
+      "description": "Run a command.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ],
+  "top_p": 1.0,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 12,
+    "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "output_tokens": 9,
+    "output_tokens_details": {
+      "reasoning_tokens": 2
+    },
+    "total_tokens": 21
+  },
+  "user": null,
+  "metadata": {}
+}

@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "source": "wmo-dabstep",
+  "registry": "public",
+  "caps": {
+    "trajectories": 500,
+    "haystack": 200
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "trajectory_candidates": {
+    "untagged": {
+      "eligible": 2,
+      "picked": 2,
+      "left_over": 0
+    },
+    "tagged": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "a253c7ea30014f641f9c7b4dd9a876b292a2217600aecbf788200bb084d6d080",
+        "source_id": "00000000000000000000000000000001",
+        "task_sha256": "26ff8688df5d3c9eaa6e8faa07131bf33ae196f878a971f23fa2f91875678252",
+        "session_model": "example-model-a",
+        "repo_sha256": null,
+        "task_kind": "data analysis",
+        "language": "unknown",
+        "tokens": 30,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 1 tokens",
+          "human turns 1",
+          "conversation tokens 26",
+          "bucket: family=example-model-a, repository=none, kind=data analysis, language=unknown, length=under 4k",
+          "round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "dacddbfdd41a5f09975bfd7d40181b659874e34450d847a6664c8fe459ea3b29",
+        "source_id": "00000000000000000000000000000003",
+        "task_sha256": "98dd72d471b396df6278bdbfef23ca72dd4cfd5a73059338fe2a37e97ca8dd00",
+        "session_model": "example-model-a",
+        "repo_sha256": null,
+        "task_kind": "data analysis",
+        "language": "unknown",
+        "tokens": 26,
+        "tier": 3,
+        "reasons": [
+          "verifiable",
+          "final report",
+          "final stretch 1 tokens",
+          "human turns 1",
+          "conversation tokens 20",
+          "bucket: family=example-model-a, repository=none, kind=data analysis, language=unknown, length=under 4k",
+          "round 2"
+        ]
+      }
+    ]
+  },
+  "haystack_candidates": {
+    "counts": {
+      "eligible": 1,
+      "picked": 1,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "e2d30688752aef71e5627b7ad7dbc07d23e78b5b805553395c84424db62f3e42",
+        "source_id": "00000000000000000000000000000004",
+        "task_sha256": "3cc6553bfaab1c7ca2b53bece90c2605e8103c9b5175ab0935a7527475c1b28c",
+        "session_model": "example-model-b",
+        "repo_sha256": null,
+        "task_kind": "data analysis",
+        "language": "unknown",
+        "tokens": 24,
+        "tier": 3,
+        "reasons": [
+          "conversation tokens 23",
+          "bucket: model=example-model-b",
+          "round 1"
+        ]
+      }
+    ]
+  }
+}

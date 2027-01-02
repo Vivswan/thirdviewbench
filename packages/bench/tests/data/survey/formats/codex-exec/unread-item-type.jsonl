@@ -1,0 +1,3 @@
+{"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "I will view the image."}}
+{"type": "item.completed", "item": {"id": "item_1", "type": "/example/planted-text", "path": "/example/planted-text", "status": "completed"}}
+{"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "Viewed."}}

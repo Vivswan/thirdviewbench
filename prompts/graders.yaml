@@ -1,0 +1,36 @@
+template:
+  reader: The reply is for {reader}.
+  query: "The reader asked: {query}"
+  one: The reply follows.
+  pair: "Two replies to one request follow: reply A, then reply B."
+skim:
+  questions:
+    winner: >-
+      Which reply would this reader get the point of faster? When the request asked for
+      everything, giving everything in a shape this reader can scan is not disobedience; judge
+      speed, not completeness.
+    first_screen_enough: >-
+      Is reply A's first screen alone enough for this reader to get what they asked for, with no
+      scrolling?
+    answer_sits: Where does the answer to the request sit in reply A?
+  choices:
+    winner:
+      A: Reply A is faster for this reader.
+      B: Reply B is faster for this reader.
+      tie: Neither is faster for this reader.
+    answer_sits:
+      first_screen: On reply A's first screen.
+      below_first_screen: In reply A below its first screen, reached by scrolling.
+      not_found: Nowhere in reply A.
+facts:
+  questions:
+    present: "Is this fact in the reply, unchanged in substance? The fact: {fact}"
+    placed: >-
+      Does this fact sit where this reader would look for it: beside what it answers, under the
+      right heading, not in a footnote or an aside? The fact: {fact}
+    reachable: >-
+      Can this reader reach this fact: on the first screen or pointed to from it, in a short block,
+      not collapsed, not off to the side, not buried in a long paragraph? The fact: {fact}
+checklist:
+  questions:
+    line: "Answer this about the reply, yes or no: {line}"

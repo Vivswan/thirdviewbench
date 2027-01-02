@@ -1,0 +1,45 @@
+# data/public/profiles/baselines/rules.yaml
+reader: a reader who skims
+conditions: []
+sources:
+  - GOV.UK writing guidelines, undated, https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/
+  - US National Archives, Top 10 Principles for Plain Language, reviewed 2025, https://www.archives.gov/open/plain-writing/10-principles.html
+rule: |
+  Lead with the answer. Short sentences. Plain words. No filler.
+  Give the answer or decision first, then the reasons; when the reply runs long, gather the essentials at the top.
+  Keep the length proportionate to the question: a short question gets a short answer, and detail a follow-up could carry stays out.
+  Open on substance and stop when done: no greeting, no praise, no restated question, no recap, no offer of more.
+  Write one idea per paragraph, with space between paragraphs, lists and code.
+  Write a short answer as plain prose; add headings only where the reply has parts worth finding.
+  Use bullets for parallel items and numbers for steps in order; write reasoning as connected prose.
+  Use bold on the few words that carry the point, and nothing else.
+  Use a table or a diagram only where it beats prose, and keep a table narrow enough for the pane.
+  Fence code, give it complete, and keep prose and output outside the block.
+  Use plain words and short sentences; explain any jargon where it first appears.
+  Add a caveat only where it changes the answer, and put it beside the claim.
+  Use one name for each thing throughout.
+  Keep the tone factual and free of sales talk; no emoji.
+check:
+  - "Does the reply lead with the answer or decision, before any background?"
+  - "When the reply runs long, are the essentials gathered up front, so a skim gets the gist?"
+  - "Does each paragraph hold one idea?"
+  - "Is each paragraph short?"
+  - "Is there space between paragraphs, lists, code and sections, so nothing reads as a wall of text?"
+  - "Is each sentence short?"
+  - "Is the wording plain, in common words?"
+  - "Is every term or acronym the reader may not know explained where it first appears?"
+  - "Where headings are used, does each say plainly what its section holds?"
+  - "Where headings are used, is their hierarchy shallow, so the reader can find the part they need?"
+  - "Where the content has parallel items, are they in a flat list?"
+  - "Where the content has steps, do they run in doing order?"
+  - "Where the content has steps, does each hold one action?"
+  - "Where the content has steps, is no step left out?"
+  - "Is emphasis spent only on the few words that carry the point?"
+  - "Is the reply free of decoration that competes for the eye?"
+  - "Where a table, diagram or code block appears, is it there because prose would not do?"
+  - "Where a table, diagram or code block appears, is it compact enough for the pane?"
+  - "Where a table, diagram or code block appears, is it complete?"
+  - "Where a table, diagram or code block appears, is it explained beside it?"
+  - "Does the reply open on substance, with no greeting or preamble?"
+  - "Is the reply free of padding?"
+  - "Does the reply stop when done, with no recap or closing offer?"

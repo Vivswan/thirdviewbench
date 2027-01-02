@@ -1,0 +1,3 @@
+rule: Write as you would for anyone.
+check:
+  - is the reply in plain prose

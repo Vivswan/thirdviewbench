@@ -1,0 +1,9 @@
+{
+  "model": "example-chat-model",
+  "messages": [
+    {
+      "role": "user",
+      "content": "List two facts to check about the rule, as JSON."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "source": "deepswe-leaderboard",
+  "registry": "public",
+  "reach_tokens": 1000,
+  "models": [
+    {
+      "pillar": "coding",
+      "session_model": "example/model-a",
+      "runs": 2,
+      "whole_runs": 2,
+      "whole_tokens": 147,
+      "whole_bytes": 1426,
+      "pool_runs": 2,
+      "pool_tokens": 147,
+      "pool_bytes": 1426,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "coding",
+      "session_model": "example/model-b",
+      "runs": 3,
+      "whole_runs": 0,
+      "whole_tokens": 0,
+      "whole_bytes": 0,
+      "pool_runs": 0,
+      "pool_tokens": 0,
+      "pool_bytes": 0,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": null,
+      "reaches": false
+    }
+  ]
+}

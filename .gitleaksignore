@@ -1,0 +1,9 @@
+# Findings already in main's history, one per line as commit:path:rule:line. The pack's leak-kind
+# table holds hand-written credential shapes on purpose; its lines carry gitleaks:allow from the
+# commit after the pack landed, and these six entries cover the commit that introduced them.
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:411
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:415
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:aws-access-token:416
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:494
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:498
+2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:aws-access-token:826

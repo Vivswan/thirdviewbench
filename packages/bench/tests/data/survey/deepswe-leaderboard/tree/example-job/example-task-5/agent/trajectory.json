@@ -1,0 +1,33 @@
+{
+  "schema_version": "example-1",
+  "session_id": "example-session-5",
+  "agent": {
+    "name": "mini-swe-agent",
+    "version": "2.0.0",
+    "model_name": "example/model-b",
+    "extra": { "original_format": "mini-swe-agent", "agent_config": { "step_limit": 100 } }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-01-01T00:00:00Z",
+      "source": "system",
+      "message": "You are a helpful assistant that can interact with a computer."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-01-01T00:00:01Z",
+      "source": "user",
+      "message": "Please solve this issue: the date parser should accept a trailing timezone name."
+    }
+  ],
+  "notes": "",
+  "final_metrics": {
+    "total_prompt_tokens": 0,
+    "total_completion_tokens": 0,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.0,
+    "total_steps": 2,
+    "extra": { "total_reasoning_tokens": 0, "total_text_tokens": 0, "peak_context_tokens": 0 }
+  }
+}

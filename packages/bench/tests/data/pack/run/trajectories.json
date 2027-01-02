@@ -1,0 +1,17 @@
+{
+  "tier_sha256": "fed0b7ac12b53bf21e4582933bb471f706257f685a0c2c6f5483572922c0e7cc",
+  "seed": 7,
+  "setting": "agentic",
+  "selection": {
+    "kind": "count",
+    "trajectories": 1
+  },
+  "trajectories": [
+    {
+      "session": "example-agent/af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af46",
+      "tokens": 120,
+      "queries": 1,
+      "haystack": ["example-agent/c7972f353ab6c7972f353ab6c7972f353ab6c7972f353ab6c7972f353ab6c797"]
+    }
+  ]
+}

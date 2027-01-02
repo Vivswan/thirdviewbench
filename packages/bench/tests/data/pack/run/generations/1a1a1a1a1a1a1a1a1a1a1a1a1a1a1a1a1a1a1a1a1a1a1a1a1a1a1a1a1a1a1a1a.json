@@ -1,0 +1,42 @@
+{
+  "key": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+  "context": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+  "endpoint": "example",
+  "model": "stand-in-model",
+  "code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  },
+  "sampling": {
+    "temperature": 0.0,
+    "max_output_tokens": null
+  },
+  "mode": "replay",
+  "tool_turns": "tool",
+  "reasoning": "none",
+  "rule": {
+    "name": "example/rules",
+    "hash": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d"
+  },
+  "positions": [
+    {
+      "kind": "rule",
+      "session_sha256": "af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af46",
+      "query": 1,
+      "placement": "system",
+      "distance": 0,
+      "direction": "against",
+      "form": "short"
+    }
+  ],
+  "reply": "test_a.py\ntest_b.py",
+  "nudge": null,
+  "usage": {
+    "input_tokens": 160,
+    "output_tokens": 8
+  },
+  "model_version": "stand-in-model-2026-12",
+  "calls": 1,
+  "attempts": 1,
+  "failure": null
+}

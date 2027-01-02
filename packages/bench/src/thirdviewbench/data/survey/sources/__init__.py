@@ -1,0 +1,1 @@
+"""The source adapters, one module per upstream set under the folder of its pillar, each reading its rows into the survey's Run record, with the format readers under formats/, the registry and the loader of a --sources-dir registry beside them."""

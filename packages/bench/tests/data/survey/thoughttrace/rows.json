@@ -1,0 +1,173 @@
+[
+  {
+    "id": "example-record-1",
+    "conversation_id": "example-conversation-1",
+    "model_name": "example-model-a",
+    "created_at": "2026-01-05T09:00:00Z",
+    "updated_at": "2026-01-05T09:06:00Z",
+    "task_summary": "Plan a small herb garden on a balcony.",
+    "task_expectation": "A short list of herbs that do well in pots.",
+    "survey_answers": [
+      {
+        "feedback": "example feedback on the study",
+        "purposes": ["example-purpose-a", "example-purpose-b"],
+        "frequency": "example-frequency",
+        "occupation": "example-occupation",
+        "gender": "example-gender",
+        "age": "example-age-band",
+        "education": "example-education"
+      }
+    ],
+    "messages": [
+      {
+        "id": 1,
+        "type": "user",
+        "text": "Which herbs grow well in pots on a shady balcony?",
+        "timestamp": "2026-01-05T09:00:10Z",
+        "reasons": [
+          {
+            "text": "an example thought behind the first question",
+            "timestamp": "2026-01-05T09:00:05Z",
+            "label": "example-reason-label-a"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "assistant",
+        "text": "Mint, chives and parsley all cope with a few hours of light a day. Mint spreads, so give it a pot of its own.",
+        "timestamp": "2026-01-05T09:00:40Z",
+        "reactions": [
+          {
+            "text": "an example thought about the first reply",
+            "timestamp": "2026-01-05T09:01:00Z",
+            "label": "example-reaction-label-a"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "user",
+        "text": "How often should I water them? List the herbs as bullet points.",
+        "timestamp": "2026-01-05T09:02:00Z",
+        "reasons": [
+          {
+            "text": "an example thought behind the second question",
+            "timestamp": "2026-01-05T09:01:50Z",
+            "label": "example-reason-label-b"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "assistant",
+        "text": "- Mint: keep the soil damp, water every two days.\n- Chives: water when the top of the soil is dry.\n- Parsley: water every three days, more in a heat wave.",
+        "timestamp": "2026-01-05T09:02:30Z",
+        "reactions": []
+      }
+    ]
+  },
+  {
+    "id": "example-record-2",
+    "conversation_id": "example-conversation-2",
+    "model_name": "example-model-b",
+    "created_at": "2026-01-06T14:00:00Z",
+    "updated_at": "2026-01-06T14:02:00Z",
+    "task_summary": "Tell two baking ingredients apart.",
+    "task_expectation": "One clear sentence on each.",
+    "survey_answers": [
+      {
+        "feedback": "example feedback on the second session",
+        "purposes": ["example-purpose-c"],
+        "frequency": "example-frequency",
+        "occupation": "example-occupation",
+        "gender": "example-gender",
+        "age": "example-age-band",
+        "education": "example-education"
+      }
+    ],
+    "messages": [
+      {
+        "id": 5,
+        "type": "user",
+        "text": "What is the difference between baking soda and baking powder?",
+        "timestamp": "2026-01-06T14:00:10Z",
+        "reasons": [
+          {
+            "text": "an example thought behind the baking question",
+            "timestamp": "2026-01-06T14:00:05Z",
+            "label": "example-reason-label-c"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "type": "assistant",
+        "text": "Baking soda is a base on its own and needs an acid in the batter. Baking powder carries its own acid, so it rises by itself.",
+        "timestamp": "2026-01-06T14:00:40Z",
+        "reactions": [
+          {
+            "text": "an example thought about the baking reply",
+            "timestamp": "2026-01-06T14:01:00Z",
+            "label": "example-reaction-label-b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "example-record-3",
+    "conversation_id": "example-conversation-3",
+    "model_name": "example-model-a",
+    "created_at": "2026-01-07T18:00:00Z",
+    "updated_at": "2026-01-07T18:03:00Z",
+    "task_summary": "Check a sentence for grammar.",
+    "task_expectation": "The corrected sentence.",
+    "survey_answers": [
+      {
+        "feedback": "example feedback on the third session",
+        "purposes": ["example-purpose-a"],
+        "frequency": "example-frequency",
+        "occupation": "example-occupation",
+        "gender": "example-gender",
+        "age": "example-age-band",
+        "education": "example-education"
+      }
+    ],
+    "messages": [
+      {
+        "id": 7,
+        "type": "user",
+        "text": "Can you check this sentence for grammar?",
+        "timestamp": "2026-01-07T18:00:10Z",
+        "reasons": [
+          {
+            "text": "an example thought behind the grammar question",
+            "timestamp": "2026-01-07T18:00:05Z",
+            "label": "example-reason-label-d"
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "type": "assistant",
+        "text": null,
+        "timestamp": "2026-01-07T18:00:40Z",
+        "reactions": []
+      },
+      {
+        "id": 9,
+        "type": "user",
+        "text": "Hello? Did you get my message?",
+        "timestamp": "2026-01-07T18:02:00Z",
+        "reasons": [
+          {
+            "text": "an example thought behind the follow-up",
+            "timestamp": "2026-01-07T18:01:50Z",
+            "label": "example-reason-label-e"
+          }
+        ]
+      }
+    ]
+  }
+]

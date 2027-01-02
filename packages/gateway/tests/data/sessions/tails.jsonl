@@ -1,0 +1,2 @@
+{"kind":"tail","session_id":"a1a1a1a1-b2b2-4c3c-8d4d-e5e5e5e5e5e5","path":"tests/data/sessions/session.jsonl","span":[],"model":"example-model","reader_rule":"2026-12-29.1","log_format":"claude-code","relay_patterns":{"source":"none"}}
+{"kind":"tail","session_id":"b2b2b2b2-c3c3-4d4d-8e5e-f6f6f6f6f6f6","path":"tests/data/sessions/session.jsonl","span":[],"model":"example-model","reader_rule":"2026-12-29.1","log_format":"claude-code","relay_patterns":{"source":"none"}}

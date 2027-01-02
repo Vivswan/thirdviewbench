@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "source": "dr-tulu",
+  "registry": "public",
+  "caps": {
+    "trajectories": 500,
+    "haystack": 200
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "trajectory_candidates": {
+    "untagged": {
+      "eligible": 2,
+      "picked": 2,
+      "left_over": 0
+    },
+    "tagged": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "d5a871a86d585af8ce160bec6e2304f89a16a23ab5fc51511ed0c14845658819",
+        "source_id": "example-1",
+        "task_sha256": "4e6d839b7184514c80237f0c5ffff3bef16ca04ae14e38c5ee84cf7eb0bea73a",
+        "session_model": "GPT-5",
+        "repo_sha256": null,
+        "task_kind": "long_form",
+        "language": "und",
+        "tokens": 81,
+        "tier": 1,
+        "reasons": [
+          "final report",
+          "final stretch 17 tokens",
+          "human turns 1",
+          "conversation tokens 58",
+          "bucket: family=gpt-5-or-6, repository=none, kind=long_form, language=und, length=under 4k",
+          "round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "e456dc3fd7b141ba71a65b354957490cde673f9f3f485a2441cf27a5091d19f2",
+        "source_id": "example-2",
+        "task_sha256": "bfe3b61a01368002118a8322b439ff4724b21d500797bc6cece44ce053e62884",
+        "session_model": "GPT-5",
+        "repo_sha256": null,
+        "task_kind": "short_form",
+        "language": "und",
+        "tokens": 61,
+        "tier": 1,
+        "reasons": [
+          "final report",
+          "final stretch 12 tokens",
+          "human turns 1",
+          "conversation tokens 52",
+          "bucket: family=gpt-5-or-6, repository=none, kind=short_form, language=und, length=under 4k",
+          "round 1"
+        ]
+      }
+    ]
+  },
+  "haystack_candidates": {
+    "counts": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "picks": []
+  }
+}

@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"gggggggg-7777-4777-8777-777777777777","uuid":"NOT-A-UUID","timestamp":"2026-02-05T09:20:00.000Z","isSidechain":false,"message":{"role":"user","content":"Too long, under a uuid that is none."}}
+{"type":"user","sessionId":"gggggggg-7777-4777-8777-777777777777","uuid":"0e070002-0000-4000-8000-000000000000","timestamp":"2026-02-05T09:21:00","isSidechain":false,"message":{"role":"user","content":"Too long, at a time with no zone."}}

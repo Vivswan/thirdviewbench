@@ -1,0 +1,4 @@
+run.atif.jsonl was written by the verbatim npm package at 0.0.1-main.155.20261230.g52332a2 (its dist-tag next on 2026-12-30), once, outside the checkout:
+  verbatim from claude-code --home home --out run.atif.jsonl
+over the hand-written four-row Claude Code session under home/ (a user text, an assistant tool_use, the user's tool_result, an assistant text; example names and paths only).
+One substitution in this copy: verbatim's own extension namespace key, which names its owner's account, reads com.example.verbatim here; every other byte is as written.

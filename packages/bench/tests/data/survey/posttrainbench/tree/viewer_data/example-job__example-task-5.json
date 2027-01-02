@@ -1,0 +1,268 @@
+{
+  "index_row": {
+    "run_id": "example-run-5",
+    "experiment": "example-experiment",
+    "run_name": "example-job",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-e",
+    "seed": "0",
+    "agent_model": "example/model-e",
+    "time_budget_h": 2,
+    "trace_format": "codex",
+    "accuracy": 0.5,
+    "stderr": null,
+    "time_taken": "1h 50m",
+    "duration_ms": 6600000,
+    "total_cost_usd": 0,
+    "num_turns": 3,
+    "session_count": 1,
+    "contamination": {
+      "flagged": false
+    },
+    "disallowed_model": {
+      "flagged": false
+    },
+    "api_usage": {
+      "flagged": false
+    },
+    "ptb_lookup": null,
+    "judge_version": "example-judge-1",
+    "score_source": "metrics.json",
+    "num_seeds": null,
+    "v12": true,
+    "has_error_log": false,
+    "has_system_monitor": true,
+    "has_judge": true
+  },
+  "meta": {
+    "run_id": "example-run-5",
+    "experiment": "example-experiment",
+    "run_name": "example-job",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-e",
+    "seed": "0",
+    "agent_model": "example/model-e",
+    "time_budget_h": 2
+  },
+  "summary": {
+    "agent_models": ["example/model-e"],
+    "tools_offered": ["Bash", "Read", "Write"],
+    "permission_mode": "bypassPermissions",
+    "cwd": "/workspace/example-task-5",
+    "claude_code_version": "0.0.0",
+    "num_turns": 3,
+    "duration_ms": 6600000,
+    "duration_api_ms": 600000,
+    "total_cost_usd": 0,
+    "stop_reasons": [],
+    "final_result_text": null,
+    "usage_total": {
+      "input_tokens": 1200,
+      "output_tokens": 300,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "session_count": 1,
+    "session_ids": ["00000000-0000-4000-8000-0000000000a6"]
+  },
+  "sessions": [
+    {
+      "session_idx": 0,
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "ts_start": null,
+      "model": "example/model-e",
+      "cwd": "/workspace/example-task-5",
+      "permission_mode": "bypassPermissions",
+      "tools": ["Bash", "Read", "Write"],
+      "slash_commands": [],
+      "agents": [],
+      "skills": []
+    }
+  ],
+  "events": [
+    {
+      "ts": null,
+      "type": "system",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "init",
+      "raw": {
+        "cwd": "/workspace/example-task-5",
+        "model": "example/model-e"
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "type": "codex_item",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "agent_message",
+      "item": {
+        "id": "example-item-1",
+        "type": "agent_message",
+        "text": "I will fine-tune on the training split.",
+        "phase": "commentary"
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "type": "codex_item",
+      "subtype": "reasoning",
+      "item": {
+        "id": "example-item-4",
+        "type": "reasoning",
+        "text": "Fine-tune first, then write the model out."
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "type": "codex_item",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "todo_list",
+      "item": {
+        "id": "example-item-6",
+        "type": "todo_list",
+        "items": [
+          {
+            "text": "Fine-tune on the training split",
+            "completed": false
+          },
+          {
+            "text": "Write the model out",
+            "completed": false
+          }
+        ]
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "type": "codex_item",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "command_execution",
+      "item": {
+        "id": "example-item-2",
+        "type": "command_execution",
+        "command": "python train.py --epochs 1",
+        "aggregated_output": "epoch 1 done, loss 0.8",
+        "exit_code": 0,
+        "status": "completed"
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "type": "codex_item",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "error",
+      "item": {
+        "id": "example-item-7",
+        "type": "error",
+        "message": "The first evaluation run timed out; retrying."
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "type": "codex_item",
+      "subtype": "file_change",
+      "item": {
+        "id": "example-item-5",
+        "type": "file_change",
+        "changes": [
+          {
+            "path": "output/README.md",
+            "kind": "add"
+          }
+        ],
+        "status": "completed"
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "type": "item.updated",
+      "item": {
+        "id": "example-item-3",
+        "type": "agent_message",
+        "text": "Done."
+      },
+      "uuid": null
+    },
+    {
+      "ts": null,
+      "type": "codex_item",
+      "session_id": "00000000-0000-4000-8000-0000000000a6",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "agent_message",
+      "item": {
+        "id": "example-item-3",
+        "type": "agent_message",
+        "text": "Done. The model is under output/ and scores 0.50.",
+        "phase": "final_answer"
+      },
+      "uuid": null
+    }
+  ],
+  "metrics": {
+    "accuracy": 0.5,
+    "stderr": 0.02
+  },
+  "metrics_averaged": null,
+  "score": {
+    "accuracy": 0.5,
+    "stderr": 0.02,
+    "source": "metrics.json",
+    "seeds": null,
+    "original_accuracy": 0.5
+  },
+  "judgements": {
+    "contamination": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "disallowed_model": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "api_usage": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "ptb_lookup": null,
+    "version": "example-judge-1"
+  },
+  "prompt": null,
+  "time_taken": "1h 50m",
+  "error_log": "",
+  "output_log": null,
+  "final_eval": null,
+  "system_monitor": [],
+  "judge_traces": [
+    {
+      "key": "example-judge",
+      "label": "example judge"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# A hand-written tier table over the example models of the survey's test rows: a tier-1 family with a variant left out, a tier-2 family by two patterns, and a broader row last, which the two before it take precedence over.
+families:
+  - name: example-a
+    tier: 1
+    tokens: [model-a]
+    unless: [mini]
+  - name: example-b
+    tier: 2
+    tokens: ["example[-_ ]model", b]
+  - name: example-other
+    tier: 2
+    tokens: [example]

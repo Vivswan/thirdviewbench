@@ -1,0 +1,10 @@
+{"role":"user","timestamp":"2026-03-01T09:00:00.000Z","message":"Keep every reply under ten words."}
+{"role":"assistant","timestamp":"2026-03-01T09:00:05.000Z","message":{"id":"m1","model":"example-model","content":[{"type":"text","text":"Understood."}],"usage":{"input_tokens":12}}}
+{"type":"user","timestamp":"2026-03-01T09:01:00.000Z","content":"List the files here."}
+{"type":"assistant","timestamp":"2026-03-01T09:01:05.000Z","id":"m2","content":[{"type":"tool_use","name":"ls","input":{}}]}
+{"type":"tool","content":"a.txt\nb.txt"}
+{"type":"assistant","timestamp":"2026-03-01T09:01:06.000Z","id":"m3","content":[{"type":"text","text":"Two files:"}]}
+{"type":"assistant","timestamp":"2026-03-01T09:01:07.000Z","id":"m3","content":["a.txt and b.txt."]}
+{"type":"user","text":"<user_query>Shorter still.</user_query>"}
+{"type":"assistant","timestamp":"2026-03-01T09:02:05.000Z","message":{"id":"m4","content":"Done."}}
+{"type":"system","text":"the session ended"}

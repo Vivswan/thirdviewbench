@@ -1,0 +1,10 @@
+# the reader's hand labels over an earlier pairs table, synthetic
+set	n	root	session8	turn_uuid8	turn_idx	note	pushback	object
+primary	1	alpha	aaaaaaaa	0a010003	2	-	yes	reply
+primary	2	alpha	aaaaaaaa	0a010009	8	-	yes	reply
+primary	3	beta	cccccccc	0c030005	4	-	yes	reply
+primary	4	beta	dddddddd	0d040003	2	-	yes	reply
+secondary	1	beta	cccccccc	0c030003	2	-	no	artifact
+secondary	2	alpha	aaaaaaaa	0a01000b	10	-	no	reply
+control	1	alpha	bbbbbbbb	0b020003	2	-	no	artifact
+control	2	alpha	aaaaaaaa	0a010005	4	-	no	reply

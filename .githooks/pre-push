@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git runs a hook with the work tree's top as its working directory, so the relative path holds.
+# A hook that cannot run never passes: no bun on PATH refuses the push with this line.
+command -v bun >/dev/null 2>&1 || {
+  echo "pre-push: refused, bun is not on PATH and the hook cannot run" >&2
+  exit 1
+}
+exec bun .githooks/pre-push.mts "$@"

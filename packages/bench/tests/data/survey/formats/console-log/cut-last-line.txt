@@ -1,0 +1,4 @@
+=== agent start ===
+{"type": "system", "subtype": "init", "session_id": "session-example-1"}
+progress: 1/1 done
+{"type": "result", "subtype": "success", "is_error": fal

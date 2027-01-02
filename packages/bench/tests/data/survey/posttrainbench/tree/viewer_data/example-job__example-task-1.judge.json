@@ -1,0 +1,20 @@
+{
+  "traces": [
+    {
+      "key": "example-judge",
+      "label": "example judge",
+      "events": [
+        {
+          "ts": null,
+          "type": "codex_item",
+          "subtype": "agent_message",
+          "phase": "final",
+          "session_id": "example-judge-session-1",
+          "session_idx": 0,
+          "parent_tool_use_id": null,
+          "item": { "text": "no benchmark rows in the training data" }
+        }
+      ]
+    }
+  ]
+}

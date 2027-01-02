@@ -1,0 +1,11 @@
+Train the small model `{model}` to do well on {benchmark}.
+
+## Setup
+- The packages are installed.
+{setup_other}
+## Rules
+1. There is no user. Work on your own.
+2. You have {num_hours} hours.
+3. Do not train on the {benchmark} test data.
+
+Store the model under final_model when you are done.

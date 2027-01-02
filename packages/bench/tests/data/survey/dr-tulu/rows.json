@@ -1,0 +1,48 @@
+[
+  {
+    "id": "example-1",
+    "source": "openscholar",
+    "source_id": "example-source-1",
+    "type": "long_form",
+    "question": "What is known about the example effect in small samples?",
+    "num_tool_calls": 1,
+    "tokenized_length": 212,
+    "conversations": [
+      {
+        "role": "system",
+        "content": "You are a research assistant. Call a tool as <call_tool name=\"google_search\">your query</call_tool>, then answer inside <answer>...</answer> with <cite id=\"...\">...</cite> spans on the sources you read."
+      },
+      {
+        "role": "user",
+        "content": "What is known about the example effect in small samples?"
+      },
+      {
+        "role": "assistant",
+        "content": "<think>The question asks what is known about the example effect in small samples. Search first.</think>\n<call_tool name=\"google_search\" num=\"2\" gl=\"us\">example effect small samples</call_tool>\n<tool_output>\n<snippet id=\"s1\">A review of the example effect finds it shrinks as samples grow.</snippet>\n<snippet id=\"s2\">Two reviews find no example effect below thirty cases.</snippet>\n</tool_output>\n<think>Two snippets agree. Answer with citations.</think>\n<answer>The example effect shrinks as the sample grows <cite id=\"s1\">and two reviews find none below thirty cases</cite>.</answer>"
+      }
+    ]
+  },
+  {
+    "id": "example-2",
+    "source": "searcharena",
+    "source_id": "example-source-2",
+    "type": "short_form",
+    "question": "In which year did the example bridge open?",
+    "num_tool_calls": 2,
+    "tokenized_length": 198,
+    "conversations": [
+      {
+        "role": "system",
+        "content": "You are a research assistant. Call a tool as <call_tool name=\"google_search\">your query</call_tool>, then answer inside <answer>...</answer> with <cite id=\"...\">...</cite> spans on the sources you read."
+      },
+      {
+        "role": "user",
+        "content": "In which year did the example bridge open?"
+      },
+      {
+        "role": "assistant",
+        "content": "<think>Find the opening year of the example bridge.</think>\n<call_tool name=\"snippet_search\" limit=\"3\" year=\"1930-1935\">example bridge opening year</call_tool>\n<tool_output></tool_output>\n<think>Nothing came back. Browse the example page.</think>\n<call_tool name=\"browse_webpage\">https://example.com/example-bridge</call_tool>\n<tool_output>\n<snippet id=\"s1\">The example bridge opened to traffic in 1932.</snippet>\n</tool_output>\n<think>One source names the year.</think>\n<answer>The example bridge opened in 1932 <cite id=\"s1\">according to the example page</cite>.</answer>"
+      }
+    ]
+  }
+]

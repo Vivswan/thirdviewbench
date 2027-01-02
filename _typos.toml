@@ -1,0 +1,19 @@
+# The repository's own typos allowlist; the fleet's action layers its own over it.
+# The general profiles quote the GOV.UK guide's suffix "'-ment'", which typos reads as meant.
+[default]
+extend-ignore-re = ["'-ment'"]
+
+# The hand-written ids whose hex runs typos reads as words, each exempt by its exact text and nothing beside it:
+# no pattern, since a pattern wide enough for a hash hides a misspelling inside any identifier that fits it.
+[default.extend-identifiers]
+14ba508ca960 = "14ba508ca960"
+358108180d9f1ba4 = "358108180d9f1ba4"
+438ba72f95b7 = "438ba72f95b7"
+6614ba81ec93447e = "6614ba81ec93447e"
+709ba2d5 = "709ba2d5"
+782c7ede843129c2 = "782c7ede843129c2"
+8f10d8ba8466e5ed = "8f10d8ba8466e5ed"
+ba7816bf8f01 = "ba7816bf8f01"
+caf65dda77a532be = "caf65dda77a532be"
+dbe197781512 = "dbe197781512"
+ded79a845d858c03 = "ded79a845d858c03"

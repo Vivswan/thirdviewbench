@@ -1,0 +1,29 @@
+{
+  "source": "example-chat-documents",
+  "registry": "public",
+  "tokenizer": "words",
+  "runs": {
+    "count": 4,
+    "tokens": {
+      "median": 31,
+      "p90": 56,
+      "max": 56
+    },
+    "human_turns": {
+      "median": 2,
+      "max": 2
+    }
+  },
+  "pool": {
+    "count": 3,
+    "tokens": {
+      "median": 35,
+      "p90": 56,
+      "max": 56
+    },
+    "human_turns": {
+      "median": 2,
+      "max": 2
+    }
+  }
+}

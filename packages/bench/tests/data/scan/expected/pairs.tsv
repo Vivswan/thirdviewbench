@@ -1,0 +1,8 @@
+timestamp	root	session	turn_idx	turn_uuid8	utterance_hash	match	copies	keys	set	n	pushback	object
+2026-02-03T10:01:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	2	0a010003	9e560bbcdc09	pfull	1	too long				
+2026-02-03T10:11:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	8	0a010009	72dcec452dd3	pfull	1	too long,wall of text				
+2026-02-03T10:12:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	10	0a01000b	1ce8316d4399	pfull	2	too long				
+2026-02-04T11:05:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	6	0b020007	3b06d1b14a79	pfull	1	too long				
+2026-02-04T11:07:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	10	0b02000b	c0eb11e1e222	pfull	1	too long				
+2026-02-04T11:08:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	12	0b02000d	2e58f41bc090	pfull	1	too long				
+2026-02-10T12:01:00.000Z	beta	cccccccc-3333-4333-8333-333333333333	2	0c030003	1c16161ef70a	pfull	2	too long				

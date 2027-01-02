@@ -1,0 +1,38 @@
+{
+  "name": "thirdviewbench-gateway",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The two bun workers the Python command drives, sessions and render, one JSON Lines stream in and one out each, with the modules they share.",
+  "type": "module",
+  "exports": {
+    "./render": "./src/render/replies.mts",
+    "./sessions": "./src/sessions/records.mts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/pngjs": "6.0.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "pngjs": "7.0.0"
+  },
+  "dependencies": {
+    "@streamdown/code": "2.0.2",
+    "@streamdown/math": "1.1.0",
+    "@streamdown/mermaid": "2.0.0",
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1",
+    "bun-plugin-tailwind": "0.1.2",
+    "commander": "15.1.0",
+    "json-schema-to-ts": "3.1.1",
+    "katex": "0.19.5",
+    "mermaid": "13.0.0",
+    "playwright": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "shiki": "4.8.3",
+    "streamdown": "2.8.4",
+    "tailwindcss": "4.3.5"
+  }
+}

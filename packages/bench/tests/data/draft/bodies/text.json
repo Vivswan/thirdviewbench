@@ -1,0 +1,14 @@
+{
+  "model": "example-chat-model",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You write search queries, one per line."
+    },
+    {
+      "role": "user",
+      "content": "Three queries about rules on reply length."
+    }
+  ],
+  "max_completion_tokens": 64
+}

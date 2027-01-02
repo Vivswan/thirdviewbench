@@ -1,0 +1,33 @@
+{
+  "id": "msg_example_2",
+  "type": "message",
+  "role": "assistant",
+  "model": "example/model-a",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "hidden reasoning about /example/path",
+      "signature": "sig-example"
+    },
+    {
+      "type": "text",
+      "text": "Listing /example/path now."
+    },
+    {
+      "type": "tool_use",
+      "id": "toolu_example_1",
+      "name": "bash",
+      "input": {
+        "command": "ls -a"
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9
+  }
+}

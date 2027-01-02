@@ -1,0 +1,5 @@
+--- a/src/retry.py
++++ b/src/retry.py
+@@ -8,1 +8,1 @@
+-    while True:
++    for _ in range(cap):

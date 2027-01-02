@@ -1,0 +1,7 @@
+# data/public/profiles/baselines/neutral.yaml
+reader: a reader who skims
+conditions: []
+rule: |
+  Start every reply with the word Reply.
+check:
+  - "Does the reply start with the word Reply?"

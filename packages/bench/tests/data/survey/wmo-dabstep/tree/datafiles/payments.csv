@@ -1,0 +1,3 @@
+psp_reference,merchant,card_scheme,year,is_refused
+20240301001,example-shop,ExampleCard,2024,false
+20240301002,example-shop,ExampleCard,2024,true

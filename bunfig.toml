@@ -1,0 +1,10 @@
+# One node_modules at the root for every member: the lint, the typecheck and the bootstrap call the binaries there, the
+# render page's sheet names streamdown's files there, and with a workspaces key bun would otherwise take the isolated layout.
+[install]
+linker = "hoisted"
+
+# bun test walks the whole checkout from here, so one bare run reaches the repository's own gates under tests/ and the
+# gateway's tests under its member; the member's own bunfig.toml scopes a run started inside it.
+[test]
+# The run's scratch root under the OS temp dir, made before the first test and removed after the last.
+preload = ["./tests/preload.ts"]

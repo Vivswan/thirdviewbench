@@ -1,0 +1,10 @@
+session: example-source/5cfa020cc24c056912cd804578b781e217303342acdca94c5e9eb3387c7ac239
+queries:
+  - prompt: Rename it back.
+    kind: normal
+    author:
+      kind: human
+    facts:
+      - text: Names the branch.
+        author:
+          kind: dataset

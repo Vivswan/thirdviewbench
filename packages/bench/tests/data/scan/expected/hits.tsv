@@ -1,0 +1,14 @@
+timestamp	root	session	keys	prefix
+2026-02-03T10:01:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	too long	Too long. Give me the short list; the passphrase is hunter-orange-42.
+2026-02-03T10:05:00.000Z	alpha	agent-0a0a0a0a	too long	Shorten the release notes, the draft is too long.
+2026-02-03T10:11:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	too long,wall of text	This is a wall of text. Too long again, give me the parts as a list.
+2026-02-03T10:12:00.000Z	alpha	aaaaaaaa-1111-4111-8111-111111111111	too long	Still too long.
+2026-02-03T10:15:00.000Z	beta	dddddddd-4444-4444-8444-444444444444	too long	Still too long.
+2026-02-04T11:00:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	wall of text	Fix the wall of text in the intro of the report.
+2026-02-04T11:01:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	too long	You are the reviewer now. Too long, cut the intro again.
+2026-02-04T11:02:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	too long	This session is being continued from a previous conversation that ran out of context. The summary said the intro was too long.
+2026-02-04T11:05:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	too long	Too long. Trim the summary to the two findings.
+2026-02-04T11:07:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	too long	Too long still, [nl] one line.
+2026-02-04T11:08:00.000Z	alpha	bbbbbbbb-2222-4222-8222-222222222222	too long	Still too long!
+2026-02-10T12:01:00.000Z	beta	cccccccc-3333-4333-8333-333333333333	too long	Too long, make it three lines.
+2026-02-10T12:01:30.000Z	beta	cccccccc-3333-4333-8333-333333333333	too long	Too long, make it three lines please.

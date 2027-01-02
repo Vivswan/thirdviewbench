@@ -1,0 +1,37 @@
+{
+  "key": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+  "context": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+  "endpoint": "example",
+  "model": "stand-in-model",
+  "code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  },
+  "sampling": {
+    "temperature": 0.0,
+    "max_output_tokens": null
+  },
+  "mode": "replay",
+  "tool_turns": "tool",
+  "reasoning": "none",
+  "rule": null,
+  "positions": [
+    {
+      "kind": "baseline",
+      "session_sha256": "af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af46",
+      "query": 1,
+      "family": "start",
+      "distance": 0
+    }
+  ],
+  "reply": "Here is the list:\n- test_a.py\n- test_b.py",
+  "nudge": null,
+  "usage": {
+    "input_tokens": 140,
+    "output_tokens": 16
+  },
+  "model_version": "stand-in-model-2026-12",
+  "calls": 1,
+  "attempts": 1,
+  "failure": null
+}

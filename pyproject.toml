@@ -1,0 +1,51 @@
+# The uv workspace: packages/bench holds the Python project (its pyproject.toml carries the project table, the script entry
+# and the build backend); this root holds the workspace, the dev group that installs the member, and the settings pytest
+# and ruff read from the root, ruff through the managed ruff.toml beside this file.
+[tool.uv.workspace]
+members = ["packages/bench"]
+
+[tool.uv.sources]
+thirdviewbench = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "thirdviewbench",
+    "hypothesis>=6.179.0",
+    "pytest>=9",
+    "pytest-split>=0.11",
+    "pytest-xdist>=3.9",
+    "ty>=1.5.0",
+]
+
+# pytest walks the whole tree, ignored folders included, so the tests' own folder is named.
+[tool.pytest.ini_options]
+testpaths = ["packages/bench/tests"]
+# The tests' own helpers import as helpers.<module> under every import mode, importlib's included, which adds nothing to the path itself.
+pythonpath = ["packages/bench/tests"]
+# For the suite's own default root under the run's root of tests/conftest.py: pytest keeps no tmp_path folder there past the session, and the root goes with the config. A --basetemp the caller gives is pytest's to clear before the next run.
+tmp_path_retention_policy = "none"
+
+[tool.ruff]
+# A workspace root without a [project] table gives ruff no requires-python to read, so the member's floor is named here.
+target-version = "py315"
+# The package's folder, beside the root, so thirdviewbench sorts as first-party where a root src/ once made it so.
+src = [".", "packages/bench/src"]
+
+[tool.ruff.lint]
+# DOC501 (a raised class the docstring's Raises section lacks) is a preview rule. Preview is on for the explicit codes alone, so no other preview rule joins by prefix.
+preview = true
+explicit-preview-rules = true
+# Preview also widens ruff's default set by stable rules. PT012, a raises block of several statements, has findings in tests/ whose fix changes what each block covers: a sweep of its own.
+ignore = ["PT012"]
+# A wildcard import binds names no census can read; the fleet's floor on ruff 0.17 leaves F403 and F405 unselected.
+# Preview's default set drops S102, the exec call, so it is kept by name and the stable check holds.
+extend-select = ["F403", "F405", "DOC501", "D1", "S102"]
+
+[tool.ruff.lint.per-file-ignores]
+# The walk's thread hands whatever ended it to the consumer, which raises it once the sessions in flight end.
+"packages/bench/src/thirdviewbench/data/audit/parallel.py" = ["BLE001"]
+# The denial scan's one handler: whatever ends it is one `scan: <kind>` line and exit 2 for the hook, never a traceback.
+"packages/bench/src/thirdviewbench/hooks/denial_pins.py" = ["BLE001"]
+# The format readers alone are held to both: DOC501 reads a documented definition's raises against its Raises section, and D1 makes every public definition carry a docstring.
+# The definitions D1 exempts are tests/test_survey_formats.py's census; the rest of the tree is not documented to either yet.
+"!packages/bench/src/thirdviewbench/data/survey/sources/formats/*.py" = ["DOC501", "D1"]

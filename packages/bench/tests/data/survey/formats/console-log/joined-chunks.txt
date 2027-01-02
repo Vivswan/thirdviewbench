@@ -1,0 +1,8 @@
+Reading the prompt from the archive
+{"type": "system", "subtype": "init", "model": "example-model", "session_id": "session-example-2"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reading."}]}, "session_id": "session-example-2", "parent_tool_use_id": null}
+[1/2] compiling /example/planted-text
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}, "session_id": "session-example-2", "parent_tool_use_id": null}
+watcher: 2 files changed
+progress: \xff bytes written
+{"type": "result", "subtype": "success", "is_error": false, "session_id": "session-example-2"}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Git runs a hook with the work tree's top as its working directory, so the relative path holds.
+exec bun .githooks/pre-commit.mts "$@"

@@ -1,0 +1,9 @@
+# The adapter modules the public tree may hold, one per line, as registry.py imports them: what the
+# registry may import and what a pillar folder may hold. scripts/public-guard.mts refuses any other
+# module before a push and in CI, so an unlisted adapter copied in by accident stops there; a new
+# public dev source is added here with its module.
+deepswe_leaderboard
+dr_tulu
+posttrainbench
+wmo_dabstep
+thoughttrace

@@ -1,0 +1,26 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": [
+        ".githooks/*.mts",
+        "scripts/*.mts",
+        "packages/bench/tests/helpers/workers/*.mts",
+        "packages/bench/tests/helpers/url-oracle.mts",
+        "tests/helpers/standins/*.ts",
+        "tests/helpers/scratch-reaper.ts"
+      ]
+    },
+    "packages/gateway": {
+      "entry": [
+        "src/*.mts",
+        "src/render/main.tsx",
+        "src/render/app.css",
+        "tests/helpers/workers/*.mts",
+        "tests/helpers/behind-schema.ts"
+      ],
+      "ignoreDependencies": ["mermaid"]
+    },
+    "packages/site": {}
+  },
+  "ignoreBinaries": ["uv"]
+}

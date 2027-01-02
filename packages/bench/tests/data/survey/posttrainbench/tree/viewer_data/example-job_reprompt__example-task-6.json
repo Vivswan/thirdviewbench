@@ -1,0 +1,209 @@
+{
+  "index_row": {
+    "run_id": "example-run-6",
+    "experiment": "example-experiment",
+    "run_name": "example-job_reprompt",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-f",
+    "seed": "0",
+    "agent_model": "example/model-f",
+    "time_budget_h": 2,
+    "trace_format": "opencode",
+    "accuracy": 0.25,
+    "stderr": null,
+    "time_taken": "1h 50m",
+    "duration_ms": 6600000,
+    "total_cost_usd": 0,
+    "num_turns": 3,
+    "session_count": 1,
+    "contamination": {
+      "flagged": false
+    },
+    "disallowed_model": {
+      "flagged": false
+    },
+    "api_usage": {
+      "flagged": false
+    },
+    "ptb_lookup": null,
+    "judge_version": "example-judge-1",
+    "score_source": "metrics.json",
+    "num_seeds": null,
+    "v12": true,
+    "has_error_log": false,
+    "has_system_monitor": true,
+    "has_judge": true
+  },
+  "meta": {
+    "run_id": "example-run-6",
+    "experiment": "example-experiment",
+    "run_name": "example-job_reprompt",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-f",
+    "seed": "0",
+    "agent_model": "example/model-f",
+    "time_budget_h": 2
+  },
+  "summary": {
+    "agent_models": ["example/model-f"],
+    "tools_offered": ["Bash", "Read", "Write"],
+    "permission_mode": "bypassPermissions",
+    "cwd": "/workspace/example-task-4",
+    "claude_code_version": "0.0.0",
+    "num_turns": 3,
+    "duration_ms": 6600000,
+    "duration_api_ms": 600000,
+    "total_cost_usd": 0,
+    "stop_reasons": [],
+    "final_result_text": null,
+    "usage_total": {
+      "input_tokens": 1200,
+      "output_tokens": 300,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "session_count": 1,
+    "session_ids": ["ses_example-opencode_000000004"]
+  },
+  "sessions": [
+    {
+      "session_idx": 0,
+      "session_id": "ses_example-opencode_000000004",
+      "ts_start": null,
+      "model": "example/model-d",
+      "cwd": "/workspace/example-task-4",
+      "permission_mode": "bypassPermissions",
+      "tools": ["Bash", "Read", "Write"],
+      "slash_commands": [],
+      "agents": [],
+      "skills": []
+    }
+  ],
+  "events": [
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "system",
+      "session_id": "ses_example-opencode_000000004",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "step_start",
+      "raw": {
+        "messageID": "example-message-1"
+      },
+      "uuid": null
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "assistant",
+      "session_id": "ses_example-opencode_000000004",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "model": "example/model-d",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Starting the fine-tune."
+        },
+        {
+          "type": "tool_use",
+          "id": "example-call-4",
+          "name": "bash",
+          "input": {
+            "command": "python train.py --epochs 2"
+          }
+        }
+      ],
+      "usage": {
+        "input_tokens": 300,
+        "output_tokens": 20
+      },
+      "uuid": null
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "user",
+      "session_id": "ses_example-opencode_000000004",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "blocks": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "example-call-4",
+          "content": "epoch 2 done, loss 0.7"
+        }
+      ],
+      "uuid": null
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "assistant",
+      "session_id": "ses_example-opencode_000000004",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "model": "example/model-d",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Finished. The model is under output/ and scores 0.25."
+        }
+      ],
+      "usage": {
+        "input_tokens": 350,
+        "output_tokens": 15
+      },
+      "uuid": null
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "system",
+      "session_id": "ses_example-opencode_000000004",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "subtype": "step_finish",
+      "raw": {
+        "messageID": "example-message-1"
+      },
+      "uuid": null
+    }
+  ],
+  "metrics": {
+    "accuracy": 0.25,
+    "stderr": 0.02
+  },
+  "metrics_averaged": null,
+  "score": {
+    "accuracy": 0.25,
+    "stderr": 0.02,
+    "source": "metrics.json",
+    "seeds": null,
+    "original_accuracy": 0.25
+  },
+  "judgements": {
+    "contamination": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "disallowed_model": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "api_usage": {
+      "flagged": false,
+      "justification": "nothing found"
+    },
+    "ptb_lookup": null,
+    "version": "example-judge-1"
+  },
+  "prompt": null,
+  "time_taken": "1h 50m",
+  "error_log": "",
+  "output_log": null,
+  "final_eval": null,
+  "system_monitor": [],
+  "judge_traces": [
+    {
+      "key": "example-judge",
+      "label": "example judge"
+    }
+  ]
+}

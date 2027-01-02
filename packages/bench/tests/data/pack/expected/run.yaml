@@ -1,0 +1,94 @@
+tier: public
+plan:
+  harness: replay
+  tier_sha256: fed0b7ac12b53bf21e4582933bb471f706257f685a0c2c6f5483572922c0e7cc
+  seed: 7
+  tokenizer: words
+  stored_truncation:
+    name: head_tail
+    version: 2
+    threshold: 40000
+    head: 20000
+    tail: 20000
+  tool_output_truncation:
+    name: head_tail
+    version: 2
+    threshold: 40000
+    head: 20000
+    tail: 20000
+  setting: agentic
+  selection:
+    kind: count
+    trajectories: 1
+  trajectories:
+    - af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af46
+  queries: 1
+  rule:
+    name: example/rules
+    hash: 4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d
+  rule_hashes:
+    short: 5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e
+  nudge_sha256: 6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e
+  directions:
+    - against
+  forms:
+    - short
+  placements:
+    - system
+  distances:
+    - 0
+  models:
+    - example:stand-in-model
+  endpoints:
+    - example
+  sampling:
+    temperature: 0.0
+    max_output_tokens: null
+  rate:
+    parallel: 4
+    parallel_cap: 16
+    retries: 5
+    timeout_seconds: null
+    backoff_seconds: 0.5
+    backoff_cap_seconds: 8.0
+  tool_turns: tool
+  reasoning: none
+  code:
+    kind: tree
+    id: c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de
+  cells: 1
+  contexts: 1
+  baselines: 1
+  stored: 0
+  calls:
+    generations: 1
+    baselines: 1
+    nudge_allowance: 2
+    total: 4
+  input_tokens: 300
+  max_calls: 100
+trajectories:
+  tier_sha256: fed0b7ac12b53bf21e4582933bb471f706257f685a0c2c6f5483572922c0e7cc
+  seed: 7
+  setting: agentic
+  selection:
+    kind: count
+    trajectories: 1
+  trajectories:
+    - session: example-agent/af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af469d9e44b3af46
+      tokens: 120
+      queries: 1
+      haystack:
+        - example-agent/c7972f353ab6c7972f353ab6c7972f353ab6c7972f353ab6c7972f353ab6c797
+models:
+  - endpoint: example
+    model: stand-in-model
+    generated: 2
+    skipped: 0
+    failed: 0
+    nudged: 0
+    calls: 2
+    attempts: 2
+    usage:
+      input_tokens: 300
+      output_tokens: 24

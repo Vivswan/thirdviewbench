@@ -1,0 +1,53 @@
+# The survey's model tier table: the families in precedence order, the first row whose tokens a
+# model string carries, and none of whose unless patterns it holds, placing the model. Tier 1 is
+# frontier, tier 2 strong open or mid, and every other model is tier 3. A row's tokens are the
+# spellings the sources carry, a codename bare where an agent names its model so. The shape and the
+# match rule are survey/tiers.py's; `survey --tiers FILE` replaces this table whole.
+families:
+  - name: claude-opus
+    tier: 1
+    tokens: [opus]
+  - name: claude-sonnet
+    tier: 1
+    tokens: [claude, sonnet]
+  - name: claude-fable
+    tier: 1
+    tokens: [fable]
+  - name: gpt-5-or-6
+    tier: 1
+    tokens: ["gpt[-_ ]?[56]"]
+    unless: [mini, nano]
+  - name: gemini-pro
+    tier: 1
+    tokens: [gemini, pro]
+  - name: gemini-4
+    tier: 1
+    tokens: ["gemini[-_ ]4"]
+    unless: [flash]
+  - name: deepseek
+    tier: 2
+    tokens: [deepseek]
+  - name: qwen3
+    tier: 2
+    tokens: ["qwen[-_ ]?3"]
+  - name: kimi
+    tier: 2
+    tokens: [kimi]
+  - name: glm
+    tier: 2
+    tokens: [glm]
+  - name: claude-haiku
+    tier: 2
+    tokens: [claude, haiku]
+  - name: gpt-mini-or-nano
+    tier: 2
+    tokens: ["gpt[-_ ]?[56]", "mini|nano"]
+  - name: gemini-flash
+    tier: 2
+    tokens: [gemini, flash]
+  - name: minimax
+    tier: 2
+    tokens: [minimax]
+  - name: grok
+    tier: 2
+    tokens: [grok]

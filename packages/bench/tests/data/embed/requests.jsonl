@@ -1,0 +1,3 @@
+{"id":"e-1","texts":["Keep every reply under ten words."],"model":null,"dimensions":null}
+{"id":"e-2","texts":["Here is a detailed walkthrough of the three options."],"model":"example-sized-embedding-model","dimensions":4}
+{"id":"e-3","texts":["First of three.","Second of three.","Third of three."],"model":null,"dimensions":null}

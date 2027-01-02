@@ -1,0 +1,49 @@
+[project]
+name = "thirdviewbench"
+version = "0.0.0"
+description = "A benchmark that measures whether a language model keeps a reader's format rule across a long session, scored from the human's view of the rendered reply."
+authors = [
+    { name = "Vivswan Shah", email = "58091053+Vivswan@users.noreply.github.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "ada-url>=4.1.2",
+    "anthropic>=2.25.0",
+    "anyio>=4.17",
+    "httpx2>=2.18",
+    "huggingface-hub>=2.8",
+    "idna>=3.22",
+    "ijson>=3.6.0",
+    "jsonschema>=4.26.0",
+    "markdown-it-py>=4.4.0",
+    "mimesis==23.0.0",
+    "numpy>=2",
+    "openai>=3.76.1",
+    "parsimonious>=0.11.0",
+    "publicsuffixlist>=1.1.2.20261224",
+    "pyarrow>=22",
+    "pydantic>=2.14",
+    "pyyaml>=6.0.5",
+    "referencing>=0.37.0",
+    "regex>=2026.12.32",
+    "tenacity>=9.2.1",
+    "tiktoken>=0.12",
+]
+
+[project.scripts]
+thirdviewbench = "thirdviewbench.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+# `uv run` from this member syncs the member's own groups, never the root's: the ty gate's `uv run ty check src/ tests/`
+# from here (checks.yml, package.json's typecheck:python) finds ty, and the tests' imports ty resolves, through this
+# group in a fresh environment too. The root's group keeps the runners (pytest-split, pytest-xdist) the root's pytest uses.
+[dependency-groups]
+dev = ["hypothesis>=6.179.0", "pytest>=9", "ty>=1.5.0"]
+
+# The diagnostics the tree carried when ty's gate turned on, shrunk by one cleanup commit per package; the file and this key go when it is empty.
+# ty reads the nearest pyproject.toml above its working directory, so the gate runs from this member and the baseline sits beside it.
+[tool.ty]
+baseline = "ty-baseline.json"

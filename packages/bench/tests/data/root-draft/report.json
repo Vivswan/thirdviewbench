@@ -1,0 +1,195 @@
+{
+  "settings": {
+    "seed": 0,
+    "drafters": [
+      "example:drafter-a",
+      "example:drafter-b",
+      "example:drafter-c"
+    ],
+    "reasoning": "medium",
+    "candidates": 2,
+    "scorers": [
+      "example:scorer-a",
+      "example:scorer-b"
+    ],
+    "pilot_scorers": [],
+    "embedder": "example:embedder-model",
+    "endpoints": [
+      "example"
+    ],
+    "score": 0.5,
+    "similarity": 0.9,
+    "queries": 5,
+    "facts": 2,
+    "redraft": 1,
+    "tokenizer": "words",
+    "tool_output_truncation": {
+      "name": "head_tail",
+      "version": 2,
+      "threshold": 40000,
+      "head": 20000,
+      "tail": 20000
+    },
+    "scrub_list": null,
+    "log_format": "claude-code",
+    "relay_patterns": {
+      "source": "none"
+    },
+    "source": "reader",
+    "picks": null,
+    "prompts": "604035fa0880fc878f865b5decc1ac09329c450db2c9bffa51607b7b8b58f90b",
+    "workers": 1,
+    "ramp_start": 8,
+    "window": 1,
+    "retries": 2,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "limit": null,
+    "max_calls": null,
+    "dry_run": false,
+    "code": {
+      "kind": "tree",
+      "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+    }
+  },
+  "logs": 2,
+  "sessions": 2,
+  "done": 0,
+  "selected": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  ],
+  "kept": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  ],
+  "stacked": [],
+  "dropped": {},
+  "failed": [],
+  "scorer_failures": {},
+  "refused": [],
+  "refused_sessions": [],
+  "unfit": [],
+  "interrupted": false,
+  "problems": {},
+  "estimate": {
+    "models": {
+      "example:drafter-a": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 2976,
+        "input_reported": null,
+        "output_tokens": 840,
+        "output_reported": null
+      },
+      "example:drafter-b": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 2976,
+        "input_reported": null,
+        "output_tokens": 840,
+        "output_reported": null
+      },
+      "example:drafter-c": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 2976,
+        "input_reported": null,
+        "output_tokens": 840,
+        "output_reported": null
+      },
+      "example:scorer-a": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 4656,
+        "input_reported": null,
+        "output_tokens": 1560,
+        "output_reported": null
+      },
+      "example:scorer-b": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 4656,
+        "input_reported": null,
+        "output_tokens": 1560,
+        "output_reported": null
+      },
+      "example:embedder-model": {
+        "calls": 12,
+        "lost": null,
+        "input_tokens": 2520,
+        "input_reported": null,
+        "output_tokens": 0,
+        "output_reported": null
+      }
+    }
+  },
+  "measured": {
+    "models": {
+      "example:drafter-a": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 19228,
+        "input_reported": 12,
+        "output_tokens": 6744,
+        "output_reported": 12
+      },
+      "example:drafter-b": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 19228,
+        "input_reported": 12,
+        "output_tokens": 6744,
+        "output_reported": 12
+      },
+      "example:drafter-c": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 19228,
+        "input_reported": 12,
+        "output_tokens": 6744,
+        "output_reported": 12
+      },
+      "example:scorer-a": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 34762,
+        "input_reported": 12,
+        "output_tokens": 4266,
+        "output_reported": 12
+      },
+      "example:scorer-b": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 34762,
+        "input_reported": 12,
+        "output_tokens": 4266,
+        "output_reported": 12
+      },
+      "example:embedder-model": {
+        "calls": 12,
+        "lost": 0,
+        "input_tokens": 780,
+        "input_reported": 12,
+        "output_tokens": 0,
+        "output_reported": 0
+      }
+    }
+  },
+  "holds": [],
+  "ramp": {
+    "start": 1,
+    "floor": 1,
+    "ceiling": 1,
+    "end": 1,
+    "peak": 1,
+    "windows": 0,
+    "halved": 0,
+    "at_floor": 0,
+    "calls": 72,
+    "pressed": 0,
+    "cap_changes": []
+  },
+  "seconds": 0.0,
+  "picks": null
+}

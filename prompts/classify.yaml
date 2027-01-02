@@ -1,0 +1,8 @@
+opening: Answer every question about the state below.
+predicate_line: Answer yes or no, as the probability of yes.
+classes_line: "Classes:"
+reply_line: >-
+  Reply with a JSON object keyed by question name: a choice question takes "choice", the class,
+  and "probabilities", a probability for every class; a yes-or-no question takes "probability",
+  the probability of yes.
+state_line: "State:"

@@ -1,0 +1,61 @@
+{
+  "schema_version": "example-1",
+  "session_id": "example-session-4",
+  "agent": {
+    "name": "mini-swe-agent",
+    "version": "2.0.0",
+    "model_name": "example/model-b",
+    "extra": { "original_format": "mini-swe-agent", "agent_config": { "step_limit": 2 } }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-01-01T00:00:00Z",
+      "source": "system",
+      "message": "You are a helpful assistant that can interact with a computer."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-01-01T00:00:01Z",
+      "source": "user",
+      "message": "Please solve this issue: the config loader should read the overrides file when it is present."
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-01-01T00:00:02Z",
+      "source": "agent",
+      "message": "The loader skips the overrides file. I will read it and run the tests.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-1",
+          "function_name": "bash",
+          "arguments": { "command": "git -C /app apply fix.patch && pytest -q" }
+        }
+      ],
+      "observation": { "results": [{ "content": "9 passed" }] }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-01-01T00:00:03Z",
+      "source": "agent",
+      "message": "The tests pass, but the overrides should win over the defaults. Checking the merge order.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-2",
+          "function_name": "bash",
+          "arguments": { "command": "grep -n 'return' src/config.py" }
+        }
+      ],
+      "observation": { "results": [{ "content": "20:    return {**defaults, **overrides}" }] }
+    }
+  ],
+  "notes": "",
+  "final_metrics": {
+    "total_prompt_tokens": 420,
+    "total_completion_tokens": 90,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.01,
+    "total_steps": 4,
+    "extra": { "total_reasoning_tokens": 0, "total_text_tokens": 90, "peak_context_tokens": 420 }
+  }
+}

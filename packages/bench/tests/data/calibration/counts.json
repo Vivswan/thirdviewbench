@@ -1,0 +1,115 @@
+{
+  "sessions": 3,
+  "turns": 7,
+  "calls": 24,
+  "input_tokens": 5680,
+  "output_tokens": 45,
+  "positives": 5,
+  "leaves": {
+    "too_long": 3,
+    "said_twice": 0,
+    "wrong_device": 1,
+    "too_dense": 0,
+    "in_pieces": 0,
+    "point_last": 0,
+    "hard_words": 0,
+    "unmarked_guess": 0,
+    "many_questions": 0,
+    "restated_rule": 2
+  },
+  "choices": {
+    "object": {
+      "reply": 5,
+      "artifact": 0,
+      "none": 1
+    },
+    "fixed_after": {
+      "yes": 1,
+      "partial": 1,
+      "ack": 0,
+      "no": 1,
+      "n-a": 2
+    }
+  },
+  "recall": {
+    "known": 5,
+    "seen": 0,
+    "positive": 0
+  },
+  "tokenizer": "words",
+  "threshold": 0.5,
+  "uncovered": [],
+  "run": {
+    "reader_rule": "2026-12-26.2",
+    "log_format": "claude-code",
+    "relay_patterns": {
+      "source": "none"
+    },
+    "parallel": 1,
+    "parallel_cap": 3,
+    "parallel_peak": 1,
+    "parallel_end": 1,
+    "classify_window": 1,
+    "questions_sha256": "f1d351b443108c36cac0bad785f6bf9bcced337f4b4addce0f1db5b8b3253f13",
+    "prompts_sha256": "e4a13e326f6997227d9bfed212828fa2082163e81580a693fe7f330f9bc72b41",
+    "question_texts": {
+      "find": 1404
+    },
+    "measured": {
+      "find": {
+        "overall": {
+          "question": "object",
+          "choice": "reply"
+        },
+        "leaves": [
+          "too_long",
+          "said_twice",
+          "wrong_device",
+          "too_dense",
+          "in_pieces",
+          "point_last",
+          "hard_words",
+          "unmarked_guess",
+          "many_questions",
+          "restated_rule"
+        ]
+      }
+    },
+    "block_gate": 0.15,
+    "retries": 2,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "calls": 24,
+    "attempts": 24,
+    "seconds": 420.0,
+    "interrupted": false,
+    "calls_per_minute": 3.4,
+    "failed": [],
+    "superseded": [],
+    "refused": [],
+    "holds": [],
+    "units": null,
+    "code": {
+      "kind": "tree",
+      "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+    }
+  },
+  "store": "<store>",
+  "copies": [
+    {
+      "session_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "sha256": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+      "bytes": 2048
+    },
+    {
+      "session_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "sha256": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+      "bytes": 2048
+    },
+    {
+      "session_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "sha256": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+      "bytes": 2048
+    }
+  ]
+}

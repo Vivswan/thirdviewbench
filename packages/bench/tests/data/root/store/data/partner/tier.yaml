@@ -1,0 +1,17 @@
+seed: 7
+tokenizer: o200k_base
+tool_output_truncation:
+  name: head_tail
+  version: 2
+  threshold: 40000
+  head: 20000
+  tail: 20000
+drafted_truncation:
+  name: head_tail
+  version: 2
+  threshold: 40000
+  head: 20000
+  tail: 20000
+calibration_sha256: null
+embedder: null
+near_duplicate: null

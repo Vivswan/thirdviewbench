@@ -1,0 +1,109 @@
+{
+  "source": "posttrainbench",
+  "registry": "public",
+  "reach_tokens": 1000,
+  "models": [
+    {
+      "pillar": "research",
+      "session_model": "example/model-a",
+      "runs": 1,
+      "whole_runs": 1,
+      "whole_tokens": 48,
+      "whole_bytes": 573,
+      "pool_runs": 1,
+      "pool_tokens": 48,
+      "pool_bytes": 573,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "research",
+      "session_model": "example/model-b",
+      "runs": 1,
+      "whole_runs": 0,
+      "whole_tokens": 0,
+      "whole_bytes": 0,
+      "pool_runs": 0,
+      "pool_tokens": 0,
+      "pool_bytes": 0,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": null,
+      "reaches": false
+    },
+    {
+      "pillar": "research",
+      "session_model": "example/model-c",
+      "runs": 1,
+      "whole_runs": 1,
+      "whole_tokens": 28,
+      "whole_bytes": 471,
+      "pool_runs": 1,
+      "pool_tokens": 28,
+      "pool_bytes": 471,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "research",
+      "session_model": "example/model-d",
+      "runs": 1,
+      "whole_runs": 1,
+      "whole_tokens": 72,
+      "whole_bytes": 702,
+      "pool_runs": 1,
+      "pool_tokens": 72,
+      "pool_bytes": 702,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "research",
+      "session_model": "example/model-e",
+      "runs": 1,
+      "whole_runs": 1,
+      "whole_tokens": 286,
+      "whole_bytes": 2126,
+      "pool_runs": 1,
+      "pool_tokens": 286,
+      "pool_bytes": 2126,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "research",
+      "session_model": "example/model-g",
+      "runs": 1,
+      "whole_runs": 0,
+      "whole_tokens": 0,
+      "whole_bytes": 0,
+      "pool_runs": 0,
+      "pool_tokens": 0,
+      "pool_bytes": 0,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": null,
+      "reaches": false
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "sessionId": "example-session-0001",
+  "projectHash": "example-project-hash",
+  "startTime": "2026-01-01T09:00:00.000Z",
+  "lastUpdated": "2026-01-01T09:00:10.000Z",
+  "kind": "chat",
+  "messages": [
+    {
+      "id": "message-1",
+      "timestamp": "2026-01-01T09:00:00.000Z",
+      "type": "user",
+      "content": [
+        { "text": "List the files under /example/project" },
+        { "text": "and count them." }
+      ]
+    },
+    {
+      "id": "message-2",
+      "timestamp": "2026-01-01T09:00:01.000Z",
+      "type": "gemini",
+      "content": "I will list the folder first.",
+      "thoughts": [
+        {
+          "subject": "Plan",
+          "description": "a thought kept to the model",
+          "timestamp": "2026-01-01T09:00:00.800Z"
+        }
+      ],
+      "tokens": { "input": 100, "output": 20, "cached": 0, "thoughts": 5, "tool": 0, "total": 125 },
+      "model": "example-model-pro",
+      "toolCalls": [
+        {
+          "id": "call-1",
+          "name": "run_shell_command",
+          "args": { "command": "ls -1 /example/project", "description": "List the project folder" },
+          "description": "List the project folder",
+          "displayName": "Shell",
+          "renderOutputAsMarkdown": true,
+          "result": "README.md\nmain.py\n",
+          "resultDisplay": "README.md\nmain.py",
+          "status": "success",
+          "timestamp": "2026-01-01T09:00:02.000Z"
+        }
+      ]
+    },
+    {
+      "id": "message-3",
+      "timestamp": "2026-01-01T09:00:04.000Z",
+      "type": "gemini",
+      "content": "",
+      "tokens": { "input": 130, "output": 10, "cached": 0, "thoughts": 0, "tool": 0, "total": 140 },
+      "model": "example-model-pro",
+      "toolCalls": [
+        {
+          "id": "call-2",
+          "name": "read_file",
+          "args": { "file_path": "/example/project/missing.txt" },
+          "description": "Read a file",
+          "displayName": "ReadFile",
+          "renderOutputAsMarkdown": false,
+          "result": { "error": "the file was not found" },
+          "resultDisplay": "the file was not found",
+          "status": "error",
+          "timestamp": "2026-01-01T09:00:05.000Z"
+        }
+      ]
+    },
+    {
+      "id": "message-4",
+      "timestamp": "2026-01-01T09:00:06.000Z",
+      "type": "gemini",
+      "content": "Two files: README.md and main.py.",
+      "tokens": { "input": 150, "output": 12, "cached": 0, "thoughts": 0, "tool": 0, "total": 162 },
+      "model": "example-model-flash"
+    }
+  ]
+}

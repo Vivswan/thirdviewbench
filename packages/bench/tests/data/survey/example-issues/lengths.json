@@ -1,0 +1,29 @@
+{
+  "source": "example-issues",
+  "registry": "public",
+  "tokenizer": "words",
+  "runs": {
+    "count": 6,
+    "tokens": {
+      "median": 59,
+      "p90": 71,
+      "max": 71
+    },
+    "human_turns": {
+      "median": 1,
+      "max": 1
+    }
+  },
+  "pool": {
+    "count": 2,
+    "tokens": {
+      "median": 43,
+      "p90": 62,
+      "max": 62
+    },
+    "human_turns": {
+      "median": 1,
+      "max": 1
+    }
+  }
+}

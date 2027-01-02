@@ -1,0 +1,5 @@
+reader: a reader
+conditions: []
+rule: Anything goes.
+check:
+  - does the reply answer the request

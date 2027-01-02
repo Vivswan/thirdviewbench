@@ -1,0 +1,188 @@
+{
+  "population": "pairs",
+  "counts": {
+    "logs": 5,
+    "logs_refused": 0,
+    "lines_refused": 0,
+    "user_turns": 21,
+    "hits": 13,
+    "phrase_rows": 13,
+    "relay": {
+      "subagent_transcript": 1,
+      "sender_tag": 1,
+      "role_opener": 1,
+      "first_turn": 1
+    },
+    "located": 9,
+    "pairs": 7,
+    "folded_copies": 1,
+    "folded_resends": 1,
+    "corrected_again": 3,
+    "per_week": {
+      "2026-W06": 6,
+      "2026-W07": 1
+    },
+    "per_keyword": [
+      7,
+      1
+    ]
+  },
+  "shape": {
+    "replies": {
+      "with_reply_before": 7,
+      "with_reply_after": 6,
+      "words": {
+        "before": {
+          "median": 45.0,
+          "least": 2.0,
+          "most": 87.0
+        },
+        "after": {
+          "median": 4.5,
+          "least": 2.0,
+          "most": 20.0
+        }
+      },
+      "longest_prose_paragraph": {
+        "before": {
+          "median": 13.0,
+          "least": 0.0,
+          "most": 87.0
+        },
+        "after": {
+          "median": 2.0,
+          "least": 0.0,
+          "most": 14.0
+        }
+      },
+      "tables_before": 2,
+      "tables_after": 0,
+      "mermaid_after": 1
+    },
+    "paired": {
+      "pairs": 6,
+      "total_words": {
+        "before": {
+          "median": 50.0,
+          "least": 15.0,
+          "most": 87.0
+        },
+        "after": {
+          "median": 4.5,
+          "least": 2.0,
+          "most": 20.0
+        },
+        "fewer_after": 6
+      },
+      "prose_words": {
+        "before": {
+          "median": 33.0,
+          "least": 0.0,
+          "most": 87.0
+        },
+        "after": {
+          "median": 2.0,
+          "least": 0.0,
+          "most": 14.0
+        },
+        "fewer_after": 5
+      },
+      "device_words": {
+        "before": {
+          "median": 8.5,
+          "least": 0.0,
+          "most": 15.0
+        },
+        "after": {
+          "median": 0.0,
+          "least": 0.0,
+          "most": 15.0
+        },
+        "fewer_after": 5
+      },
+      "words_before_first_device": {
+        "before": {
+          "median": 5.5,
+          "least": 0.0,
+          "most": 87.0
+        },
+        "after": {
+          "median": 2.0,
+          "least": 0.0,
+          "most": 14.0
+        },
+        "fewer_after": 4
+      },
+      "words_threshold": {
+        "accepted_90th": 20.0,
+        "failing_above": 4
+      },
+      "prose_threshold": {
+        "accepted_90th": 14.0,
+        "failing_above": 4
+      },
+      "prose_share_before": 0.6397435897435897,
+      "prose_share_after": 1.0
+    }
+  },
+  "context": {
+    "failing": {
+      "replies": 7,
+      "median": 253200.0,
+      "least": 50000,
+      "most": 410000,
+      "buckets": {
+        "under_100k": 2,
+        "from_100k": 2,
+        "from_300k": 3,
+        "from_600k": 0
+      }
+    },
+    "failing_over_300k": 0.2857142857142857,
+    "sessions": 3,
+    "all_replies": {
+      "replies": 18,
+      "median": 252600.0,
+      "least": 41000,
+      "most": 425900,
+      "buckets": {
+        "under_100k": 7,
+        "from_100k": 3,
+        "from_300k": 8,
+        "from_600k": 0
+      }
+    },
+    "all_replies_from_300k": 0.4444444444444444
+  },
+  "labels": {
+    "sets": {
+      "control": {
+        "rows": 2,
+        "kept": 0,
+        "folded": 0,
+        "absent": 2,
+        "pairs_outside": 7
+      },
+      "primary": {
+        "rows": 4,
+        "kept": 2,
+        "folded": 2,
+        "absent": 0,
+        "pairs_outside": 5
+      },
+      "secondary": {
+        "rows": 2,
+        "kept": 2,
+        "folded": 0,
+        "absent": 0,
+        "pairs_outside": 5
+      }
+    },
+    "pairs_by_category": {
+      "artifact pushback": 1,
+      "confirmed reply pushback": 2,
+      "not a pushback": 1,
+      "unlabelled": 3
+    }
+  }
+}

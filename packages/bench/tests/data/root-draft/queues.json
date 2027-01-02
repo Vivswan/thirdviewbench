@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "algorithm": "farthest_first",
+  "cap": 1.0,
+  "embedder": "example:embedder-model",
+  "shortlist": "0000000000000000000000000000000000000000000000000000000000000000",
+  "check_reports": {
+    "personal": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "left_out": [],
+  "queues": [
+    {
+      "tier": "personal",
+      "pillar": "coding",
+      "quota": 2,
+      "dropped": 0,
+      "shares": {
+        "reader": {
+          "weight": 1.0,
+          "chosen": 2
+        }
+      },
+      "items": [
+        {
+          "source": "reader",
+          "session_sha256": "7bab2aa31c21547fa21606a4f28e62853c76374bb396ff4fa20001e32b995ed5",
+          "rank": 1
+        },
+        {
+          "source": "reader",
+          "session_sha256": "6096799d30d201978b0a5b2c694baab8ed61dd58aea2d81e23b07a623af62f29",
+          "rank": 2
+        }
+      ]
+    }
+  ]
+}

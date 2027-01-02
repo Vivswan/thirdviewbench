@@ -1,0 +1,1 @@
+"""The format readers the adapters of every registry share: how a parquet file, a JSON Lines file, a folder of files, an ATIF trajectory, an OpenAI messages list or a Nebius trajectory is cut into row groups and rows, and the hub client beneath them."""

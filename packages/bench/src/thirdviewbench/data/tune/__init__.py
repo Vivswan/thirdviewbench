@@ -1,0 +1,1 @@
+"""The tune loop: a classifier's question set tuned round by round on Tune, gated on Val and replayed once on Sealed, every record of it written once under one loop record and re-verified by every later command."""

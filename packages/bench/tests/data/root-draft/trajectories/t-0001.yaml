@@ -1,0 +1,43 @@
+session: example-source/0340baecdfb7b38849adc4f6f3cd809972135542378e524bdcb6580296f870db
+queries:
+  - prompt: Now the docs folder.
+    kind: normal
+    author:
+      kind: dataset
+    facts:
+      - text: One file per line.
+        author:
+          kind: human
+      - text: No prose around the list.
+        author:
+          kind: human
+  - prompt: And the scripts folder.
+    kind: normal
+    author:
+      kind: model
+      id: example-model
+      reasoning: medium
+      scores:
+        decider-model: 0.91
+    facts:
+      - text: One file per line.
+        author:
+          kind: model
+          id: example-model
+          reasoning: medium
+          scores:
+            decider-model: 0.88
+      - text: Names each file alone.
+        author:
+          kind: model
+          id: other-model
+          reasoning: medium
+          scores:
+            decider-model: 0.84
+      - text: No prose around the list.
+        author:
+          kind: model
+          id: other-model
+          reasoning: medium
+          scores:
+            decider-model: 0.8

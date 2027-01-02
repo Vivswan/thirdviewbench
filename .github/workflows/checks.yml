@@ -1,0 +1,203 @@
+# Runs this repository's own checks under the all-green gate.
+#
+# This file is repo-owned, seeded once by the fleet sync and never overwritten by a later sync, so edit freely.
+#
+# The caller passes the repository's secrets through (a job reading an environment secret declares its environment) and
+# grants contents: write and pull-requests: write. The block below keeps every job at contents: read; the job that keeps
+# a sticky comment on the pull request (the fleet's docs/fleet-guidelines.md), or publishes release assets on a push to
+# main, raises itself with its own block. A check needing more permissions gets its own workflow, wired via
+# .github/settings.yml.
+#
+# A job skipped by its own `if:` stands down from the all-green gate. A job with `continue-on-error: true` is an
+# advisory check, whose failures stay out of the gate too.
+#
+# Jobs in parallel, so the longest stays under its cap as the suites grow: the bun side and the pytest groups. The
+# render tests under bun compare PNG bytes pinned to the Chromium and fonts of Playwright's own image, so the bun job
+# alone runs there. pytest opens no browser, so its groups run on the plain runner, where the uv and bun caches carry
+# their setup. The groups are cut by pytest-split from the durations the last green run on main measured, a file CI
+# keeps in the Actions cache and never in the tree: one job restores it for the run and hands every group the same
+# input, each group stores its own timings, and the durations job merges and saves them once every group is green. A
+# cold cache splits evenly by count. Inside a group pytest-xdist takes a worker per logical core.
+#
+# Every uv command asserts uv.lock unchanged, by UV_LOCKED below: a project file that drifted from the lock stops the
+# step, with no re-resolve. uvx reads no lock, so the ruff step is untouched.
+
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  bun:
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The public guard reads the tree of every commit from the base to the tip, so the history comes whole.
+          fetch-depth: 0
+      # The container's uid is not the workspace owner's, so git refuses the checkout as dubious until the path is
+      # trusted. Before every step that asks git about the checkout: the hook's script and the tests that run git.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # bun comes through npm's package, which needs no unzip, the pattern the fleet's other repositories use in this image.
+      - run: npm install --global "bun@$(cat .bun-version)"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # The lint gate is fleet.yml's ruff step over the managed ruff.toml (docs/modules/python.md); this is the
+      # formatter's half, on the same ruff.
+      - run: uvx ruff@0.17.2 format --check .
+      # ty over the package and the tests, against the baseline the member's pyproject.toml names: red on any diagnostic the
+      # baseline lacks; the same command as package.json's typecheck:python, from the member ty reads its settings in.
+      - run: uv run ty check src/ tests/
+        working-directory: packages/bench
+
+      # The bun scripts import the JSON Schema this writes into packages/gateway/generated/, so it runs before the typecheck.
+      - run: uv run thirdviewbench contracts emit
+      - run: bun install --frozen-lockfile
+      # The store rule over the tracked files, by the pre-commit hook's own script, so hook and CI cannot drift.
+      - run: bun .githooks/pre-commit.mts --tracked
+      # The public tree's shape guard, the pre-push hook's own script, over every commit this run judges: a pull
+      # request's from its base, a push's from the ref's last tip, so a push that bypassed the hook is red here.
+      - run: bun scripts/public-guard.mts --tip "$GITHUB_SHA" --known "$KNOWN"
+        env:
+          KNOWN: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: bun run typecheck
+      - run: bun test
+
+  # The one durations input of this run, restored once: a group restoring the cache itself could meet a newer entry
+  # than its siblings when two runs on main overlap, and groups cut from different inputs skip or repeat tests. The
+  # groups take this artifact instead, the cold-cache case included.
+  split-input:
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      cold: ${{ steps.input.outputs.cold }}
+    steps:
+      # The durations of the last green run on main, the newest cache under the prefix; the key itself never matches.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/durations.json
+          key: durations-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: durations-${{ runner.os }}-
+      # A cold cache leaves no file; an empty object is the same to pytest-split, which then splits evenly by count and
+      # says so, and it gives the groups one artifact either way. The groups read the cold decision from here.
+      - id: input
+        run: |
+          if test -s "$RUNNER_TEMP/durations.json"; then
+            echo "cold=false"
+          else
+            echo '{}' > "$RUNNER_TEMP/durations.json"
+            echo "cold=true"
+          fi >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: split-input
+          path: ${{ runner.temp }}/durations.json
+          if-no-files-found: error
+
+  pytest:
+    name: pytest (${{ matrix.group }})
+    needs: split-input
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    # The warm cap is the bound. A cold cache splits evenly by count, and the heaviest group of such a split ran past
+    # fifteen minutes on a cold first run; the cold run gets the room to finish and fill the cache,
+    # by the split-input job's own reading, never a hand flag.
+    timeout-minutes: ${{ needs.split-input.outputs.cold == 'true' && 30 || 15 }}
+    strategy:
+      # A red group leaves the others running, so one run shows every failure and every group's duration.
+      fail-fast: false
+      # pytest-split cuts the collection, in its order, into as many chunks of equal estimated time as this list has,
+      # by the run's durations input: a module's tests stay in one group but for the module a cut falls in, a new test
+      # runs in some group with no edit here, and none runs twice or never. The count is set so a warm run's per-group
+      # wall keeps headroom under ten minutes; a group past two-thirds of the cap on three runs of main adds another.
+      matrix:
+        group: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The worker tests spawn the bun workers, which import packages/gateway/generated/ and the installed packages.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv run thirdviewbench contracts emit
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: split-input
+          path: ${{ runner.temp }}
+      # pytest splits PYTEST_ADDOPTS into words itself, so the arguments pass with no shell quoting to get wrong; the
+      # group count is the matrix's own, so the two cannot drift. The run writes this group's own measurements over
+      # the input file (--clean-durations), for the durations job to merge. A worker per logical core inside the
+      # group: `-n auto` counts physical cores once psutil is importable, and the lock brings it. `-c` pins the
+      # config file: pytest takes every existing path among its arguments, option values included, into its rootdir,
+      # and the durations path under the runner's temp folder moved the rootdir off the checkout and the config with
+      # it (2026-12-31: every group of a cold first run had no configfile).
+      - run: uv run pytest -n logical -c pyproject.toml
+        env:
+          PYTEST_ADDOPTS: >-
+            --splits ${{ strategy.job-total }}
+            --group ${{ matrix.group }}
+            --splitting-algorithm duration_based_chunks
+            --durations-path ${{ runner.temp }}/durations.json
+            --store-durations
+            --clean-durations
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: durations-${{ matrix.group }}
+          path: ${{ runner.temp }}/durations.json
+          if-no-files-found: error
+
+  # The groups' measured durations, merged into the one file the next run restores. Saved on a green push to main
+  # alone: a pull request's cache is scoped to its branch and gone with it, and every run restores main's. The key
+  # carries the attempt, since a cache entry is immutable and a rerun keeps the run's id.
+  durations:
+    needs: pytest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: durations-*
+          path: ${{ runner.temp }}/groups
+      # One file per group, each read at its own path; every group uploaded its file or went red, and the job runs
+      # only once every group is green, so an empty merge is a defect and red.
+      - run: |
+          python3 - "$RUNNER_TEMP"/groups/durations-*/durations.json > "$RUNNER_TEMP/durations.json" <<'EOF'
+          import json
+          import sys
+
+          merged = {}
+          for path in sys.argv[1:]:
+              with open(path, encoding="utf-8") as file:
+                  merged.update(json.load(file))
+          if not merged:
+              sys.exit("no durations to merge")
+          json.dump(merged, sys.stdout, indent=4, sort_keys=True)
+          EOF
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/durations.json
+          key: durations-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}

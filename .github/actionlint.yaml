@@ -1,0 +1,5 @@
+# Repo-owned actionlint configuration. Written once by
+# Vivswan/repo-platform, never overwritten by a later sync,
+# so add this repository's own settings freely: its self-hosted runner
+# labels under `self-hosted-runner.labels`, its own ignores under
+# `paths.<glob>.ignore`.

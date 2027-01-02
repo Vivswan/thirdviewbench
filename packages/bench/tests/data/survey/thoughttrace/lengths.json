@@ -1,0 +1,29 @@
+{
+  "source": "thoughttrace",
+  "registry": "public",
+  "tokenizer": "words",
+  "runs": {
+    "count": 3,
+    "tokens": {
+      "median": 36,
+      "p90": 78,
+      "max": 78
+    },
+    "human_turns": {
+      "median": 2,
+      "max": 2
+    }
+  },
+  "pool": {
+    "count": 2,
+    "tokens": {
+      "median": 36,
+      "p90": 78,
+      "max": 78
+    },
+    "human_turns": {
+      "median": 1,
+      "max": 2
+    }
+  }
+}

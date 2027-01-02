@@ -1,0 +1,53 @@
+{
+  "schema_version": "example-1",
+  "session_id": "example-session-1",
+  "agent": {
+    "name": "mini-swe-agent",
+    "version": "2.0.0",
+    "model_name": "example/model-a",
+    "extra": { "original_format": "mini-swe-agent", "agent_config": { "step_limit": 100 } }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-01-01T00:00:00Z",
+      "source": "system",
+      "message": "You are a helpful assistant that can interact with a computer."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-01-01T00:00:01Z",
+      "source": "user",
+      "message": "Please solve this issue: module loading should reuse one cache entry for equivalent paths and expose the cache size through require_cache_info()."
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-01-01T00:00:02Z",
+      "source": "agent",
+      "message": "The loader keys its cache by the raw path. I will canonicalize it.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-1",
+          "function_name": "bash",
+          "arguments": { "command": "git -C /app apply fix.patch && pytest -q" }
+        }
+      ],
+      "observation": { "results": [{ "content": "14 passed" }] }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-01-01T00:00:03Z",
+      "source": "agent",
+      "message": "Done. Equivalent paths now share one cache entry, and require_cache_info() reports size, hits and misses. All 14 tests pass."
+    }
+  ],
+  "notes": "",
+  "final_metrics": {
+    "total_prompt_tokens": 300,
+    "total_completion_tokens": 80,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.01,
+    "total_steps": 4,
+    "extra": { "total_reasoning_tokens": 0, "total_text_tokens": 80, "peak_context_tokens": 300 }
+  }
+}

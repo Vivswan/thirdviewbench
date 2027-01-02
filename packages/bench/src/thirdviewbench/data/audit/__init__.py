@@ -1,0 +1,1 @@
+"""The silver-truth audit: a classifier's pass over the session logs whose positives the reader confirms later, every reader turn asked the find call's questions, one record each, audited again when its window grows."""

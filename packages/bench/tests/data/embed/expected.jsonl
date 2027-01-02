@@ -1,0 +1,5 @@
+{"id":"e-1","requested_model":"example-embedding-model","vectors":[[0.6,0.8]],"input_tokens":8,"attempts":1,"failure":null,"hold":null}
+{"id":"e-2","requested_model":"example-sized-embedding-model","vectors":[[0.5,0.5,0.5,0.5]],"input_tokens":9,"attempts":1,"failure":null,"hold":null}
+{"id":"e-1","requested_model":"example-embedding-model","vectors":[],"input_tokens":null,"attempts":6,"failure":{"kind":"status","status":503,"retry_after":0,"message":"the route answered with an HTTP status"},"hold":null}
+{"id":"e-1","requested_model":"example-embedding-model","vectors":[],"input_tokens":null,"attempts":1,"failure":null,"hold":{"reset_at":4102444800}}
+{"id":"e-3","requested_model":"example-embedding-model","vectors":[[0,1],[0.6,0.8],[1,0]],"input_tokens":12,"attempts":1,"failure":null,"hold":null}

@@ -1,0 +1,12 @@
+{
+  "id": "chatcmpl-example",
+  "object": "chat.completion",
+  "created": 1767225600,
+  "model": "example-chat-model-2026-01-01",
+  "choices": [],
+  "usage": {
+    "prompt_tokens": 30,
+    "completion_tokens": 12,
+    "total_tokens": 42
+  }
+}

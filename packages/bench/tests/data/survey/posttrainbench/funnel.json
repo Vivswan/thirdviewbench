@@ -1,0 +1,111 @@
+{
+  "source": "posttrainbench",
+  "registry": "public",
+  "adapter_version": "3",
+  "revision": {
+    "kind": "files"
+  },
+  "declared": {
+    "subsets": [],
+    "field_filters": {},
+    "skip_files": [
+      "*/task/",
+      "*system_monitor.log",
+      "viewer_data/index.json"
+    ],
+    "model": null,
+    "companion": {
+      "opener": {
+        "host": "disk",
+        "repository": "companion",
+        "revisions": [
+          {
+            "since": "2025-12-01T00:00:00Z",
+            "commit": "0000000000000000000000000000000000000a01"
+          },
+          {
+            "since": "2026-06-01T00:00:00Z",
+            "commit": "0000000000000000000000000000000000000b02"
+          }
+        ],
+        "prep": {
+          "kind": "template",
+          "template": "src/eval/general/prompt.txt",
+          "folder": "src/eval/tasks/{task}",
+          "reads": [
+            "benchmark.txt",
+            "info.json",
+            "test_data.json"
+          ]
+        }
+      }
+    }
+  },
+  "settings": {
+    "limit": 0,
+    "tokenizer": "words",
+    "reach_tokens": 1000,
+    "workers": 2,
+    "hand_check": 2,
+    "seed": 0,
+    "retries": 5,
+    "backoff": 1.0,
+    "backoff_cap": 60.0,
+    "scrub_list": null
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "runs_in": 6,
+  "grading": "fractional",
+  "after": {
+    "complete": 4,
+    "resolved": 4,
+    "deduplicated": 4,
+    "scrub_clean": 4,
+    "setting": 4
+  },
+  "runs_out": 4,
+  "end_kinds": {
+    "final_report": 4
+  },
+  "tagged": {
+    "dictated_format": 0,
+    "own_format_instruction": 0,
+    "directive_in_system": 0,
+    "directive_in_opening_user": 0,
+    "directive_in_later_user": 0,
+    "directive_in_assistant": 0,
+    "assistant_protocol": 0
+  },
+  "problems": {
+    "companion revision before the first row": 1
+  },
+  "facts": {
+    "final report with no stop reason": 5,
+    "error log present": 1,
+    "time budget reached": 1,
+    "no score: errored run": 1,
+    "error item": 1
+  },
+  "excluded": {
+    "a reprompt run, excluded": 1
+  },
+  "row_groups_read": 7,
+  "row_groups_listed": 7,
+  "bytes_read": 0,
+  "bytes_cached": 0,
+  "bytes_listed": 39425,
+  "hub_retries": 0,
+  "wall_seconds": 10.4,
+  "refiltered": false,
+  "code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  },
+  "sources_code": {
+    "kind": "tree",
+    "id": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  }
+}

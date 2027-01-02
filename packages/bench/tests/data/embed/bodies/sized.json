@@ -1,0 +1,5 @@
+{
+  "model": "example-sized-embedding-model",
+  "input": ["Here is a detailed walkthrough of the three options."],
+  "dimensions": 4
+}

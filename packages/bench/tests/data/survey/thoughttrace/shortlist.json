@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "source": "thoughttrace",
+  "registry": "public",
+  "caps": {
+    "trajectories": 500,
+    "haystack": 200
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "trajectory_candidates": {
+    "untagged": {
+      "eligible": 1,
+      "picked": 1,
+      "left_over": 0
+    },
+    "tagged": {
+      "eligible": 1,
+      "picked": 1,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "bd6887f651d93cb4bd3b5db38c5d9a4eac0251705e31c4f9b61ca9e5ebc31331",
+        "source_id": "example-record-2",
+        "task_sha256": "dba6571b3c53b96f22c1f07010e648a363816a8c874f095f1c6d100750eff19d",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "chat",
+        "language": "en",
+        "tokens": 36,
+        "tier": 3,
+        "reasons": [
+          "final report",
+          "final stretch 36 tokens",
+          "human turns 1",
+          "conversation tokens 36",
+          "bucket: family=none, repository=none, kind=chat, language=en, length=under 4k",
+          "round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "1bf379d6433e27dfdf9a1740b5d5afa2dba9197b0c26e23db85213adb84dd8fd",
+        "source_id": "example-record-1",
+        "task_sha256": "99756cdafd4222eb631b8c03602c6837cfddad40674268bd06a1202eb1fc372e",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "chat",
+        "language": "en",
+        "tokens": 78,
+        "tier": 3,
+        "reasons": [
+          "final report",
+          "final stretch 44 tokens",
+          "human turns 2",
+          "conversation tokens 78",
+          "bucket: family=none, repository=none, kind=chat, language=en, length=under 4k",
+          "round 1",
+          "tagged fallback: own_format_instruction"
+        ]
+      }
+    ]
+  },
+  "haystack_candidates": {
+    "counts": {
+      "eligible": 0,
+      "picked": 0,
+      "left_over": 0
+    },
+    "picks": []
+  }
+}

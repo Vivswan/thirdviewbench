@@ -1,0 +1,53 @@
+seed: 7
+tokenizer: o200k_base
+tool_output_truncation:
+  name: head_tail
+  version: 2
+  threshold: 40000
+  head: 20000
+  tail: 20000
+drafted_truncation:
+  name: head_tail
+  version: 2
+  threshold: 40000
+  head: 20000
+  tail: 20000
+calibration_sha256: 66ed6660dd43897d50adae1e16293a90a0a43b1a4657d0ff30f4b7496a77057c
+embedder: null
+near_duplicate: null
+drafting:
+  drafters:
+    - id: example-model
+      reasoning: medium
+      endpoint: example
+    - id: other-model
+      reasoning: medium
+      endpoint: example
+    - id: third-model
+      reasoning: medium
+      endpoint: example
+  scorers:
+    - decider-model
+  embedder: embedder-model
+  thresholds:
+    score: 0.75
+    similarity: 0.9
+continuations:
+  prompts:
+    claude-code:
+      product: Example Harness A
+      version: 1.2.3
+      sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    codex:
+      product: Example Harness B
+      version: 4.5.6
+      sha256: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    antigravity:
+      product: Example Harness C
+      version: 7.8.9
+      sha256: c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+    opencode:
+      product: Example Harness D
+      version: 0.1.2
+      sha256: d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+  reviewer_prompt_sha256: e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5

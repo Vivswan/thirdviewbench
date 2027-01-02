@@ -1,0 +1,3 @@
+rule: Close every folder listing with a one-line summary of what the folder is for.
+check:
+  - does the listing close with a one-line summary of the folder

@@ -1,0 +1,41 @@
+# This file is repo-owned, seeded once by the fleet sync and never overwritten by a later sync.
+
+name: Site Build
+description: |
+  Builds this repository's own website for the fleet's Pages deploy.
+
+  It runs as the site-build hook of ci.yml's `site` leg, on the judged commit, before the fleet
+  renders docs/ and deploys.
+
+  The contract and examples are the fleet's docs/modules/site.md.
+
+inputs:
+  base-path:
+    description: The URL path the site is served under, "/<repo>/", or "/" for the owner's <owner>.github.io repository
+    required: true
+  origin:
+    description: The site's origin, https://<owner>.github.io
+    required: true
+
+outputs:
+  dist:
+    description: The built site's directory, relative to the repository root, or empty for no repository site
+    value: ${{ steps.build.outputs.dist }}
+
+runs:
+  using: composite
+  steps:
+    # A repository with a website replaces the no-op step below with its toolchain setup and, for example:
+    #   - id: build
+    #     shell: bash
+    #     env:
+    #       PAGES_BASE_PATH: ${{ inputs.base-path }}
+    #       PAGES_ORIGIN: ${{ inputs.origin }}
+    #     run: |
+    #       <your build command>
+    #       echo "dist=<the built site directory>" >> "$GITHUB_OUTPUT"
+    - id: build
+      shell: bash
+      run: |
+        echo "site-build hook: no repository site configured; docs/ publishes alone when present"
+        echo "dist=" >> "$GITHUB_OUTPUT"

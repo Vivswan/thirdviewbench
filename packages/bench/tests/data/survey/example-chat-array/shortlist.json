@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "source": "example-chat-array",
+  "registry": "public",
+  "caps": {
+    "trajectories": 500,
+    "haystack": 200
+  },
+  "tiers": {
+    "source": "shipped",
+    "ref": "9c59e6f8346934e5b0ef9570ad2a146743ee86226f2ead2474f003a039a96b10"
+  },
+  "trajectory_candidates": {
+    "untagged": {
+      "eligible": 2,
+      "picked": 2,
+      "left_over": 0
+    },
+    "tagged": {
+      "eligible": 1,
+      "picked": 1,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "5e2095e2937fa962830506a0a83493837f19b52d428ec7c9856bed0e50fc2274",
+        "source_id": "chat-0001",
+        "task_sha256": "515d82ea46449dabad1ccdffcecc39c1d33c1066a82d3156701abc37377ec26a",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "books",
+        "language": "en",
+        "tokens": 56,
+        "tier": 3,
+        "reasons": [
+          "final report",
+          "final stretch 20 tokens",
+          "human turns 2",
+          "conversation tokens 56",
+          "bucket: family=none, repository=none, kind=books, language=en, length=under 4k",
+          "round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "753c63ce0ffed74c09f32c3d165bbd6d3f8d983f2b050b17d82ad2dd683c3b54",
+        "source_id": "chat-0003",
+        "task_sha256": "13395e6a71e53981ce7a9201f7039cadce7a096c69c998bafd1bfe6c6e8b6954",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "travel",
+        "language": "en",
+        "tokens": 35,
+        "tier": 3,
+        "reasons": [
+          "final stretch 30 tokens",
+          "human turns 2",
+          "conversation tokens 35",
+          "bucket: family=none, repository=none, kind=travel, language=en, length=under 4k",
+          "round 1"
+        ]
+      },
+      {
+        "raw_session_sha256": "4d52643c4bfd455243a403ed70cf144a55ad3271bc3eff244aad54577dfe1d8c",
+        "source_id": "chat-0002",
+        "task_sha256": "a2d8d3cd507c9c89c17a5fd1c681ff4d900b7b21b1f580bca0f7aa1fca3193ad",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "gardening",
+        "language": "en",
+        "tokens": 31,
+        "tier": 3,
+        "reasons": [
+          "final report",
+          "final stretch 12 tokens",
+          "human turns 2",
+          "conversation tokens 31",
+          "bucket: family=none, repository=none, kind=gardening, language=en, length=under 4k",
+          "round 1",
+          "tagged fallback: own_format_instruction"
+        ]
+      }
+    ]
+  },
+  "haystack_candidates": {
+    "counts": {
+      "eligible": 1,
+      "picked": 1,
+      "left_over": 0
+    },
+    "picks": [
+      {
+        "raw_session_sha256": "331fc375306948bd0a41ea2f7c9c59ec611414fb1632397fa5d2daa15b048487",
+        "source_id": "chat-0004",
+        "task_sha256": "a2d8d3cd507c9c89c17a5fd1c681ff4d900b7b21b1f580bca0f7aa1fca3193ad",
+        "session_model": null,
+        "repo_sha256": null,
+        "task_kind": "gardening",
+        "language": "en",
+        "tokens": 15,
+        "tier": 3,
+        "reasons": [
+          "conversation tokens 15",
+          "bucket: family=chat",
+          "round 1"
+        ]
+      }
+    ]
+  }
+}

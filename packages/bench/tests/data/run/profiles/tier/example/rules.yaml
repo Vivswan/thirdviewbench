@@ -1,0 +1,5 @@
+rule: |
+  one item per line, no prose
+  A reply is its items alone, each on a line of its own, with no heading, no count and no closing sentence.
+sources:
+  - Example style guide, 2024, https://example.com/style-guide

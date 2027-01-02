@@ -1,0 +1,5 @@
++ set -euo pipefail
++ cd /example/work
+{"type": "system", "subtype": "init"}
+progress: 1/1 done
+{"type": "result", "subtype": "success"}

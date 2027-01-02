@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"eeeeeeee-5555-4555-8555-555555555555","uuid":"0e050001-0000-4000-8000-000000000000","timestamp":"2026-02-05T09:00:00.000Z","isSidechain":false,"message":{"role":"user","content":"This reply is too long."}}
+{"type":"assistant","sessionId":"eeeeeeee-5555-4555-8555-555555555555","uuid":"0e050002-0000-4000-8000-000000000000","message":{"role":"assistant","content":[{"type":"text","text":"Short

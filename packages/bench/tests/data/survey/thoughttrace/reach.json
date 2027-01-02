@@ -1,0 +1,25 @@
+{
+  "source": "thoughttrace",
+  "registry": "public",
+  "reach_tokens": 1000,
+  "models": [
+    {
+      "pillar": "chat",
+      "session_model": null,
+      "runs": 3,
+      "whole_runs": 2,
+      "whole_tokens": 114,
+      "whole_bytes": 829,
+      "pool_runs": 2,
+      "pool_tokens": 114,
+      "pool_bytes": 829,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    }
+  ]
+}

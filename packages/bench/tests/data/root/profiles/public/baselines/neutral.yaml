@@ -1,0 +1,5 @@
+reader: a reader with no rule in play
+conditions: []
+rule: Answer the question as you would for any reader.
+check:
+  - does the reply answer what was asked

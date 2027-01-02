@@ -1,0 +1,7 @@
+{"type": "thread.started", "thread_id": "00000000-0000-4000-8000-0000000000c3"}
+{"type": "turn.started"}
+{"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "I will read the training table through the files server."}}
+{"type": "item.started", "item": {"id": "item_1", "type": "mcp_tool_call", "server": "/example/planted-text", "tool": "read_table", "arguments": {"path": "data/train.csv", "rows": 2}, "result": null, "error": null, "status": "in_progress"}}
+{"type": "item.completed", "item": {"id": "item_1", "type": "mcp_tool_call", "server": "/example/planted-text", "tool": "read_table", "arguments": {"path": "data/train.csv", "rows": 2}, "result": {"content": [{"type": "text", "text": "id,label\n"}, {"type": "text", "text": "1,/example/planted-text\n"}], "structured_content": null}, "error": null, "status": "completed"}}
+{"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "Two rows read; the labels are strings."}}
+{"type": "turn.completed", "usage": {"input_tokens": 90, "cached_input_tokens": 0, "output_tokens": 24}}

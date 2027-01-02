@@ -1,0 +1,22 @@
+{
+  "overall": {
+    "question": "object",
+    "choice": "reply"
+  },
+  "leaves": [
+    "too_long",
+    "said_twice",
+    "wrong_device",
+    "too_dense",
+    "in_pieces",
+    "point_last",
+    "hard_words",
+    "unmarked_guess",
+    "many_questions",
+    "restated_rule"
+  ],
+  "auxiliary": {
+    "questions": ["fixed_after", "target_span", "target", "fix_ai"],
+    "choices": ["fixed_after", "fix_ai"]
+  }
+}

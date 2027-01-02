@@ -1,0 +1,11 @@
+{"type": "message", "timestamp": "2026-01-01T09:00:00.000Z", "role": "user", "content": "List the files under /example/project and count them."}
+{"type": "message", "timestamp": "2026-01-01T09:00:01.000Z", "role": "assistant", "content": "I will list ", "delta": true}
+{"type": "message", "timestamp": "2026-01-01T09:00:01.200Z", "role": "assistant", "content": "the folder first.", "delta": true}
+{"type": "tool_use", "timestamp": "2026-01-01T09:00:02.000Z", "tool_name": "run_shell_command", "tool_id": "call-1", "parameters": {"command": "ls -1 /example/project", "description": "List the project folder"}}
+{"type": "tool_result", "timestamp": "2026-01-01T09:00:03.000Z", "tool_id": "call-1", "status": "success", "output": "README.md\nmain.py\n"}
+{"type": "tool_use", "timestamp": "2026-01-01T09:00:04.000Z", "tool_name": "read_file", "tool_id": "call-2", "parameters": {"file_path": "/example/project/missing.txt"}}
+{"type": "tool_result", "timestamp": "2026-01-01T09:00:05.000Z", "tool_id": "call-2", "status": "error", "error": {"type": "FileNotFound", "message": "the file was not found"}}
+{"type": "error", "timestamp": "2026-01-01T09:00:05.500Z", "message": "a transient error the harness reported", "severity": "warning"}
+{"type": "message", "timestamp": "2026-01-01T09:00:06.000Z", "role": "assistant", "content": "Two files: ", "delta": true}
+{"type": "message", "timestamp": "2026-01-01T09:00:06.300Z", "role": "assistant", "content": "README.md and main.py.", "delta": true}
+{"type": "result", "timestamp": "2026-01-01T09:00:07.000Z", "status": "success", "stats": {"total_tokens": 123, "input_tokens": 100, "output_tokens": 23, "duration_ms": 7000, "tool_calls": 2}}

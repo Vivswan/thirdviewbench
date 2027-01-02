@@ -1,0 +1,82 @@
+[
+  {
+    "id": "chat-0001",
+    "task": "reading-list",
+    "topic": "books",
+    "turns": [
+      {
+        "role": "user",
+        "content": "I am planning a reading list for a long train trip north. Three novels, nothing too heavy."
+      },
+      {
+        "role": "assistant",
+        "content": "Start with a quiet coastal novel, then a long family saga, then a short mystery for the last leg."
+      },
+      {
+        "role": "user",
+        "content": "Swap the mystery for a memoir."
+      },
+      {
+        "role": "assistant",
+        "content": "A travel memoir about a slow journey by rail would fit the last leg."
+      }
+    ]
+  },
+  {
+    "id": "chat-0002",
+    "task": "garden-plan",
+    "topic": "gardening",
+    "turns": [
+      {
+        "role": "user",
+        "content": "Which herbs grow in a shaded window box?"
+      },
+      {
+        "role": "assistant",
+        "content": "Mint, chives and parsley take shade well; basil wants more sun."
+      },
+      {
+        "role": "user",
+        "content": "Put them as a bulleted list."
+      },
+      {
+        "role": "assistant",
+        "content": "- Mint\n- Chives\n- Parsley"
+      }
+    ]
+  },
+  {
+    "id": "chat-0003",
+    "task": "trip-packing",
+    "topic": "travel",
+    "turns": [
+      {
+        "role": "user",
+        "content": "I am packing one carry-on for a week on the coast in April. Give me a list, one item per line."
+      },
+      {
+        "role": "assistant",
+        "content": "Rain shell\nTwo sweaters\nWalking shoes\nSwimsuit\nA paperback"
+      },
+      {
+        "role": "user",
+        "content": "Add something for the evenings."
+      }
+    ]
+  },
+  {
+    "id": "chat-0004",
+    "task": "garden-plan",
+    "topic": "gardening",
+    "turns": [
+      {
+        "role": "user",
+        "content": "Which herbs grow in a shaded window box? Answer in JSON."
+      },
+      {
+        "role": "assistant",
+        "content": "{\"herbs\": [\"mint\", \"chives\", \"parsley\"]}"
+      }
+    ]
+  }
+]

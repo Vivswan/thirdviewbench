@@ -1,0 +1,25 @@
+{
+  "source": "example-chats",
+  "registry": "public",
+  "reach_tokens": 1000,
+  "models": [
+    {
+      "pillar": "chat",
+      "session_model": null,
+      "runs": 4,
+      "whole_runs": 4,
+      "whole_tokens": 137,
+      "whole_bytes": 1310,
+      "pool_runs": 3,
+      "pool_tokens": 122,
+      "pool_bytes": 1117,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "source": "wmo-dabstep",
+  "registry": "public",
+  "reach_tokens": 1000,
+  "models": [
+    {
+      "pillar": "data",
+      "session_model": "example-model-a",
+      "runs": 2,
+      "whole_runs": 2,
+      "whole_tokens": 56,
+      "whole_bytes": 1037,
+      "pool_runs": 2,
+      "pool_tokens": 56,
+      "pool_bytes": 1037,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": {
+        "median": 0,
+        "max": 0
+      },
+      "reaches": false
+    },
+    {
+      "pillar": "data",
+      "session_model": "example-model-b",
+      "runs": 2,
+      "whole_runs": 1,
+      "whole_tokens": 24,
+      "whole_bytes": 345,
+      "pool_runs": 0,
+      "pool_tokens": 0,
+      "pool_bytes": 0,
+      "candidate_sessions": 0,
+      "candidate_bytes": 0,
+      "same_repo_per_pool_run": null,
+      "reaches": false
+    }
+  ]
+}

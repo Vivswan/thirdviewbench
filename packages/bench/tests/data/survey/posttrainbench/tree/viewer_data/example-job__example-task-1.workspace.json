@@ -1,0 +1,20 @@
+{
+  "root": "example-task-1",
+  "files": [
+    {
+      "path": "train.py",
+      "size": 17,
+      "mtime": 0.0,
+      "inlined": true,
+      "text": "print('example')\n"
+    },
+    {
+      "path": "output/model.bin",
+      "size": 1048576,
+      "mtime": 0.0,
+      "inlined": false,
+      "skipped_reason": "binary"
+    }
+  ],
+  "inlined_bytes": 17
+}

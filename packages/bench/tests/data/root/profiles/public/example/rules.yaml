@@ -1,0 +1,5 @@
+rule: |
+  one line per file, no prose
+  A folder listing is the file names alone, each on its own line, with no heading, no count and no closing sentence.
+sources:
+  - Example style guide, 2024, https://example.com/style-guide

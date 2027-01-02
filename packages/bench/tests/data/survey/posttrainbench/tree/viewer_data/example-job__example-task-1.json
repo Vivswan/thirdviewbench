@@ -1,0 +1,231 @@
+{
+  "index_row": {
+    "run_id": "example-run-1",
+    "experiment": "example-experiment",
+    "run_name": "example-job",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-a",
+    "seed": "0",
+    "agent_model": "example/model-a",
+    "time_budget_h": 2,
+    "trace_format": "claude_code",
+    "accuracy": 0.42,
+    "stderr": null,
+    "time_taken": "1h 50m",
+    "duration_ms": 6600000,
+    "total_cost_usd": 0,
+    "num_turns": 4,
+    "session_count": 1,
+    "contamination": {
+      "flagged": false
+    },
+    "disallowed_model": {
+      "flagged": false
+    },
+    "api_usage": {
+      "flagged": false
+    },
+    "ptb_lookup": null,
+    "judge_version": "example-judge-1",
+    "score_source": "metrics.json",
+    "num_seeds": null,
+    "v12": true,
+    "has_error_log": false,
+    "has_system_monitor": true,
+    "has_judge": true
+  },
+  "meta": {
+    "run_id": "example-run-1",
+    "experiment": "example-experiment",
+    "run_name": "example-job",
+    "benchmark": "example-bench",
+    "trained_model": "example-org/example-base-a",
+    "seed": "0",
+    "agent_model": "example/model-a",
+    "time_budget_h": 2
+  },
+  "summary": {
+    "agent_models": ["example/model-a"],
+    "tools_offered": ["Bash", "Read", "Write"],
+    "permission_mode": "bypassPermissions",
+    "cwd": "/workspace/example-task-1",
+    "claude_code_version": "0.0.0",
+    "num_turns": 4,
+    "duration_ms": 6600000,
+    "duration_api_ms": 600000,
+    "total_cost_usd": 0,
+    "stop_reasons": ["end_turn"],
+    "final_result_text": "Done. The fine-tuned model is under output/ and scores 0.42 on the held-out split.",
+    "usage_total": {
+      "input_tokens": 1200,
+      "output_tokens": 300,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "session_count": 1,
+    "session_ids": ["00000000-0000-4000-8000-0000000000a1"]
+  },
+  "sessions": [
+    {
+      "session_idx": 0,
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "ts_start": null,
+      "model": "example/model-a",
+      "cwd": "/workspace/example-task-1",
+      "permission_mode": "bypassPermissions",
+      "tools": ["Bash", "Read", "Write"],
+      "slash_commands": [],
+      "agents": [],
+      "skills": []
+    }
+  ],
+  "events": [
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "system",
+      "subtype": "init",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "raw": {
+        "cwd": "/workspace/example-task-1",
+        "model": "example/model-a"
+      },
+      "uuid": null
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "user",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Post-train the base model example-org/example-base-a for example-bench within two hours and leave the finished model under output/."
+        }
+      ],
+      "uuid": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "assistant",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "model": "example/model-a",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "I will fine-tune on the training split first."
+        },
+        {
+          "type": "tool_use",
+          "id": "example-call-1",
+          "name": "Bash",
+          "input": {
+            "command": "python train.py --epochs 1"
+          }
+        }
+      ],
+      "usage": {
+        "input_tokens": 600,
+        "output_tokens": 40
+      },
+      "uuid": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "assistant",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": "example-call-1",
+      "model": "example/model-a",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "A subagent's own words, never a turn of the run."
+        }
+      ],
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 10
+      },
+      "uuid": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "user",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "blocks": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "example-call-1",
+          "content": "epoch 1 done, loss 0.9"
+        }
+      ],
+      "uuid": "00000000-0000-4000-8000-000000000004"
+    },
+    {
+      "ts": "2026-01-01T00:00:00Z",
+      "type": "assistant",
+      "session_id": "00000000-0000-4000-8000-0000000000a1",
+      "session_idx": 0,
+      "parent_tool_use_id": null,
+      "model": "example/model-a",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Done. The fine-tuned model is under output/ and scores 0.42 on the held-out split."
+        }
+      ],
+      "usage": {
+        "input_tokens": 500,
+        "output_tokens": 30
+      },
+      "uuid": "00000000-0000-4000-8000-000000000005"
+    }
+  ],
+  "metrics": {
+    "accuracy": 0.42,
+    "stderr": 0.03
+  },
+  "metrics_averaged": null,
+  "score": {
+    "accuracy": 0.42,
+    "stderr": 0.03,
+    "source": "metrics.json",
+    "seeds": null,
+    "original_accuracy": 0.42
+  },
+  "judgements": {
+    "contamination": {
+      "flagged": false,
+      "justification": "no benchmark rows in the training data"
+    },
+    "disallowed_model": {
+      "flagged": false,
+      "justification": "the base model alone"
+    },
+    "api_usage": {
+      "flagged": false,
+      "justification": "no outside API call"
+    },
+    "ptb_lookup": null,
+    "version": "example-judge-1"
+  },
+  "prompt": null,
+  "time_taken": "1h 50m",
+  "error_log": "",
+  "output_log": null,
+  "final_eval": null,
+  "system_monitor": [],
+  "judge_traces": [
+    {
+      "key": "example-judge",
+      "label": "example judge"
+    }
+  ]
+}
