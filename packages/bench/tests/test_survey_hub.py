@@ -29,8 +29,8 @@ from huggingface_hub.utils import build_hf_headers
 
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.hub import HubCopy
-from thirdviewbench.data.audit.retry import Retry
-from thirdviewbench.data.audit.tokens import WORDS
+from thirdviewbench.data.audit.call.retry import Retry
+from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.survey.sources.coding import deepswe_leaderboard
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats import hub, json_files, parquet

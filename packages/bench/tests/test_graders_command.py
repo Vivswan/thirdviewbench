@@ -73,8 +73,8 @@ from thirdviewbench.contracts.classify import (
 )
 from thirdviewbench.contracts.questions import QuestionSet
 from thirdviewbench.contracts.refusal import SetContract
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.classify import Classify
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.classify import Classify
 from thirdviewbench.profile.graders import checklist
 from thirdviewbench.profile.graders.questions import GraderSet
 from thirdviewbench.profile.graders.run import (

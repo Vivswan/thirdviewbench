@@ -53,9 +53,37 @@ from thirdviewbench.contracts.sessions import (
     SpanItem,
     TextBlock,
 )
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.classify import Classify, classify
-from thirdviewbench.data.audit.cover import (
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.classify import Classify, classify
+from thirdviewbench.data.audit.call.parallel import (
+    Ended,
+    Pressure,
+    Ramp,
+    in_flight,
+    say,
+)
+from thirdviewbench.data.audit.call.questions import (
+    QuestionSource,
+    block_questions,
+    first_questions,
+    positive,
+    question_texts,
+)
+from thirdviewbench.data.audit.call.retry import (
+    Answered,
+    Called,
+    Carried,
+    Clock,
+    Death,
+    Held,
+    Notice,
+    Pacing,
+    Retry,
+    RunHold,
+    resumed,
+)
+from thirdviewbench.data.audit.call.tokens import Tokenizer, reference_tokenizer
+from thirdviewbench.data.audit.records.cover import (
     Logs,
     Seen,
     Sources,
@@ -63,22 +91,13 @@ from thirdviewbench.data.audit.cover import (
     TurnKey,
     cover_positives,
 )
-from thirdviewbench.data.audit.known import KnownPair
-from thirdviewbench.data.audit.notices import (
+from thirdviewbench.data.audit.records.notices import (
     dropped_line,
     hold_line,
     superseded_line,
     voided_line,
 )
-from thirdviewbench.data.audit.parallel import Ended, Pressure, Ramp, in_flight, say
-from thirdviewbench.data.audit.questions import (
-    QuestionSource,
-    block_questions,
-    first_questions,
-    positive,
-    question_texts,
-)
-from thirdviewbench.data.audit.records import (
+from thirdviewbench.data.audit.records.records import (
     Evidence,
     Line,
     Source,
@@ -93,21 +112,8 @@ from thirdviewbench.data.audit.records import (
     voided_of,
     windows_by_turn,
 )
-from thirdviewbench.data.audit.retry import (
-    Answered,
-    Called,
-    Carried,
-    Clock,
-    Death,
-    Held,
-    Notice,
-    Pacing,
-    Retry,
-    RunHold,
-    resumed,
-)
-from thirdviewbench.data.audit.tokens import Tokenizer, reference_tokenizer
-from thirdviewbench.data.audit.units import (
+from thirdviewbench.data.audit.walk.known import KnownPair
+from thirdviewbench.data.audit.walk.units import (
     SESSION_OFF,
     UUID_OFF,
     OffThePaths,
@@ -116,7 +122,7 @@ from thirdviewbench.data.audit.units import (
     refuse_off_the_paths,
     refuse_off_the_set,
 )
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.walk.walk import (
     Aside,
     Known,
     Log,

@@ -42,8 +42,8 @@ from thirdviewbench.contracts.root import Style, window_cap
 from thirdviewbench.contracts.store import Checkpoint, Message
 from thirdviewbench.contracts.survey.run import MessageRole
 from thirdviewbench.contracts.survey.run import ToolCall as SurveyToolCall
-from thirdviewbench.data.audit.chat import RetriedKind, carried, summed_retries
-from thirdviewbench.data.audit.tokens import Counter
+from thirdviewbench.data.audit.call.chat import RetriedKind, carried, summed_retries
+from thirdviewbench.data.audit.call.tokens import Counter
 from thirdviewbench.data.build.turns import part_of, seen_text, shown
 from thirdviewbench.data.survey.sources.records import rendered_call
 from thirdviewbench.readers.json_text import json_value

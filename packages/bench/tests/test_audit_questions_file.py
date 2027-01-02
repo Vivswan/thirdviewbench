@@ -46,9 +46,9 @@ from thirdviewbench.contracts.calibration import Report
 from thirdviewbench.contracts.questions import NAME_RULE, Section
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.sessions import READER_RULE
-from thirdviewbench.data.audit.classify import shipped
-from thirdviewbench.data.audit.questions import question_source, question_texts
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.call.classify import shipped
+from thirdviewbench.data.audit.call.questions import question_source, question_texts
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import SetRun, report_of, run_beside
 from thirdviewbench.data.audit.run import (
     audit,
@@ -57,7 +57,7 @@ from thirdviewbench.data.audit.run import (
     first_request,
     plan,
 )
-from thirdviewbench.data.audit.units import read_units
+from thirdviewbench.data.audit.walk.units import read_units
 
 # Texts of the tests' set that no refusal may echo: a question, and two class descriptions.
 A_TEXT = QUESTIONS.texts.find.questions["too_long"]
@@ -1505,7 +1505,7 @@ def test_the_question_module_imports_without_root_check_so_the_audit_carries_no_
     """
 
     probe = (
-        "import sys, thirdviewbench.data.audit.questions; "
+        "import sys, thirdviewbench.data.audit.call.questions; "
         "print(sorted(name for name in sys.modules "
         "if name in {'thirdviewbench.data.build.check', 'numpy'}))"
     )

@@ -40,7 +40,7 @@ import tiktoken
 from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.root import HEAD_TAIL, HEAD_TAIL_VERSION, Truncation
 from thirdviewbench.contracts.survey.run import Message, MessageText, TruncatedText
-from thirdviewbench.data.audit.tokens import (
+from thirdviewbench.data.audit.call.tokens import (
     RUN_CAP,
     WORDS,
     TokenizerName,

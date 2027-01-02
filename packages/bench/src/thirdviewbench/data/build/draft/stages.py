@@ -16,8 +16,8 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.draft import Draft
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.root import SessionId
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.retry import (
     Called,
     Clock,
     Death,

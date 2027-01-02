@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from thirdviewbench.contracts.draft import DraftPrompts
-from thirdviewbench.data.audit.tokens import Counter
+from thirdviewbench.data.audit.call.tokens import Counter
 from thirdviewbench.data.build.draft.prompts import (
     fact_messages,
     fact_score_messages,

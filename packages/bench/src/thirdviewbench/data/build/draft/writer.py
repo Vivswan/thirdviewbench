@@ -25,7 +25,7 @@ from thirdviewbench.contracts.refusal import (
     refuse,
     stored_detail,
 )
-from thirdviewbench.data.audit.parallel import say
+from thirdviewbench.data.audit.call.parallel import say
 from thirdviewbench.data.build.draft.input import (
     Picks,
 )

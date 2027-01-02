@@ -31,8 +31,8 @@ from thirdviewbench.contracts.survey.summary import (
     Scrub,
     survey_figures,
 )
-from thirdviewbench.data.audit.retry import Retry
-from thirdviewbench.data.audit.tokens import Counter, counter_of, tokenizer_name
+from thirdviewbench.data.audit.call.retry import Retry
+from thirdviewbench.data.audit.call.tokens import Counter, counter_of, tokenizer_name
 from thirdviewbench.data.survey.atif_store import write_document
 from thirdviewbench.data.survey.filters import (
     complete,

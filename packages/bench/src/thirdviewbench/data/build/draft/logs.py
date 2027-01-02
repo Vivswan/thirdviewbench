@@ -18,7 +18,7 @@ from pathlib import Path
 
 from thirdviewbench.arguments import GivenFile, GivenFolder, placed_at, why
 from thirdviewbench.contracts.refusal import Given, log_place, refuse
-from thirdviewbench.data.audit.walk import Log, Reading, files_under
+from thirdviewbench.data.audit.walk.walk import Log, Reading, files_under
 from thirdviewbench.readers.refused import FileRefusalError
 from thirdviewbench.readers.unread import found_at
 

@@ -45,8 +45,8 @@ from thirdviewbench.contracts.store import (
     SOURCE_YAML,
     survey_message,
 )
-from thirdviewbench.data.audit.tokens import Counter
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.call.tokens import Counter
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.check.readers import source_of
 from thirdviewbench.data.build.check.records import (

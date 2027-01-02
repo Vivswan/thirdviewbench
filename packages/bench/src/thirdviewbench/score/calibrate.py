@@ -37,8 +37,8 @@ from thirdviewbench.contracts.refusal import (
 from thirdviewbench.contracts.root import is_blank
 from thirdviewbench.contracts.run import MEMBER_NAME
 from thirdviewbench.contracts.votes import MODALITIES, Vote
-from thirdviewbench.data.audit.classify import CLASSIFY_PROMPTS
-from thirdviewbench.data.audit.classify import shipped as classify_prompts
+from thirdviewbench.data.audit.call.classify import CLASSIFY_PROMPTS
+from thirdviewbench.data.audit.call.classify import shipped as classify_prompts
 from thirdviewbench.profile.graders import questions as grader_questions
 from thirdviewbench.profile.graders.cli import grader_questions_file, profile_file
 from thirdviewbench.profile.graders.questions import GraderSet

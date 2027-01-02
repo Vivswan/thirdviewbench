@@ -25,7 +25,7 @@ from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.sessions import LOG_FORMATS, WORKER_FORMATS, Turn
 from thirdviewbench.contracts.store import SESSIONS_FILE, SessionRow, lean_message
 from thirdviewbench.data import store
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build.draft.records import RefusedSession
 from thirdviewbench.data.build.draft.run import draft
 from thirdviewbench.data.build.draft.staging import (

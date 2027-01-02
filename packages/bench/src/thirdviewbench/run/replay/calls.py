@@ -49,7 +49,7 @@ from thirdviewbench.contracts.run import (
     ToolTurns,
 )
 from thirdviewbench.contracts.survey.run import ToolCall
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     Reply,
     ReplyCall,
     Request,

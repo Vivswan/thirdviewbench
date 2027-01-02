@@ -62,7 +62,7 @@ from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.store import (
     Checkpoint,
 )
-from thirdviewbench.data.audit.chat import NO_TEXT, withheld
+from thirdviewbench.data.audit.call.chat import NO_TEXT, withheld
 from thirdviewbench.data.build import continuations as fill
 from thirdviewbench.data.build.continuations import (
     ContinueOptions,

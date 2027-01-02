@@ -33,8 +33,8 @@ thirdviewbench.contracts.survey.run TurnKind
 thirdviewbench.contracts.survey.tiers FileTiers
 thirdviewbench.contracts.survey.tiers TierRow
 thirdviewbench.contracts.survey.tiers TiersFile
-thirdviewbench.data.audit.retry Retry
-thirdviewbench.data.audit.tokens WORDS
+thirdviewbench.data.audit.call.retry Retry
+thirdviewbench.data.audit.call.tokens WORDS
 thirdviewbench.data.survey run
 thirdviewbench.data.survey.filters complete
 thirdviewbench.data.survey.run Options

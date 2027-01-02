@@ -36,7 +36,7 @@ def test_the_census_reads_the_audit_the_tune_loop_the_runner_and_the_pack_but_th
     assert {
         "data/audit/run.py",
         "data/audit/report.py",
-        "data/audit/records.py",
+        "data/audit/records/records.py",
     } <= set(sources)
     assert {"run/cli.py", "run/replay/contexts.py", "run/replay/generate.py"} <= set(
         sources

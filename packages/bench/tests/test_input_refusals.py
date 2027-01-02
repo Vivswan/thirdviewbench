@@ -35,10 +35,10 @@ from thirdviewbench.contracts.tune.inputs import Runs
 from thirdviewbench.contracts.tune.locks import Lock
 from thirdviewbench.contracts.tune.loop import Loop
 from thirdviewbench.contracts.tune.rounds import RoundRecord
-from thirdviewbench.data.audit.known import read_known
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import run_beside
-from thirdviewbench.data.audit.units import read_units
+from thirdviewbench.data.audit.walk.known import read_known
+from thirdviewbench.data.audit.walk.units import read_units
 from thirdviewbench.data.tune import commands
 from thirdviewbench.data.tune.access import read_question_set
 from thirdviewbench.data.tune.constants import FIND

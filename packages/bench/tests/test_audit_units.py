@@ -39,12 +39,12 @@ from thirdviewbench.contracts.classify import (
     ClassifyRequest,
 )
 from thirdviewbench.contracts.sessions import READER_RULE
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.questions import names_of
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.questions import names_of
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import SetRun, report_of, run_beside, table_of
 from thirdviewbench.data.audit.run import Workers, audit, plan, plan_line
-from thirdviewbench.data.audit.units import LOG_REFUSED, TURN_MISSING, read_units
+from thirdviewbench.data.audit.walk.units import LOG_REFUSED, TURN_MISSING, read_units
 
 # The tests' set's names, which the table prints a stored question or class by.
 NAMES = names_of(QUESTIONS.texts)

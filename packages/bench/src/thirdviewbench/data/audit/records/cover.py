@@ -21,10 +21,10 @@ from thirdviewbench.contracts.audit import (
 )
 from thirdviewbench.contracts.refusal import Given, Place, copy_place, refuse
 from thirdviewbench.contracts.sessions import HarnessSessionId, Sha256
-from thirdviewbench.data.audit.parallel import say
-from thirdviewbench.data.audit.records import after_span
-from thirdviewbench.data.audit.retry import Clock, Notice, Retry
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.call.parallel import say
+from thirdviewbench.data.audit.call.retry import Clock, Notice, Retry
+from thirdviewbench.data.audit.records.records import after_span
+from thirdviewbench.data.audit.walk.walk import (
     Known,
     Log,
     Reading,

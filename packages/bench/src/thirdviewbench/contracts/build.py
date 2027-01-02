@@ -47,7 +47,7 @@ from thirdviewbench.contracts.root import (
 from thirdviewbench.contracts.survey.hub import Revision
 from thirdviewbench.contracts.survey.run import Message
 from thirdviewbench.contracts.survey.shortlist import PickKind
-from thirdviewbench.data.audit.tokens import TokenizerName
+from thirdviewbench.data.audit.call.tokens import TokenizerName
 from thirdviewbench.readers.json_text import dumps
 
 # A source's folder name: SOURCE_NAME, as root check holds it.

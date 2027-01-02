@@ -25,9 +25,9 @@ from thirdviewbench.contracts.questions import (
 )
 from thirdviewbench.contracts.refusal import Place, RefusalError, refuse
 from thirdviewbench.contracts.sessions import Sha256
-from thirdviewbench.data.audit.known import KnownPair, recall_of
-from thirdviewbench.data.audit.questions import chosen, hits
-from thirdviewbench.data.audit.walk import extends
+from thirdviewbench.data.audit.call.questions import chosen, hits
+from thirdviewbench.data.audit.walk.known import KnownPair, recall_of
+from thirdviewbench.data.audit.walk.walk import extends
 from thirdviewbench.readers.json_line import JsonLineError, lines_of, loaded_json
 from thirdviewbench.readers.refused import FileRefusalError, why
 from thirdviewbench.readers.strict_yaml import validated

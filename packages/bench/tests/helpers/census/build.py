@@ -71,7 +71,8 @@ from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.root import SHA256_HEX
 from thirdviewbench.contracts.sessions import lowercase_uuid
 from thirdviewbench.data import build
-from thirdviewbench.data.audit import retry, walk
+from thirdviewbench.data.audit.call import retry
+from thirdviewbench.data.audit.walk import walk
 from thirdviewbench.data.build.compaction import Compactor
 from thirdviewbench.data.build.listing import Listed, Relative
 from thirdviewbench.readers.needles import NEEDLE_ID

@@ -7,7 +7,7 @@ from helpers.census.tune import census, sources_of_the_scope
 PLANTS = [
     (
         "a file's bytes through the shared regular-file read, raised whole",
-        "data/audit/units.py",
+        "data/audit/walk/units.py",
         (
             "def planted(path: Path) -> None:\n"
             '    raise ValueError(f"{regular_bytes(path)}: planted")\n'
@@ -197,13 +197,13 @@ PLANTS = [
     ),
     (
         "a record built from free text in a helper",
-        "data/audit/cover.py",
+        "data/audit/records/cover.py",
         "def planted(turn: Turn) -> Copy:\n    return Copy(session_id=turn.text)\n",
         ["planted: turn.text builds a record"],
     ),
     (
         "a caught builtin exception printed",
-        "data/audit/cover.py",
+        "data/audit/records/cover.py",
         'def planted(path: Path) -> None:\n    try:\n        path.mkdir()\n    except FileExistsError as error:\n        print(f"{error}")\n',
         ["planted: f'{error}'", "planted: f'{error}'"],
     ),
@@ -256,7 +256,7 @@ PLANTS = [
     ),
     (
         "an ErrorLine built outside scrubbed, the route's line made after the needle check",
-        "data/audit/chat.py",
+        "data/audit/call/chat.py",
         "def planted(error: APIStatusError) -> ErrorLine:\n    return ErrorLine(str(error.body))\n",
         ["planted: ErrorLine(str(error.body)) outside its maker"],
     ),

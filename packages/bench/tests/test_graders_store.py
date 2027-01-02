@@ -68,7 +68,7 @@ from helpers.graders import (
 
 from thirdviewbench.contracts.root import Profile
 from thirdviewbench.contracts.votes import StoredAnswer, StoreHeader
-from thirdviewbench.data.audit.classify import FILE as CLASSIFY_FILE
+from thirdviewbench.data.audit.call.classify import FILE as CLASSIFY_FILE
 from thirdviewbench.profile.graders import checklist
 from thirdviewbench.profile.graders import questions as grader_questions
 from thirdviewbench.profile.graders.store import Store

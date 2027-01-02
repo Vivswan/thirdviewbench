@@ -38,7 +38,7 @@ from thirdviewbench.contracts.classify import (
     PredicateQuestion,
 )
 from thirdviewbench.contracts.refusal import RefusalError, refuse
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     FAILS_SCHEMA,
     ILL_FORMED,
     NO_TEXT,

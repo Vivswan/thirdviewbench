@@ -39,7 +39,7 @@ from helpers.audit import (
 from helpers.endpoint import AUDIT_ARGV
 
 import thirdviewbench.data.audit.cli as cli_module
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import (
     Counts,

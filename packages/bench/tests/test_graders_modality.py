@@ -49,7 +49,7 @@ from helpers.graders import (
 )
 from pydantic import BaseModel
 
-import thirdviewbench.data.audit.retry as retry_module
+import thirdviewbench.data.audit.call.retry as retry_module
 from thirdviewbench.arguments import SCRATCH_VARIABLE
 from thirdviewbench.contracts.votes import StoreHeader, Vote
 from thirdviewbench.profile.graders import checklist, facts, skim

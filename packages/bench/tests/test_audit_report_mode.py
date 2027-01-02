@@ -57,8 +57,8 @@ from thirdviewbench.data.audit.run import (
     session_plan,
     unit_lines,
 )
-from thirdviewbench.data.audit.units import LOG_REFUSED, TURN_MISSING, read_units
-from thirdviewbench.data.audit.walk import Known, Session
+from thirdviewbench.data.audit.walk.units import LOG_REFUSED, TURN_MISSING, read_units
+from thirdviewbench.data.audit.walk.walk import Known, Session
 
 LOGS = DATA / "synthetic" / "sessions"
 RECORDS = "records.jsonl"

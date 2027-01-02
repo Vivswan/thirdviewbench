@@ -48,7 +48,7 @@ from pydantic import ValidationError
 from thirdviewbench.arguments import NEEDLE_FILE, GivenFile
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.build import BuildRecord
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build.draft import candidates as draft_candidates
 from thirdviewbench.data.build.draft import census as draft_census
 from thirdviewbench.data.build.draft import run as draft_run

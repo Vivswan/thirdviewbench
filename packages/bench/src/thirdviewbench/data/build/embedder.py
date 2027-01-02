@@ -36,7 +36,7 @@ from thirdviewbench.client import opened
 from thirdviewbench.contracts.classify import Failure, Hold
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.refusal import RefusalError, refuse
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     OUTSIDE_SHAPE,
     READING_FAULTS,
     Failed,

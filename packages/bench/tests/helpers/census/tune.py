@@ -58,7 +58,7 @@ from thirdviewbench.contracts.run import MEMBER_NAME
 from thirdviewbench.contracts.sessions import SHA256, lowercase_uuid
 from thirdviewbench.contracts.tune.words import ANONYMIZED
 from thirdviewbench.data import audit, tune
-from thirdviewbench.data.audit.chat import ErrorLine, StopReason
+from thirdviewbench.data.audit.call.chat import ErrorLine, StopReason
 from thirdviewbench.readers.needles import NEEDLE_ID
 from thirdviewbench.testing import contracts_modules
 
@@ -86,8 +86,8 @@ WHOLE_MODULES = (SOURCE / "arguments.py", SOURCE / "code.py", SOURCE / "client.p
 # as the record's text: their f-strings are no sinks, their raises and prints are.
 REQUEST_BUILDERS = {
     "data/audit/run.py": ("marker_of", "span_lines", "window_of"),
-    "data/audit/classify.py": ("question_lines", "prompt", "data_url"),
-    "data/audit/walk.py": ("requests_file",),
+    "data/audit/call/classify.py": ("question_lines", "prompt", "data_url"),
+    "data/audit/walk/walk.py": ("requests_file",),
     "run/replay/contexts.py": ("opened_with", "call_line", "recut"),
     "run/replay/harness.py": (
         "skill_text",
@@ -215,7 +215,7 @@ VALIDATOR_CALLS = (
 )
 WRAPPERS = {
     ("data/tune/util.py", "probability_of_text"),
-    ("data/audit/classify.py", "answered_record"),
+    ("data/audit/call/classify.py", "answered_record"),
     ("contracts/refusal.py", "model_validate"),
     ("contracts/refusal.py", "model_validate_json"),
     ("contracts/refusal.py", "model_validate_strings"),
@@ -322,7 +322,7 @@ MUTATORS = ("update", "setdefault", "append", "extend", "add", "insert")
 # copy in the store under its sha256, and the runner's writer lands its records under --out by hash and by position;
 # their writes are no sinks, their lines are.
 COPIES = {
-    "data/audit/cover.py": ("publish",),
+    "data/audit/records/cover.py": ("publish",),
     "run/replay/store.py": ("land_bytes",),
 }
 
@@ -360,7 +360,7 @@ PLACE_HOME = "contracts/refusal.py"
 PLACE_NAME = Place.__name__
 
 # The posting seam's two texts of the route's own, each by the one function of that module that makes it: what the route said of a refused request, checked for a needle in every form as the maker's last step, and its stop word, one token.
-ROUTE_WORDS_HOME = "data/audit/chat.py"
+ROUTE_WORDS_HOME = "data/audit/call/chat.py"
 ROUTE_WORDS_MAKERS = {ErrorLine.__name__: "scrubbed", StopReason.__name__: "stop_word"}
 
 # The flags' method that echoes an argument as given: the typed spelling with a name under it, the renderer's Place,

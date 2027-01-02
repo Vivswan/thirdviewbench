@@ -29,7 +29,7 @@ from helpers.graders import (
 
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.votes import Modality, Vote
-from thirdviewbench.data.audit.classify import shipped as classify_shipped
+from thirdviewbench.data.audit.call.classify import shipped as classify_shipped
 from thirdviewbench.data.build.hashes import text_hash
 from thirdviewbench.profile.graders.questions import GraderSet
 from thirdviewbench.profile.graders.records import NamedProfile

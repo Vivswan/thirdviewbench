@@ -58,7 +58,7 @@ from helpers.classify import (
 
 from thirdviewbench.contracts.classify import Failure, Hold
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
-from thirdviewbench.data.audit.chat import Posting, in_windows
+from thirdviewbench.data.audit.call.chat import Posting, in_windows
 
 WIDTH = 4
 NAMED_WIDTH = 32

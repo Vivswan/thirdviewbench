@@ -31,10 +31,10 @@ from helpers.audit import (
 )
 
 import thirdviewbench.data.audit.run as run_module
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 from thirdviewbench.contracts.refusal import Given, log_place
 from thirdviewbench.data.audit.run import audit, collected
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.walk.walk import (
     Known,
     Log,
     Read,

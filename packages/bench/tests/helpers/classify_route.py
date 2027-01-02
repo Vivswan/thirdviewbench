@@ -15,8 +15,8 @@ from thirdviewbench.contracts.classify import (
     ClassifyRequest,
     Failure,
 )
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.classify import classified, shipped
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.classify import classified, shipped
 from thirdviewbench.retry import Retry
 from thirdviewbench.workers import PACKAGE, Endpoint
 

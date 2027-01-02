@@ -27,7 +27,7 @@ from thirdviewbench.contracts.sessions import (
     TextBlock,
     Turn,
 )
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.retry import (
     Clock,
     Notice,
     Retry,

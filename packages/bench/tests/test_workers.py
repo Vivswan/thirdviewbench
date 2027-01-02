@@ -24,7 +24,7 @@ from thirdviewbench.contracts.sessions import (
     TextBlock,
     Turn,
 )
-from thirdviewbench.data.audit.retry import fatal
+from thirdviewbench.data.audit.call.retry import fatal
 from thirdviewbench.workers import SCRIPTS, WorkerError, WorkerShapeError, run_worker
 
 ROOT = Path(__file__).parent.parent

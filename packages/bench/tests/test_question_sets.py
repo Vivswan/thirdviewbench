@@ -20,8 +20,8 @@ from thirdviewbench.contracts.questions import QuestionSet
 from thirdviewbench.contracts.refusal import SetContract
 from thirdviewbench.contracts.run import ReplayPrompts
 from thirdviewbench.contracts.tune.loop import TunePrompts
-from thirdviewbench.data.audit.classify import shipped as classify_prompts
-from thirdviewbench.data.audit.questions import question_source
+from thirdviewbench.data.audit.call.classify import shipped as classify_prompts
+from thirdviewbench.data.audit.call.questions import question_source
 from thirdviewbench.data.audit.report import run_beside
 from thirdviewbench.profile.graders.questions import GraderSet
 from thirdviewbench.readers import question_sets

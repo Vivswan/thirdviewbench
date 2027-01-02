@@ -45,8 +45,8 @@ from thirdviewbench.arguments import GivenFile, GivenFolder, Resolved
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.atif import NAMESPACE
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.data.audit.retry import Notice
-from thirdviewbench.data.audit.tokens import counter_of
+from thirdviewbench.data.audit.call.retry import Notice
+from thirdviewbench.data.audit.call.tokens import counter_of
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.input import (
     RefusedSession,

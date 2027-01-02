@@ -38,7 +38,7 @@ from thirdviewbench.arguments import why
 from thirdviewbench.contracts.code import RunCode, WheelCode
 from thirdviewbench.contracts.refusal import HouseRefusal, RefusalError, refuse
 from thirdviewbench.contracts.survey.hub import DiskFiles, HubCommit, HubCopy, Tree
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey.sources.holds import dict_hold, failed, hold
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.strict_yaml import validated

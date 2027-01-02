@@ -83,10 +83,10 @@ from thirdviewbench.contracts.survey.run import (
 )
 from thirdviewbench.contracts.survey.shortlist import Pick, Shortlist, ShortlistCaps
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.audit.parallel import say
-from thirdviewbench.data.audit.retry import Clock, Notice, Retry
-from thirdviewbench.data.audit.tokens import Counter
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.call.parallel import say
+from thirdviewbench.data.audit.call.retry import Clock, Notice, Retry
+from thirdviewbench.data.audit.call.tokens import Counter
+from thirdviewbench.data.audit.walk.walk import (
     Aside,
     Log,
     Read,

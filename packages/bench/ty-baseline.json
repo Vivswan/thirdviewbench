@@ -397,7 +397,7 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/audit/chat.py": [
+    "src/thirdviewbench/data/audit/call/chat.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 70,
@@ -411,7 +411,7 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/audit/classify.py": [
+    "src/thirdviewbench/data/audit/call/classify.py": [
       {
         "rule": "unsupported-operator",
         "startColumn": 15,

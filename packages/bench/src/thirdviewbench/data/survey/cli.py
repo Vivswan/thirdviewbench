@@ -26,7 +26,7 @@ from thirdviewbench.contracts.refusal import refuse
 from thirdviewbench.contracts.survey.funnel import Funnel
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
 from thirdviewbench.contracts.survey.tiers import FileTiers
-from thirdviewbench.data.audit.tokens import WORDS
+from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.survey.pool import StartError
 from thirdviewbench.data.survey.refilter import refilter
 from thirdviewbench.data.survey.run import (

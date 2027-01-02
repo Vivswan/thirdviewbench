@@ -23,7 +23,7 @@ from thirdviewbench.contracts.root import (
     Truncation,
 )
 from thirdviewbench.contracts.store import SessionRow, id_bytes, lean_message
-from thirdviewbench.data.audit.tokens import Counter
+from thirdviewbench.data.audit.call.tokens import Counter
 from thirdviewbench.data.build.tier import Held, counter_for, derived_of
 from thirdviewbench.data.build.truncation import truncated_messages
 from thirdviewbench.readers.json_line import JsonLineError, lines_of, loaded_json

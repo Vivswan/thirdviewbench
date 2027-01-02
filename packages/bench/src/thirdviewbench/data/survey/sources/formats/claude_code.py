@@ -6,7 +6,7 @@ The audit and the draft stage read their logs through the same worker.
 
 bun is a runtime of this repository, which the bootstrap and CI run, so the worker is at hand
 wherever the survey runs. A batch of logs goes to one worker process through the
-audit's door, data/audit/walk.log_turns over workers.run_worker, under --tail and --survey: one tail
+audit's door, data/audit/walk/walk.log_turns over workers.run_worker, under --tail and --survey: one tail
 per session carrying how the session ended, the worker's one end rule over its three adapters, read
 off the last reply's shape and its stop reason, and the wordless count, each call's arguments beside
 its name, and a tool's result a turn of its own kind under the user role. Before a log is written,
@@ -63,8 +63,8 @@ from thirdviewbench.contracts.sessions import (
 )
 from thirdviewbench.contracts.sessions import Turn as ReaderTurn
 from thirdviewbench.contracts.survey.run import TurnKind
-from thirdviewbench.data.audit.retry import Clock
-from thirdviewbench.data.audit.walk import Log, Read, Reading, log_turns
+from thirdviewbench.data.audit.call.retry import Clock
+from thirdviewbench.data.audit.walk.walk import Log, Read, Reading, log_turns
 from thirdviewbench.data.survey.sources.records import (
     RowShapeError,
     Turn,

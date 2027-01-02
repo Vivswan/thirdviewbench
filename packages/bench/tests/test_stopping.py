@@ -60,8 +60,8 @@ from thirdviewbench.contracts.store import (
     TierFile,
 )
 from thirdviewbench.data.audit import run as audit_run
-from thirdviewbench.data.audit.chat import in_windows
-from thirdviewbench.data.audit.parallel import Ramp, in_flight
+from thirdviewbench.data.audit.call.chat import in_windows
+from thirdviewbench.data.audit.call.parallel import Ramp, in_flight
 from thirdviewbench.data.build.documents import yaml_bytes
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.records import Report

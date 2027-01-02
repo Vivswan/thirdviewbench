@@ -19,7 +19,7 @@ import pytest
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.draft import Draft
-from thirdviewbench.data.audit.retry import Place
+from thirdviewbench.data.audit.call.retry import Place
 from thirdviewbench.data.build.draft.ledger import Ledger, Resolution, SendKind
 from thirdviewbench.data.build.draft.stages import Accounting
 from thirdviewbench.workers import GroupedModel

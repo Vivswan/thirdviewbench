@@ -31,8 +31,8 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.claude_code import CLAUDE_CODE_MARKERS, ClaudeCodeMarkers
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.sessions import READER_RULE, RosterReason
-from thirdviewbench.data.audit import walk
-from thirdviewbench.data.audit.retry import Clock, Retry
+from thirdviewbench.data.audit.call.retry import Clock, Retry
+from thirdviewbench.data.audit.walk import walk
 from thirdviewbench.data.survey.sources.formats import claude_code
 from thirdviewbench.data.survey.sources.records import RowShapeError
 from thirdviewbench.workers import SCRIPTS

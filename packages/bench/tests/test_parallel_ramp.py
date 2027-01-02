@@ -13,7 +13,7 @@ import pytest
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.classify import Hold
-from thirdviewbench.data.audit.parallel import (
+from thirdviewbench.data.audit.call.parallel import (
     CapChange,
     Ended,
     Flight,
@@ -21,7 +21,7 @@ from thirdviewbench.data.audit.parallel import (
     Ramp,
     in_flight,
 )
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.retry import (
     Called,
     Clock,
     Held,

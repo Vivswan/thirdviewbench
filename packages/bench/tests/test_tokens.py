@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from thirdviewbench.data.audit.tokens import (
+from thirdviewbench.data.audit.call.tokens import (
     REFERENCE,
     RUN_CAP,
     WORDS,

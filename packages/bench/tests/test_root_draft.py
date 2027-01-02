@@ -74,7 +74,7 @@ from helpers.root_draft import (
 )
 from pydantic import BaseModel, ValidationError
 
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 from thirdviewbench.arguments import GivenFile, Resolved
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import RefusedLog
@@ -84,7 +84,7 @@ from thirdviewbench.contracts.draft import Draft, DraftFailure, DraftRequest
 from thirdviewbench.contracts.draft import Message as DraftMessage
 from thirdviewbench.contracts.refusal import Place
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall, TruncatedText
-from thirdviewbench.data.audit.retry import Clock, RunHold, RunnerRefusalError
+from thirdviewbench.data.audit.call.retry import Clock, RunHold, RunnerRefusalError
 from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.ledger import Ledger

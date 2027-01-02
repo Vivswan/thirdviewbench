@@ -18,7 +18,7 @@ import pytest
 from helpers.audit import FakeClock
 
 from thirdviewbench.contracts.classify import Hold
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.retry import (
     Clock,
     Held,
     RunHold,

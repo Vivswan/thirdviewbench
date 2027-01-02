@@ -30,7 +30,7 @@ from openai.types.chat import ChatCompletionUserMessageParam
 
 from thirdviewbench.client import client_of
 from thirdviewbench.contracts.classify import Classification, Failure, Hold
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     ErrorLine,
     Failed,
     Held,

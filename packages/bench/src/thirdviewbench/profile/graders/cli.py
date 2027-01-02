@@ -33,8 +33,8 @@ from thirdviewbench.arguments import (
 from thirdviewbench.code import pinned_code
 from thirdviewbench.contracts.refusal import refuse
 from thirdviewbench.contracts.votes import MODALITIES
-from thirdviewbench.data.audit.classify import CLASSIFY_PROMPTS
-from thirdviewbench.data.audit.classify import shipped as classify_prompts
+from thirdviewbench.data.audit.call.classify import CLASSIFY_PROMPTS
+from thirdviewbench.data.audit.call.classify import shipped as classify_prompts
 from thirdviewbench.profile.check import check_profile
 from thirdviewbench.profile.graders import questions as grader_questions
 from thirdviewbench.profile.graders.records import NamedProfile

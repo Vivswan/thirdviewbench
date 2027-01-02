@@ -71,7 +71,7 @@ from helpers.audit import (
 from helpers.endpoint import AUDIT_ARGV, ENDPOINT
 from pydantic import BaseModel
 
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 from thirdviewbench.arguments import main_checkout, output_folder
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import (
@@ -94,11 +94,8 @@ from thirdviewbench.contracts.classify import (
 )
 from thirdviewbench.contracts.refusal import Given, RefusalError, log_place
 from thirdviewbench.contracts.sessions import Turn
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.cli import default_out
-from thirdviewbench.data.audit.cover import Store
-from thirdviewbench.data.audit.known import read_known
-from thirdviewbench.data.audit.parallel import (
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.parallel import (
     OVER,
     Event,
     EventQueue,
@@ -107,7 +104,7 @@ from thirdviewbench.data.audit.parallel import (
     in_flight,
     worked,
 )
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.retry import (
     Answered,
     Clock,
     Death,
@@ -116,6 +113,9 @@ from thirdviewbench.data.audit.retry import (
     resumed,
     worker_runner,
 )
+from thirdviewbench.data.audit.call.tokens import Tokenizer, reference_tokenizer
+from thirdviewbench.data.audit.cli import default_out
+from thirdviewbench.data.audit.records.cover import Store
 from thirdviewbench.data.audit.run import (
     Audited,
     Workers,
@@ -125,9 +125,14 @@ from thirdviewbench.data.audit.run import (
     plan,
     turn_of,
 )
-from thirdviewbench.data.audit.tokens import Tokenizer, reference_tokenizer
-from thirdviewbench.data.audit.units import read_units
-from thirdviewbench.data.audit.walk import Log, Session, reply_before, session_files
+from thirdviewbench.data.audit.walk.known import read_known
+from thirdviewbench.data.audit.walk.units import read_units
+from thirdviewbench.data.audit.walk.walk import (
+    Log,
+    Session,
+    reply_before,
+    session_files,
+)
 from thirdviewbench.stopping import StoppedError
 from thirdviewbench.workers import PACKAGE, ROOT, WorkerError
 
@@ -1741,7 +1746,9 @@ def test_a_grown_log_moved_after_a_failed_copy_still_gets_its_positives_saved(
     assert copies(store_of(out)) == [copy_name(short)]
 
     first.write_bytes(grown)
-    monkeypatch.setattr("thirdviewbench.data.audit.cover.publish", refusing_copy)
+    monkeypatch.setattr(
+        "thirdviewbench.data.audit.records.cover.publish", refusing_copy
+    )
     with pytest.raises(OSError, match="refused"):
         audit(options(out, paths=(first,)))
 

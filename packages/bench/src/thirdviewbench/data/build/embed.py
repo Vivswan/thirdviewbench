@@ -39,8 +39,8 @@ from thirdviewbench.contracts.store import (
     EmbeddingRow,
     SessionRow,
 )
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.retry import Clock, Retry
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.retry import Clock, Retry
 from thirdviewbench.data.build import embedder
 from thirdviewbench.data.build.check.records import SOURCE_FOLDERS
 from thirdviewbench.data.build.listing import Listed, Relative, listing_of

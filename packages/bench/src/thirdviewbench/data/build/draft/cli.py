@@ -57,8 +57,8 @@ from thirdviewbench.contracts.code import RunCode
 from thirdviewbench.contracts.draft import DraftPrompts
 from thirdviewbench.contracts.refusal import Given, RefusalError, refuse, refused_record
 from thirdviewbench.contracts.root import Truncation, is_blank
-from thirdviewbench.data.audit.tokens import REFERENCE, WORDS
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.call.tokens import REFERENCE, WORDS
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build import truncation
 from thirdviewbench.data.build.draft.candidates import candidates_file
 from thirdviewbench.data.build.draft.input import PicksInput

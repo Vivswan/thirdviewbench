@@ -29,8 +29,8 @@ from thirdviewbench.contracts.store import (
     EmbeddingRow,
     SessionRow,
 )
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.build import embed as fill
 from thirdviewbench.data.build.embed import (
     Calls,

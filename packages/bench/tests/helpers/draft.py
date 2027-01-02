@@ -41,7 +41,7 @@ from helpers.classify import arrived, counts_folder, marks_folder, now, traffic
 
 from thirdviewbench.contracts.classify import Hold
 from thirdviewbench.contracts.draft import Draft, DraftFailure, DraftRequest
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     Posting,
     Reply,
     UnusableReplyError,

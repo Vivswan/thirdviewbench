@@ -20,7 +20,7 @@ import pyarrow as pa
 import pytest
 from helpers.survey import PINNED
 
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey.sources.formats import hub, tar_zstd
 from thirdviewbench.data.survey.sources.records import RowShapeError
 from thirdviewbench.testing import reading

@@ -16,7 +16,7 @@ from thirdviewbench.contracts.classify import (
 )
 from thirdviewbench.contracts.questions import FIX_AI, NONE_CLASS, Overall
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.data.audit.questions import (
+from thirdviewbench.data.audit.call.questions import (
     QuestionSource,
     block_questions,
     chosen,

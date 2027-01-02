@@ -39,8 +39,8 @@ from thirdviewbench.contracts.root import (
     window_cap,
 )
 from thirdviewbench.contracts.store import SessionRow, ToolCall
-from thirdviewbench.data.audit.chat import Request
-from thirdviewbench.data.audit.tokens import counter_of
+from thirdviewbench.data.audit.call.chat import Request
+from thirdviewbench.data.audit.call.tokens import counter_of
 from thirdviewbench.data.build.compaction import (
     Compactor,
     WireTurn,

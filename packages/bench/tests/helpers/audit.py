@@ -34,17 +34,17 @@ from thirdviewbench.contracts.sessions import (
     TextBlock,
     Turn,
 )
-from thirdviewbench.data.audit.classify import shipped as classify_shipped
-from thirdviewbench.data.audit.cover import INDEX, Store
-from thirdviewbench.data.audit.known import read_known
-from thirdviewbench.data.audit.questions import QuestionSource, question_source
-from thirdviewbench.data.audit.retry import (
+from thirdviewbench.data.audit.call.classify import shipped as classify_shipped
+from thirdviewbench.data.audit.call.questions import QuestionSource, question_source
+from thirdviewbench.data.audit.call.retry import (
     Clock,
     Retry,
 )
+from thirdviewbench.data.audit.call.tokens import Tokenizer
+from thirdviewbench.data.audit.records.cover import INDEX, Store
 from thirdviewbench.data.audit.run import Options, Workers, audit
-from thirdviewbench.data.audit.tokens import Tokenizer
-from thirdviewbench.data.audit.walk import Reading, Unit
+from thirdviewbench.data.audit.walk.known import read_known
+from thirdviewbench.data.audit.walk.walk import Reading, Unit
 from thirdviewbench.workers import PACKAGE, WorkerError
 
 DATA = PACKAGE / "tests" / "data" / "audit"

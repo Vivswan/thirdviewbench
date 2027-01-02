@@ -33,7 +33,7 @@ from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.funnel import Funnel
 from thirdviewbench.contracts.survey.hub import HubCommit, HubCopy
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey import cli
 from thirdviewbench.data.survey.pool import worker_pool
 from thirdviewbench.data.survey.run import Options, survey, works_of

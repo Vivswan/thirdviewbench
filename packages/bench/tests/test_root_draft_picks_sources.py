@@ -13,7 +13,7 @@ from helpers.audit import RETRY
 from helpers.picks import picks_input, surveyed
 from helpers.survey import DATA as SURVEY_DATA
 
-from thirdviewbench.data.audit.tokens import counter_of
+from thirdviewbench.data.audit.call.tokens import counter_of
 from thirdviewbench.data.build.draft.input import (
     RefusedSession,
     Session,

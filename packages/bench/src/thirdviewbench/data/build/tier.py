@@ -29,7 +29,7 @@ from thirdviewbench.contracts.store import (
     TierFile,
 )
 from thirdviewbench.contracts.survey.run import Message
-from thirdviewbench.data.audit.tokens import Counter, TokenizerName, counter_of
+from thirdviewbench.data.audit.call.tokens import Counter, TokenizerName, counter_of
 from thirdviewbench.data.build.check.readers import source_of
 from thirdviewbench.data.build.check.records import (
     SOURCE_FOLDERS,

@@ -10,7 +10,7 @@ from helpers.endpoint import ENDPOINT, KEY_VARIABLE, TOKEN
 
 from thirdviewbench.client import client_of
 from thirdviewbench.contracts.draft import Draft, DraftFailure, DraftRequest, Opening
-from thirdviewbench.data.audit.chat import Posting
+from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.build.draft.draft import drafted
 from thirdviewbench.retry import Retry
 from thirdviewbench.workers import PACKAGE, Endpoint

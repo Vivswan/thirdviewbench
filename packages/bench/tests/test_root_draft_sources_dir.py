@@ -21,7 +21,7 @@ from helpers.root_draft import (
 from helpers.sources_dir import written_dir
 
 from thirdviewbench.cli import build_parser
-from thirdviewbench.data.audit.tokens import counter_of
+from thirdviewbench.data.audit.call.tokens import counter_of
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.input import (
     RefusedSession,

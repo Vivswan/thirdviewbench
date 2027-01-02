@@ -37,7 +37,7 @@ from helpers.root_draft import (
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.root import Truncation
 from thirdviewbench.contracts.survey.run import Message, TruncatedText
-from thirdviewbench.data.audit.tokens import counter_of
+from thirdviewbench.data.audit.call.tokens import counter_of
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.options import ENCODE_THREADS, Options
 from thirdviewbench.data.build.draft.records import Report

@@ -39,7 +39,7 @@ from thirdviewbench.contracts.draft import (
     opening_of,
 )
 from thirdviewbench.contracts.refusal import refuse
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     ILL_FORMED,
     NO_TEXT,
     OUTSIDE_SCHEMA,
@@ -59,7 +59,7 @@ from thirdviewbench.data.audit.chat import (
     well_formed,
     with_client,
 )
-from thirdviewbench.data.audit.retry import RunnerRefusalError
+from thirdviewbench.data.audit.call.retry import RunnerRefusalError
 from thirdviewbench.readers.json_text import (
     JSONDecodeError,
     JSONTextError,

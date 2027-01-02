@@ -27,8 +27,8 @@ from helpers.audit import (
 from helpers.endpoint import AUDIT_ARGV
 from pydantic import BaseModel
 
-import thirdviewbench.data.audit.retry as retry_module
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.call.retry as retry_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 import thirdviewbench.workers as workers_module
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.emit import (
@@ -40,7 +40,7 @@ from thirdviewbench.contracts.emit import (
     sources,
     stale,
 )
-from thirdviewbench.data.audit.retry import fatal
+from thirdviewbench.data.audit.call.retry import fatal
 from thirdviewbench.data.audit.run import Workers, audit, plan
 from thirdviewbench.readers.refused import PlacedError, why
 from thirdviewbench.workers import GATEWAY, GENERATED, StaleGeneratedError, WorkerError

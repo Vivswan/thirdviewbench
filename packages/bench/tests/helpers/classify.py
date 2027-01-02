@@ -48,7 +48,7 @@ from thirdviewbench.contracts.classify import (
     Hold,
     PredicateQuestion,
 )
-from thirdviewbench.data.audit.chat import Posting, in_windows
+from thirdviewbench.data.audit.call.chat import Posting, in_windows
 
 YES = 0.9
 NO = 0.1

@@ -11,8 +11,8 @@ from helpers.audit import QUESTIONS, QUESTIONS_FILE
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.calibration import FigureReason, Report, VersionReport
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.data.audit.classify import shipped as classify_prompts
-from thirdviewbench.data.audit.questions import names_of
+from thirdviewbench.data.audit.call.classify import shipped as classify_prompts
+from thirdviewbench.data.audit.call.questions import names_of
 from thirdviewbench.data.audit.report import (
     CHOSEN_WIDTH,
     COUNT_WIDTH,

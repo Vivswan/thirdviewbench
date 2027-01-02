@@ -50,8 +50,8 @@ from helpers.classify import stand_in
 from helpers.endpoint import AUDIT_ARGV
 
 import thirdviewbench.data.audit.cli as cli_module
-import thirdviewbench.data.audit.cover as cover_module
-import thirdviewbench.data.audit.walk as walk_module
+import thirdviewbench.data.audit.records.cover as cover_module
+import thirdviewbench.data.audit.walk.walk as walk_module
 from thirdviewbench.arguments import STORE_VARIABLE, session_store
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.audit import Copy, Counts
@@ -60,10 +60,10 @@ from thirdviewbench.contracts.classify import (
     ClassifyPrompts,
     ClassifyRequest,
 )
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.cover import INDEX, Store, copied_sessions
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.retry import Clock, Retry
+from thirdviewbench.data.audit.records.cover import INDEX, Store, copied_sessions
 from thirdviewbench.data.audit.report import run_beside
-from thirdviewbench.data.audit.retry import Clock, Retry
 from thirdviewbench.data.audit.run import Workers, audit
 from thirdviewbench.workers import PACKAGE, SCRIPTS
 
@@ -110,7 +110,7 @@ import sys
 import time
 from pathlib import Path
 
-from thirdviewbench.data.audit.cover import Seen, Store, publish
+from thirdviewbench.data.audit.records.cover import Seen, Store, publish
 
 log, base, go, ledger, session = sys.argv[1:]
 replaced = Path.replace
@@ -150,7 +150,7 @@ import sys
 import time
 from pathlib import Path
 
-from thirdviewbench.data.audit.cover import Seen, Store, publish
+from thirdviewbench.data.audit.records.cover import Seen, Store, publish
 
 log, base, go, session = sys.argv[1:]
 digest = hashlib.sha256(Path(log).read_bytes()).hexdigest()
@@ -1396,7 +1396,7 @@ def test_the_publication_is_one_operation_of_the_cover_that_every_writer_lands_a
     """
 
     package = PACKAGE / "src" / "thirdviewbench"
-    cover_file = package / "data" / "audit" / "cover.py"
+    cover_file = package / "data" / "audit" / "records" / "cover.py"
     sequences: list[str] = []
     callers: list[str] = []
     imported: set[str] = set()
@@ -1407,7 +1407,7 @@ def test_the_publication_is_one_operation_of_the_cover_that_every_writer_lands_a
             alias.name
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom)
-            and node.module == "thirdviewbench.data.audit.cover"
+            and node.module == "thirdviewbench.data.audit.records.cover"
             for alias in node.names
         }
         imported |= from_cover
@@ -1422,8 +1422,8 @@ def test_the_publication_is_one_operation_of_the_cover_that_every_writer_lands_a
             if publishes and "publish" in calls:
                 callers.append(f"{name}:{node.name}")
 
-    assert sequences == ["src/thirdviewbench/data/audit/cover.py:publish"]
-    assert callers == ["src/thirdviewbench/data/audit/cover.py:cover_positives"]
+    assert sequences == ["src/thirdviewbench/data/audit/records/cover.py:publish"]
+    assert callers == ["src/thirdviewbench/data/audit/records/cover.py:cover_positives"]
     assert imported <= set(cover_module.__all__)
     assert PRIMITIVES.isdisjoint(cover_module.__all__)
 

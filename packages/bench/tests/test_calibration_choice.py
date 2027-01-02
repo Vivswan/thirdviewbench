@@ -18,8 +18,8 @@ from thirdviewbench.contracts.calibration import (
     VersionReport,
 )
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.data.audit.questions import names_of
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.call.questions import names_of
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import (
     THRESHOLDS,
     SetRun,
@@ -30,7 +30,7 @@ from thirdviewbench.data.audit.report import (
     table_of,
     version_of,
 )
-from thirdviewbench.data.audit.units import UnitsFile, read_units
+from thirdviewbench.data.audit.walk.units import UnitsFile, read_units
 from thirdviewbench.workers import PACKAGE
 
 DATA = PACKAGE / "tests" / "data" / "calibration"

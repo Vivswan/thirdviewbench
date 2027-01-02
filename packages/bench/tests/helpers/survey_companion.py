@@ -27,7 +27,7 @@ from thirdviewbench.contracts.survey.companion import (
 )
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import Message, OpenerPlace, Run, ToolCall
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey.sources import companion as companions
 from thirdviewbench.data.survey.sources.companion import Listings, with_companion
 from thirdviewbench.data.survey.sources.declared import Boundary

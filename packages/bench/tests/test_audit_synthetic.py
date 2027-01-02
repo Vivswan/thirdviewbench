@@ -13,8 +13,8 @@ from helpers.audit import DATA, FORBIDDEN_CLASSIFY, options
 from thirdviewbench.contracts.audit import Plan
 from thirdviewbench.contracts.sessions import SessionsRecord, SessionsRequest, Turn
 from thirdviewbench.data.audit.run import Workers, plan
-from thirdviewbench.data.audit.units import read_units
-from thirdviewbench.data.audit.walk import grouped, reader_turns, reply_before
+from thirdviewbench.data.audit.walk.units import read_units
+from thirdviewbench.data.audit.walk.walk import grouped, reader_turns, reply_before
 from thirdviewbench.workers import SCRIPTS, run_worker
 
 SYNTHETIC = DATA / "synthetic"

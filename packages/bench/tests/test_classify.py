@@ -67,8 +67,8 @@ from thirdviewbench.contracts.classify import (
     Failure,
     PredicateQuestion,
 )
-from thirdviewbench.data.audit.chat import ROUTE, Posting, in_windows
-from thirdviewbench.data.audit.classify import (
+from thirdviewbench.data.audit.call.chat import ROUTE, Posting, in_windows
+from thirdviewbench.data.audit.call.classify import (
     CLASSIFY_PROMPTS,
     FILE,
     body,

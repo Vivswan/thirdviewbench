@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from thirdviewbench.contracts.audit import RefusedLog
-from thirdviewbench.data.audit.cover import LogChangedError, Seen, read_again
-from thirdviewbench.data.audit.walk import Reading, aside_line, session_files
+from thirdviewbench.data.audit.records.cover import LogChangedError, Seen, read_again
+from thirdviewbench.data.audit.walk.walk import Reading, aside_line, session_files
 from thirdviewbench.workers import PACKAGE, ROOT, WorkerError
 
 # A log's name as a listing may have stored it, which no line may carry.

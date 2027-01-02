@@ -15,9 +15,9 @@ from helpers.contracts import place_among
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.calibration import Rates, Report
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.data.audit.questions import names_of
+from thirdviewbench.data.audit.call.questions import names_of
 from thirdviewbench.data.audit.report import table_of
-from thirdviewbench.data.audit.units import read_units
+from thirdviewbench.data.audit.walk.units import read_units
 from thirdviewbench.workers import PACKAGE
 
 # The tests' set's names, which the table prints a stored question or class by.

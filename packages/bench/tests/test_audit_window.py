@@ -57,15 +57,15 @@ from thirdviewbench.contracts.sessions import (
     ToolCalls,
 )
 from thirdviewbench.contracts.survey.run import ToolCall
-from thirdviewbench.data.audit.cover import Store, covers
-from thirdviewbench.data.audit.records import (
+from thirdviewbench.data.audit.call.retry import Clock
+from thirdviewbench.data.audit.records.cover import Store, covers
+from thirdviewbench.data.audit.records.records import (
     after_span,
     read_lines,
     read_records,
     standing_records,
 )
 from thirdviewbench.data.audit.report import SetRun, report_of, run_beside
-from thirdviewbench.data.audit.retry import Clock
 from thirdviewbench.data.audit.run import (
     Workers,
     audit,
@@ -73,8 +73,8 @@ from thirdviewbench.data.audit.run import (
     plan,
     window_of,
 )
-from thirdviewbench.data.audit.units import read_units
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.walk.units import read_units
+from thirdviewbench.data.audit.walk.walk import (
     Known,
     Session,
     Step,
@@ -1041,7 +1041,9 @@ def test_a_grown_record_whose_copy_failed_is_copied_by_the_rerun_that_audits_not
 
     audit(run)
     log.write_bytes(ONE)
-    monkeypatch.setattr("thirdviewbench.data.audit.cover.publish", refusing_copy)
+    monkeypatch.setattr(
+        "thirdviewbench.data.audit.records.cover.publish", refusing_copy
+    )
     with pytest.raises(OSError, match="refused"):
         audit(run)
     monkeypatch.undo()
@@ -1388,7 +1390,9 @@ def test_the_saved_copies_are_read_for_a_positive_alone(
     out = tmp_path / "out"
     audit(options(out, paths=(LOGS / "one.jsonl",), clock=StillClock()))
     assert copies(store_of(out)) == [copy_name(ONE)]
-    monkeypatch.setattr("thirdviewbench.data.audit.cover.held_copies", refusing_scan)
+    monkeypatch.setattr(
+        "thirdviewbench.data.audit.records.cover.held_copies", refusing_scan
+    )
 
     with pytest.raises(AssertionError, match="read for no positive"):
         audit(options(out, paths=(LOGS / "one.jsonl",), clock=StillClock()))

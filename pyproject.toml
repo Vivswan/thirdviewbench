@@ -43,7 +43,7 @@ extend-select = ["F403", "F405", "DOC501", "D1", "S102"]
 
 [tool.ruff.lint.per-file-ignores]
 # The walk's thread hands whatever ended it to the consumer, which raises it once the sessions in flight end.
-"packages/bench/src/thirdviewbench/data/audit/parallel.py" = ["BLE001"]
+"packages/bench/src/thirdviewbench/data/audit/call/parallel.py" = ["BLE001"]
 # The denial scan's one handler: whatever ends it is one `scan: <kind>` line and exit 2 for the hook, never a traceback.
 "packages/bench/src/thirdviewbench/hooks/denial_pins.py" = ["BLE001"]
 # The format readers alone are held to both: DOC501 reads a documented definition's raises against its Raises section, and D1 makes every public definition carry a docstring.

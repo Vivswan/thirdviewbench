@@ -22,9 +22,15 @@ from thirdviewbench.contracts.draft import DraftPrompts
 from thirdviewbench.contracts.root import (
     SessionId,
 )
-from thirdviewbench.data.audit.parallel import Ended, Pressure, Ramp, in_flight, say
-from thirdviewbench.data.audit.retry import Called, RunHold
-from thirdviewbench.data.audit.walk import Aside
+from thirdviewbench.data.audit.call.parallel import (
+    Ended,
+    Pressure,
+    Ramp,
+    in_flight,
+    say,
+)
+from thirdviewbench.data.audit.call.retry import Called, RunHold
+from thirdviewbench.data.audit.walk.walk import Aside
 from thirdviewbench.data.build.draft.candidates import (
     CandidatesWrite,
     appended,

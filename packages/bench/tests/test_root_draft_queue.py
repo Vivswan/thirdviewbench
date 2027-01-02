@@ -62,8 +62,8 @@ from thirdviewbench.contracts.audit import RefusedLog
 from thirdviewbench.contracts.build import BuildRecord
 from thirdviewbench.contracts.draft import Draft, DraftRequest
 from thirdviewbench.contracts.store import SESSIONS_FILE
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.options import (
     REPORT_SUFFIX,

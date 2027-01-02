@@ -18,8 +18,8 @@ from helpers.survey import ISSUES
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall
-from thirdviewbench.data.audit.retry import Retry
-from thirdviewbench.data.audit.tokens import WORDS
+from thirdviewbench.data.audit.call.retry import Retry
+from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.input import place_refused
 from thirdviewbench.data.build.draft.prompts import shipped, transcript

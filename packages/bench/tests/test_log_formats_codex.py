@@ -27,7 +27,7 @@ from thirdviewbench.contracts.sessions import (
     Turn,
 )
 from thirdviewbench.contracts.survey.run import Run
-from thirdviewbench.data.audit.walk import (
+from thirdviewbench.data.audit.walk.walk import (
     Log,
     Read,
     Reading,

@@ -7,7 +7,7 @@ from thirdviewbench.code import PUBLIC_SIDE, SOURCES_SIDE
 from thirdviewbench.contracts.survey.funnel import Funnel, Tagged
 from thirdviewbench.contracts.survey.summary import HandCheckRun
 from thirdviewbench.contracts.survey.tiers import FileTiers, ShippedTiers, TiersRan
-from thirdviewbench.data.audit.tokens import tokenizer_name
+from thirdviewbench.data.audit.call.tokens import tokenizer_name
 from thirdviewbench.data.survey.outputs import (
     FUNNEL,
     HAND_CHECK,

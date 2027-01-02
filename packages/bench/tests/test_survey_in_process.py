@@ -20,7 +20,7 @@ import pytest
 from helpers.survey import DATA, PINNED
 
 from thirdviewbench.contracts.survey.companion import OpenerFromRepository
-from thirdviewbench.data.audit.retry import Retry
+from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey import run
 from thirdviewbench.data.survey.pool import InProcess
 from thirdviewbench.data.survey.run import survey

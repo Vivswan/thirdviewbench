@@ -25,7 +25,7 @@ from pydantic import ValidationError
 
 from thirdviewbench.contracts.build import BuildRecord
 from thirdviewbench.contracts.store import SESSIONS_FILE
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.build.draft.options import REPORT_SUFFIX
 from thirdviewbench.data.build.draft.records import (
     Drop,

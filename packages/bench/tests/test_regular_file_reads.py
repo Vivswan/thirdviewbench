@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from thirdviewbench.contracts.questions import QuestionSet
-from thirdviewbench.data.audit.records import read_lines
+from thirdviewbench.data.audit.records.records import read_lines
 from thirdviewbench.data.audit.report import run_beside
-from thirdviewbench.data.audit.units import read_units
+from thirdviewbench.data.audit.walk.units import read_units
 from thirdviewbench.data.tune.util import given_path, sha256_at
 from thirdviewbench.readers.question_sets import read_set
 

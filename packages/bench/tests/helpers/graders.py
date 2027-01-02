@@ -29,9 +29,9 @@ from thirdviewbench.contracts.classify import (
 )
 from thirdviewbench.contracts.root import Profile
 from thirdviewbench.contracts.votes import Modality
-from thirdviewbench.data.audit.chat import Posting
-from thirdviewbench.data.audit.classify import Classify
-from thirdviewbench.data.audit.classify import shipped as classify_shipped
+from thirdviewbench.data.audit.call.chat import Posting
+from thirdviewbench.data.audit.call.classify import Classify
+from thirdviewbench.data.audit.call.classify import shipped as classify_shipped
 from thirdviewbench.profile.graders.questions import GraderSet, shipped
 from thirdviewbench.profile.graders.records import Ask, NamedProfile, Rendered
 from thirdviewbench.profile.graders.run import (

@@ -39,15 +39,14 @@ from thirdviewbench.arguments import (
 from thirdviewbench.code import CodeError, pinned_code
 from thirdviewbench.contracts.refusal import Given, refuse
 from thirdviewbench.contracts.sessions import WORKER_FORMATS
-from thirdviewbench.data.audit.classify import CLASSIFY_PROMPTS
-from thirdviewbench.data.audit.classify import shipped as classify_prompts
-from thirdviewbench.data.audit.known import KnownPair, read_known
-from thirdviewbench.data.audit.questions import (
+from thirdviewbench.data.audit.call.classify import CLASSIFY_PROMPTS
+from thirdviewbench.data.audit.call.classify import shipped as classify_prompts
+from thirdviewbench.data.audit.call.questions import (
     QuestionSource,
     names_of,
     question_source,
 )
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import (
     THRESHOLDS,
     SetRun,
@@ -69,8 +68,9 @@ from thirdviewbench.data.audit.run import (
     plan_of,
     unit_lines,
 )
-from thirdviewbench.data.audit.units import UnitsFile, read_units
-from thirdviewbench.data.audit.walk import Reading
+from thirdviewbench.data.audit.walk.known import KnownPair, read_known
+from thirdviewbench.data.audit.walk.units import UnitsFile, read_units
+from thirdviewbench.data.audit.walk.walk import Reading
 from thirdviewbench.data.scan.cli import add_scan
 from thirdviewbench.data.tune.cli import add_tune
 from thirdviewbench.readers.refused import FileRefusalError, one_line

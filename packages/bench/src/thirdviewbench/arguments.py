@@ -28,7 +28,7 @@ from thirdviewbench.contracts.refusal import Given, Place, given_place, refuse
 from thirdviewbench.contracts.root import GROUP_NAME as GROUP_NAME_PATTERN
 from thirdviewbench.contracts.root import MODEL_ID as MODEL_ID_PATTERN
 from thirdviewbench.contracts.sessions import LOG_FORMATS, LogFormat
-from thirdviewbench.data.audit.cover import Store
+from thirdviewbench.data.audit.records.cover import Store
 from thirdviewbench.git import GitError, exit_kind, git, toplevel
 from thirdviewbench.readers.json_text import json_value
 from thirdviewbench.readers.needles import KINDS, NeedleKind

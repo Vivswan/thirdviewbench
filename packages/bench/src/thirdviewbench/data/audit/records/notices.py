@@ -2,7 +2,7 @@
 
 from thirdviewbench.contracts.audit import AuditRecord, FailedTurn, SupersededTurn
 from thirdviewbench.contracts.classify import Hold
-from thirdviewbench.data.audit.walk import window_words
+from thirdviewbench.data.audit.walk.walk import window_words
 
 
 def hold_line(hold: Hold, left: float) -> str:

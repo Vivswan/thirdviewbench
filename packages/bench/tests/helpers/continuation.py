@@ -40,7 +40,7 @@ from openai.types.chat import ChatCompletionMessageParam
 
 from thirdviewbench.contracts.continuations import ContinuePrompts
 from thirdviewbench.contracts.root import Style
-from thirdviewbench.data.audit.retry import Clock
+from thirdviewbench.data.audit.call.retry import Clock
 from thirdviewbench.data.build.compaction import Answer, Ask, NoAnswer
 from thirdviewbench.data.build.continuations import Asker
 from thirdviewbench.readers.needles import Needles

@@ -15,7 +15,7 @@ from thirdviewbench.contracts.survey.companion import (
 )
 from thirdviewbench.contracts.survey.declared import FileEntry, FolderEntry, GlobEntry
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.audit.tokens import WORDS
+from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.survey.run import Options
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.records import declared

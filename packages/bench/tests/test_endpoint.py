@@ -82,7 +82,7 @@ from thirdviewbench.contracts.classify import (
 from thirdviewbench.contracts.draft import Draft, DraftRequest
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.root import ModelRef
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     EMPTY_BODY,
     NO_TEXT,
     OUTSIDE_SHAPE,

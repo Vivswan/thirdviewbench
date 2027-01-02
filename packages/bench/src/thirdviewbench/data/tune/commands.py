@@ -32,7 +32,7 @@ from thirdviewbench.contracts.tune.words import (
     SCORED_SPLITS,
     ScoredSplit,
 )
-from thirdviewbench.data.audit.questions import names_of, question_source
+from thirdviewbench.data.audit.call.questions import names_of, question_source
 from thirdviewbench.data.tune.access import (
     Loaded,
     file_of,

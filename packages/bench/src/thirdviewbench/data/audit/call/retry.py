@@ -2,7 +2,7 @@
 
 A worker is a runner: requests in, its records out in request order, up to a window of them at
 once. A bun worker runs as a subprocess through worker_runner(); the classify call is a runner
-of its own in thirdviewbench.data.audit.classify.
+of its own in thirdviewbench.data.audit.call.classify.
 """
 
 import math
@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from thirdviewbench.contracts.audit import WorkerFailureKind
 from thirdviewbench.contracts.classify import Hold
-from thirdviewbench.data.audit.parallel import Pressure
+from thirdviewbench.data.audit.call.parallel import Pressure
 from thirdviewbench.retry import RETRY_AFTER_GRAIN, Retry
 from thirdviewbench.workers import ProtocolError, WorkerError, exit_words, run_worker
 

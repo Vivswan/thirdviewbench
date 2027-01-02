@@ -13,7 +13,7 @@ from thirdviewbench.contracts.survey.summary import (
     Scrub,
     Signals,
 )
-from thirdviewbench.data.audit.tokens import Counter
+from thirdviewbench.data.audit.call.tokens import Counter
 from thirdviewbench.data.survey.filters import has_assistant_turn, tags_of
 from thirdviewbench.data.survey.sources.records import rendered_call, rendered_text
 

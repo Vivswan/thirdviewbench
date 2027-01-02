@@ -40,13 +40,13 @@ from thirdviewbench.contracts.refusal import (
     set_place,
 )
 from thirdviewbench.contracts.sessions import READER_RULE
-from thirdviewbench.data.audit.questions import (
+from thirdviewbench.data.audit.call.questions import (
     Shipped,
     chosen,
     overall_of,
 )
-from thirdviewbench.data.audit.records import require_offered
-from thirdviewbench.data.audit.units import UnitsFile, off_the_choices
+from thirdviewbench.data.audit.records.records import require_offered
+from thirdviewbench.data.audit.walk.units import UnitsFile, off_the_choices
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.refused import FileRefusalError, why
 from thirdviewbench.readers.strict_yaml import validated

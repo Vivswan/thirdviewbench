@@ -45,7 +45,7 @@ CHILD = """
 import sys
 from pathlib import Path
 from helpers.root_draft import options
-from thirdviewbench.data.audit.retry import Clock
+from thirdviewbench.data.audit.call.retry import Clock
 from thirdviewbench.data.build.draft.run import draft
 
 out, *paths = sys.argv[1:]

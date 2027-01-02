@@ -503,7 +503,7 @@ def generic_session_key(first_line: bytes) -> str:
     latest; divergence is a collision, refused by position within one scan or walk, the position
     counting every log seen, never a silent merge; among a store's copies under one key, a record
     names its log by hash and rests on the copies of that log's line alone, a copy off every
-    record's line set aside, as Lines in data/audit/cover.py states it. A collision refusal names
+    record's line set aside, as Lines in data/audit/records/cover.py states it. A collision refusal names
     positions, never a stored file name or hash; the file's name is printed only as given, as a
     label.
 

@@ -69,7 +69,7 @@ from thirdviewbench.contracts.store import (
     TaskRow,
     TierFile,
 )
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     OUTSIDE_SHAPE,
     READING_FAULTS,
     Failed,
@@ -84,7 +84,7 @@ from thirdviewbench.data.audit.chat import (
     reply_of,
     summed_retries,
 )
-from thirdviewbench.data.audit.retry import Clock
+from thirdviewbench.data.audit.call.retry import Clock
 from thirdviewbench.data.build.check.records import SOURCE_FOLDERS
 from thirdviewbench.data.build.compaction import (
     Answer,

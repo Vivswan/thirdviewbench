@@ -26,7 +26,7 @@ from helpers.tune import (
 from thirdviewbench.contracts.refusal import Place, file_place
 from thirdviewbench.contracts.tune.inputs import FileRecord
 from thirdviewbench.contracts.tune.loop import TemplatePins
-from thirdviewbench.data.audit.questions import names_of
+from thirdviewbench.data.audit.call.questions import names_of
 from thirdviewbench.data.tune.constants import FIND, OVERALL, TEMPLATES
 from thirdviewbench.data.tune.loop import pins_of
 from thirdviewbench.data.tune.round.brief import (

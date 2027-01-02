@@ -22,8 +22,8 @@ from thirdviewbench.contracts.calibration import (
     Report,
 )
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.data.audit.questions import names_of
-from thirdviewbench.data.audit.records import read_records
+from thirdviewbench.data.audit.call.questions import names_of
+from thirdviewbench.data.audit.records.records import read_records
 from thirdviewbench.data.audit.report import (
     Scores,
     SetRun,
@@ -34,7 +34,7 @@ from thirdviewbench.data.audit.report import (
     run_beside,
     table_of,
 )
-from thirdviewbench.data.audit.units import read_units
+from thirdviewbench.data.audit.walk.units import read_units
 from thirdviewbench.workers import PACKAGE
 
 # The tests' set's names, which the table prints a stored question or class by.

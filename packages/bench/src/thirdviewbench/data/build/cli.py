@@ -52,7 +52,7 @@ from thirdviewbench.contracts.root import (
     Truncation,
 )
 from thirdviewbench.contracts.store import TIER_FILE
-from thirdviewbench.data.audit.chat import SAID_WIDTH, RetriedKind
+from thirdviewbench.data.audit.call.chat import SAID_WIDTH, RetriedKind
 from thirdviewbench.data.build.build import (
     dry_run,
     dry_run_problems,

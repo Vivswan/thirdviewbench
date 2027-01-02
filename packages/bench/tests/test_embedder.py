@@ -29,7 +29,7 @@ from helpers.endpoint import BASE_URL, ENDPOINT, KEY_VARIABLE, PLANTED, TOKEN
 from thirdviewbench.client import client_of
 from thirdviewbench.contracts.classify import Failure
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
-from thirdviewbench.data.audit.chat import (
+from thirdviewbench.data.audit.call.chat import (
     BODY_NOT_JSON,
     EMPTY_BODY,
     OUTSIDE_SHAPE,
