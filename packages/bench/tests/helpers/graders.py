@@ -100,13 +100,15 @@ LINES = ["is the answer the first thing on the screen", "is there a table"]
 RULE = "Lead with the answer."
 
 
-BASE = f"reader: {READER}\nconditions: [dyslexia]\ncheck:\n  - {LINES[0]}\n  - {LINES[1]}\n"
+BASE = (
+    f"reader: {READER}\nconditions: [alpha]\ncheck:\n  - {LINES[0]}\n  - {LINES[1]}\n"
+)
 
 
 GUIDE = f"rule: {RULE}\n"
 
 
-RESOLVED = Profile(reader=READER, conditions=["dyslexia"], rule=RULE, check=LINES)
+RESOLVED = Profile(reader=READER, conditions=["alpha"], rule=RULE, check=LINES)
 
 
 NAMED = NamedProfile("example/guide", RESOLVED, profile_hash(RESOLVED))

@@ -1,5 +1,5 @@
 reader: a reader who takes a folder listing in at a glance
-conditions: [dyslexia]
+conditions: [alpha]
 check:
   - are the file names the first thing on the screen
   - is there no prose around the names

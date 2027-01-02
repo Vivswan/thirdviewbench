@@ -740,9 +740,9 @@ UNSTORED = [
             ],
         ),
         (
-            {str(CONTROL_FILE): b"rule: x\nconditions: [adhd, dyslexia]\n"},
+            {str(CONTROL_FILE): b"rule: x\nconditions: [beta, alpha]\n"},
             [
-                f"layout: {CONTROL_FILE}: conditions: must follow the closed list's order, dyslexia, adhd, autism, each at most once",
+                f"layout: {CONTROL_FILE}: conditions: must list each condition once, in alphabetical order",
             ],
         ),
         (
@@ -966,7 +966,7 @@ UNSTORED = [
         "a profile with a check line twice",
         "a stray file under profiles",
         "a profile named with a plus",
-        "a profile with conditions out of the closed list's order",
+        "a profile with conditions out of alphabetical order",
         "a profile with a quoted escape past the code space",
         "a tier.yaml with a quoted escape past the code space",
         "a source.yaml with a quoted escape past the code space",

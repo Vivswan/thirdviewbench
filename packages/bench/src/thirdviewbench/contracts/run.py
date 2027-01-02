@@ -79,7 +79,7 @@ Distance = Annotated[int, Field(strict=True, ge=0)]
 # An HTTP status code.
 Status = Annotated[int, Field(strict=True, ge=100, le=599)]
 
-# A profile set's name as the runner records it: each member a tier profile's reader/stem or a standalone file's stem, several joined by a plus in the condition table's order.
+# A profile set's name as the runner records it: each member a tier profile's reader/stem or a standalone file's stem, several joined by a plus in the set's order, by each member's first condition.
 MEMBER_NAME = rf"({PROFILE_NAME}|{SOURCE_NAME})"
 RuleName = Annotated[
     str, Field(pattern=rf"^{MEMBER_NAME}(\+{MEMBER_NAME})*$"), TEXT_RULE
@@ -100,7 +100,7 @@ listed(RunReason)
 
 
 class RuleSet(Contract):
-    """The profile set a run's rule comes from: its name, the members' names joined by a plus in the condition table's order, and the join's hash over the resolved profile."""
+    """The profile set a run's rule comes from: its name, the members' names joined by a plus in the set's order, by each member's first condition, and the join's hash over the resolved profile."""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -79,7 +79,7 @@ NUDGE_SHA256 = "6e" * 32
 
 # The profiles by name: the rule's line one and the resolved profile's hash, as a run and a vote carry them.
 PROFILES = {
-    "example/named": ("The reader has dyslexia.", "a1" * 32),
+    "example/named": ("The reader has alpha.", "a1" * 32),
     "example/rules": ("one item per line, no prose", "b2" * 32),
 }
 

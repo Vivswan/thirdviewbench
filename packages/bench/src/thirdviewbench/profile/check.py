@@ -50,12 +50,13 @@ class Checked:
     """What the check found: one line per field and, for a clean profile, its hash last; one line per problem; the resolved profile for a clean file.
 
     The profile is None for a refused file or a base, and comes with the lines so a caller that needs it, the
-    derive command, resolves the file no second time.
+    derive command, resolves the file no second time; a clean set's members come too, for its skill's name.
     """
 
     lines: list[str]
     problems: list[str]
     profile: Profile | None = None
+    members: tuple[ResolvedProfile, ...] = ()
 
 
 def origin(field: str, own: set[str], inherited: set[str]) -> str:
@@ -75,7 +76,9 @@ def facts(profile: Profile) -> dict[str, str]:
 
     conditions = "none"
     if profile.conditions:
-        conditions = f"{len(profile.conditions)} known, in order"
+        conditions = (
+            f"{len(profile.conditions)} word(s), none twice, in alphabetical order"
+        )
 
     found = {
         "reader": "one line",
@@ -277,4 +280,9 @@ def check_set(paths: Sequence[Path]) -> Checked:
     except ContradictionError as error:
         return Checked([], error.problems)
 
-    return Checked([member.name, profile_hash(member.profile)], [], member.profile)
+    return Checked(
+        [member.name, profile_hash(member.profile)],
+        [],
+        member.profile,
+        tuple(members),
+    )

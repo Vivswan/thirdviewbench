@@ -38,7 +38,7 @@ A = ResolvedProfile(
     "reader/a",
     Profile(
         reader="a reader who skims",
-        conditions=["adhd"],
+        conditions=["beta"],
         rule="Lead with a table.\nOne per reply.\n",
         check=["is there a table", "is it short"],
         sources=["a note"],
@@ -48,7 +48,7 @@ B = ResolvedProfile(
     "reader/b",
     Profile(
         reader="a reader who reads aloud",
-        conditions=["dyslexia", "adhd"],
+        conditions=["alpha", "beta"],
         rule="Plain words.",
         check=["is it short", "is it plain"],
         sources=["a note", "another"],
@@ -70,7 +70,7 @@ A_THEN_B_RULE = (
 )
 
 # A member file of one condition and a rule alone, for the sets a case builds under tmp_path.
-MEMBER = b"reader: a reader\nconditions: [adhd]\nrule: Reply.\n"
+MEMBER = b"reader: a reader\nconditions: [beta]\nrule: Reply.\n"
 
 # The public pair of opening sentences the table's second row names, as the rules of two files under profiles/general/.
 BACKGROUND_FIRST = (
@@ -101,11 +101,11 @@ BAD_STEMS = ["rules.v2", "Named", "a--b"]
 
 # The three forms of example/named then example/rules: the join's rule under a skill named by the two skill names joined by a hyphen, where the set's own name has its plus.
 JOINED_RULE = (
-    b"The reader has dyslexia. one line per file, no prose\n"
+    b"The reader has alpha. one line per file, no prose\n"
     b"\n"
     b"## named\n"
     b"\n"
-    b"The reader has dyslexia.\n"
+    b"The reader has alpha.\n"
     b"\n"
     b"## rules\n"
     b"\n"
@@ -113,7 +113,7 @@ JOINED_RULE = (
     b"A folder listing is the file names alone, each on its own line, with no heading, no count and no closing sentence.\n"
 )
 JOINED_FORMS = {
-    "short.txt": b"The reader has dyslexia. one line per file, no prose\n",
+    "short.txt": b"The reader has alpha. one line per file, no prose\n",
     "full.md": JOINED_RULE,
     "SKILL.md": (
         b"---\n"
@@ -179,10 +179,10 @@ def test_one_member_joins_to_itself() -> None:
     assert profile_hash(joined([A]).profile) == profile_hash(A.profile)
 
 
-def test_the_order_given_sets_line_one_the_blocks_and_the_hash_and_the_table_the_name() -> (
+def test_the_order_given_sets_line_one_the_blocks_and_the_hash_and_the_words_the_name() -> (
     None
 ):
-    """A set's rule and hash are its members in the order given, its name the table's: A then B opens with A's line one, puts A's block first and hashes one way; B then A the other way; both carry the one name; the same order twice hashes the same.
+    """A set's rule and hash follow the order given, its name the first words (B on alpha before A on beta): A then B opens with A's line one and hashes one way, B then A the other way, both under the one name; one order twice hashes the same.
 
     A join that sorted its members would make the two orders one profile, and a run's plan recording the hash of
     one order could not tell which the run used. The name sorts, since it is never hashed and a pair side or a
@@ -194,8 +194,12 @@ def test_the_order_given_sets_line_one_the_blocks_and_the_hash_and_the_table_the
 
     assert a_then_b.profile.rule == A_THEN_B_RULE
     assert b_then_a.profile.rule.splitlines()[0] == "Plain words. Lead with a table."
-    assert a_then_b.name == set_name(["reader/a", "reader/b"]) == "reader/a+reader/b"
-    assert b_then_a.name == "reader/a+reader/b"
+    assert (
+        a_then_b.name
+        == set_name({"reader/a": A.profile, "reader/b": B.profile})
+        == "reader/b+reader/a"
+    )
+    assert b_then_a.name == "reader/b+reader/a"
     assert profile_hash(a_then_b.profile) != profile_hash(b_then_a.profile)
     assert profile_hash(a_then_b.profile) == profile_hash(joined([A, B]).profile)
 
@@ -209,11 +213,11 @@ def test_a_block_loses_every_trailing_line_break_and_keeps_a_trailing_space() ->
 
     breaks = ResolvedProfile(
         "reader/c",
-        Profile(reader="a reader", conditions=["adhd"], rule="Lead.\nHard  \n\n\n"),
+        Profile(reader="a reader", conditions=["beta"], rule="Lead.\nHard  \n\n\n"),
     )
     separator = ResolvedProfile(
         "reader/c",
-        Profile(reader="a reader", conditions=["adhd"], rule="Lead.\nHard  \u2028"),
+        Profile(reader="a reader", conditions=["beta"], rule="Lead.\nHard  \u2028"),
     )
 
     assert joined([A, breaks]).profile.rule.endswith("## c\n\nLead.\nHard  \n")
@@ -221,10 +225,8 @@ def test_a_block_loses_every_trailing_line_break_and_keeps_a_trailing_space() ->
     assert all(f"a{boundary}b".splitlines() == ["a", "b"] for boundary in LINE_BREAKS)
 
 
-def test_the_lists_join_once_each_and_the_conditions_in_the_closed_lists_order() -> (
-    None
-):
-    """The check lines and the sources hold every member's once at its first place, the conditions the union in the closed list's order whatever order the members give, and the reader lines join into one, a shared line once.
+def test_the_lists_join_once_each_and_the_conditions_sorted_and_once() -> None:
+    """The check lines and the sources hold every member's once at its first place, the conditions the union, each once in alphabetical order whatever order the members give, and the reader lines join into one, a shared line once.
 
     A join that kept a repeated check line would ask a judge the same question twice, and a Lines field refuses
     a repeat anyway; two members with no check and no sources leave both absent, never an empty list.
@@ -232,14 +234,14 @@ def test_the_lists_join_once_each_and_the_conditions_in_the_closed_lists_order()
 
     a_then_b = joined([A, B]).profile
     shared_reader = ResolvedProfile(
-        "reader/c", Profile(reader="a reader who skims", conditions=["adhd"], rule="x")
+        "reader/c", Profile(reader="a reader who skims", conditions=["beta"], rule="x")
     )
     bare = ResolvedProfile(
-        "reader/d", Profile(reader="a reader", conditions=["adhd"], rule="y")
+        "reader/d", Profile(reader="a reader", conditions=["beta"], rule="y")
     )
 
     assert a_then_b.reader == "a reader who skims, also a reader who reads aloud"
-    assert a_then_b.conditions == ["dyslexia", "adhd"]
+    assert a_then_b.conditions == ["alpha", "beta"]
     assert a_then_b.check == ["is there a table", "is it short", "is it plain"]
     assert a_then_b.sources == ["a note", "another"]
     assert joined([A, shared_reader]).profile.reader == "a reader who skims"
@@ -250,13 +252,13 @@ def test_the_lists_join_once_each_and_the_conditions_in_the_closed_lists_order()
 
 
 def test_three_members_join_as_one_set_with_every_list_once() -> None:
-    """Three members join as one set, not the first two: the three names in the table's order, the two distinct reader lines once, the conditions of all three in the closed list's order, and every member's check lines once, the third's new line last."""
+    """Three members join as one set, not the first two: the names by their first words (b, a, c), the two distinct reader lines once, the conditions of all three sorted and once, every member's check lines once, the third's new line last."""
 
     third = ResolvedProfile(
         "reader/c",
         Profile(
             reader="a reader who skims",
-            conditions=["autism"],
+            conditions=["gamma"],
             rule="Say it literally.",
             check=["is it plain", "is it literal"],
         ),
@@ -264,11 +266,11 @@ def test_three_members_join_as_one_set_with_every_list_once() -> None:
 
     together = joined([A, B, third])
 
-    assert together.name == "reader/a+reader/b+reader/c"
+    assert together.name == "reader/b+reader/a+reader/c"
     assert (
         together.profile.reader == "a reader who skims, also a reader who reads aloud"
     )
-    assert together.profile.conditions == ["dyslexia", "adhd", "autism"]
+    assert together.profile.conditions == ["alpha", "beta", "gamma"]
     assert together.profile.check == [
         "is there a table",
         "is it short",
@@ -327,7 +329,7 @@ def test_a_check_line_on_a_rows_other_side_from_a_members_opening_is_no_contradi
         "reader/asks",
         Profile(
             reader="a reader",
-            conditions=["adhd"],
+            conditions=["beta"],
             rule="x",
             check=["Lead with the answer. Short sentences. Plain words. No filler."],
         ),
@@ -336,7 +338,7 @@ def test_a_check_line_on_a_rows_other_side_from_a_members_opening_is_no_contradi
         "reader/opens",
         Profile(
             reader="a reader",
-            conditions=["adhd"],
+            conditions=["beta"],
             rule="Restate the question and give the background before the answer.",
         ),
     )
@@ -426,21 +428,21 @@ def test_several_files_check_to_the_sets_name_and_hash_and_derive_to_its_forms(
     )
 
 
-def test_a_sets_skill_name_takes_the_condition_tables_order_as_the_sets_name_does(
+def test_a_sets_skill_name_takes_the_first_words_order_as_the_sets_name_does(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """autism/named before dyslexia/rules checks to dyslexia/rules+autism/named and derives to the skill dyslexia-rules-autism-named: one order, table_rank over each member's name, for the set's name and its skill's, whatever order the files came in.
+    """alpha/rules on the word beta, then zeta/named on the word alpha: the set checks to zeta/named+alpha/rules and derives to the skill zeta-named-alpha-rules, one order by the first words for the name and the skill alike.
 
-    The skill name once joined the members in the order given while the set's name followed the table, so one
-    set carried two orders. A sort by name would put autism first, so the case tells the table from the alphabet.
+    The skill name once joined the members in the order given while the set's name followed the words, so one
+    set carried two orders. A sort by folder would put alpha/rules first, so the case tells the words from the names.
     """
 
     files = []
-    for folder, stem in (("autism", "named"), ("dyslexia", "rules")):
+    for folder, word, stem in (("alpha", "beta", "rules"), ("zeta", "alpha", "named")):
         reader = tmp_path / "profiles" / "tier" / folder
         reader.mkdir(parents=True)
         (reader / "base.yaml").write_bytes(
-            f"reader: a reader\nconditions: [{folder}]\n".encode()
+            f"reader: a reader\nconditions: [{word}]\n".encode()
         )
         (reader / f"{stem}.yaml").write_bytes(b"rule: Reply.\n")
         files.append(str(reader / f"{stem}.yaml"))
@@ -449,9 +451,9 @@ def test_a_sets_skill_name_takes_the_condition_tables_order_as_the_sets_name_doe
     code, lines, err = run("check", files, capsys)
     derived = run("derive", [*files, "--out", str(out)], capsys)
 
-    assert (code, lines[0], err) == (0, "dyslexia/rules+autism/named", [])
+    assert (code, lines[0], err) == (0, "zeta/named+alpha/rules", [])
     assert derived[0] == 0
-    assert b'name: "dyslexia-rules-autism-named"\n' in (out / "SKILL.md").read_bytes()
+    assert b'name: "zeta-named-alpha-rules"\n' in (out / "SKILL.md").read_bytes()
 
 
 def test_out_through_a_link_is_said_as_typed_on_success_and_on_refusal(
@@ -676,7 +678,7 @@ def test_bare_members_from_a_linked_working_directory_are_named_by_their_stems(
 
     physical = tmp_path / "profiles" / "tier" / "example-one"
     physical.mkdir(parents=True)
-    (physical / "base.yaml").write_bytes(b"reader: a reader\nconditions: [adhd]\n")
+    (physical / "base.yaml").write_bytes(b"reader: a reader\nconditions: [beta]\n")
     (physical / "f.yaml").write_bytes(MEMBER)
     (physical / "g.yaml").write_bytes(MEMBER)
     (tmp_path / "alias").symlink_to(physical, target_is_directory=True)

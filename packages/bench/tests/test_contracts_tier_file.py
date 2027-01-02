@@ -37,7 +37,7 @@ from thirdviewbench.contracts.store import TierFile
 from thirdviewbench.readers.strict_yaml import refusal, validated
 
 # A profile the contract accepts, which each refusal case below changes in one place.
-PROFILE = {"reader": "a reader", "conditions": ["dyslexia"], "rule": "Short.\nMore."}
+PROFILE = {"reader": "a reader", "conditions": ["alpha"], "rule": "Short.\nMore."}
 
 
 def test_a_tier_files_continuation_spec_names_every_style_once_or_is_left_out() -> None:
@@ -87,13 +87,15 @@ def test_a_tier_files_continuation_spec_names_every_style_once_or_is_left_out() 
         (Profile, PROFILE),
         (Profile, {**PROFILE, "conditions": [], "check": ["a"], "sources": ["s"]}),
         (ReaderBase, {}),
-        (ReaderBase, {"conditions": ["dyslexia", "adhd"], "check": ["a", "b"]}),
+        (ReaderBase, {"conditions": ["alpha", "beta"], "check": ["a", "b"]}),
+        (Profile, {**PROFILE, "conditions": ["easy-read", "slow-reader"]}),
     ],
     ids=[
         "the three required fields",
         "a general reader with both optional lists",
         "an empty base",
         "a base of two fields",
+        "two hyphenated words in alphabetical order",
     ],
 )
 def test_a_profile_shape_round_trips_with_its_optional_fields_left_out(
@@ -163,25 +165,31 @@ def test_a_profile_shape_round_trips_with_its_optional_fields_left_out(
         ),
         (
             Profile,
-            {"conditions": ["easy-read"]},
+            {"conditions": ["Easy Read"]},
             ("conditions", 0),
-            "Input should be 'dyslexia', 'adhd' or 'autism'",
+            "String should match pattern '^[a-z]+(?:-[a-z]+)*$'",
         ),
         (
             Profile,
-            {"conditions": ["adhd", "adhd"]},
+            {"conditions": ["a" * 33]},
+            ("conditions", 0),
+            "String should have at most 32 characters",
+        ),
+        (
+            Profile,
+            {"conditions": ["beta", "beta"]},
             ("conditions",),
-            "Value error, must follow the closed list's order, dyslexia, adhd, autism, each at most once",
+            "Value error, must list each condition once, in alphabetical order",
         ),
         (
             Profile,
-            {"conditions": ["adhd", "dyslexia"]},
+            {"conditions": ["beta", "alpha"]},
             ("conditions",),
-            "Value error, must follow the closed list's order, dyslexia, adhd, autism, each at most once",
+            "Value error, must list each condition once, in alphabetical order",
         ),
         (
             Profile,
-            {"conditions": "dyslexia"},
+            {"conditions": "alpha"},
             ("conditions",),
             "Input should be a valid list",
         ),
@@ -276,9 +284,9 @@ def test_a_profile_shape_round_trips_with_its_optional_fields_left_out(
         ),
         (
             ReaderBase,
-            {"conditions": ["autism", "autism"]},
+            {"conditions": ["gamma", "gamma"]},
             ("conditions",),
-            "Value error, must follow the closed list's order, dyslexia, adhd, autism, each at most once",
+            "Value error, must list each condition once, in alphabetical order",
         ),
     ],
     ids=[
@@ -292,9 +300,10 @@ def test_a_profile_shape_round_trips_with_its_optional_fields_left_out(
         "a rule whose line one is blank",
         "a rule whose line one is blank under CRLF",
         "a rule opening with a line separator",
-        "a condition outside the closed list",
+        "a condition with a capital and a space",
+        "a condition of 33 characters",
         "a condition twice",
-        "conditions out of the closed list's order",
+        "conditions out of alphabetical order",
         "conditions as one string",
         "conditions as null",
         "an empty check list",
@@ -327,7 +336,7 @@ def test_the_profile_shapes_refuse_at_construction(
     """A profile outside its shape cannot be built, so no hash and no run meets one.
 
     Outside it: a reader blank or holding any line break of str.splitlines's set, a rule whose short form is
-    blank, conditions unknown, repeated or out of the closed list's order, a check or source list empty, a
+    blank, conditions malformed, repeated or out of alphabetical order, a check or source list empty, a
     line blank or repeated, a key given as null, a base holding a rule or sources.
     """
 
@@ -648,23 +657,23 @@ def test_a_malformed_item_never_hides_a_repeat_in_the_same_field() -> None:
 
 @pytest.mark.parametrize(
     "conditions",
-    [["adhd", "bad", "adhd"], ["adhd", "bad", "dyslexia"]],
+    [["beta", "Bad", "beta"], ["beta", "Bad", "alpha"]],
     ids=[
-        "an unknown condition beside a repeat",
-        "an unknown condition beside a wrong order",
+        "a malformed word beside a repeat",
+        "a malformed word beside a wrong order",
     ],
 )
-def test_an_unknown_condition_never_hides_the_repeat_or_the_order(
+def test_a_malformed_word_never_hides_the_repeat_or_the_order(
     conditions: list[str],
 ) -> None:
-    """An unknown condition reported alone, the repeat or the wrong order only on the next run: the unknown item and the closed list's rule over the known ones come together in one refusal."""
+    """A malformed word reported alone, the repeat or the wrong order only on the next run: the malformed item and the once-and-sorted rule over the well-formed ones come together in one refusal."""
 
     with pytest.raises(RefusalError) as refusal:
         validated({**PROFILE, "conditions": conditions}, Profile)
 
     assert refusal.value.problems() == [
-        "conditions.1: Input should be 'dyslexia', 'adhd' or 'autism'",
-        "conditions: must follow the closed list's order, dyslexia, adhd, autism, each at most once",
+        "conditions.1: String should match pattern '^[a-z]+(?:-[a-z]+)*$'",
+        "conditions: must list each condition once, in alphabetical order",
     ]
 
 

@@ -36,7 +36,7 @@ TRACKED = str(PACKAGE / "src" / "scratch-out")
 
 
 # A reader folder whose first classify request the route fails once, with a 500 after every attempt: the stand-in's marker rides in the reader line, which every request carries.
-ONE_FAILURE = f"reader: {READER}[500 x1]\nconditions: [dyslexia]\ncheck:\n  - {LINES[0]}\n  - {LINES[1]}\n"
+ONE_FAILURE = f"reader: {READER}[500 x1]\nconditions: [alpha]\ncheck:\n  - {LINES[0]}\n  - {LINES[1]}\n"
 
 
 @pytest.mark.parametrize(

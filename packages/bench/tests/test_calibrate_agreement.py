@@ -382,7 +382,7 @@ def test_a_reordered_check_list_greys_the_changed_line_alone(tmp_path: Path) -> 
 
     folder = tmp_path / "profiles" / "tier" / "example"
     folder.mkdir(parents=True)
-    base = f"reader: a reader who skims the first screen and stops\nconditions: [dyslexia]\ncheck:\n  - {REWORDED_LINE}\n  - {GUIDE_LINES[0]}\n"
+    base = f"reader: a reader who skims the first screen and stops\nconditions: [alpha]\ncheck:\n  - {REWORDED_LINE}\n  - {GUIDE_LINES[0]}\n"
     (folder / "base.yaml").write_text(base, encoding="utf-8")
     (folder / "guide.yaml").write_text(
         GUIDE.read_text(encoding="utf-8"), encoding="utf-8"

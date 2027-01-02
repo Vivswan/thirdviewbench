@@ -507,7 +507,7 @@ def checks_doubled() -> object:
 
     return {
         "reader": "a reader who skims",
-        "conditions": ["dyslexia"],
+        "conditions": ["alpha"],
         "rule": "Short lines.",
         "check": ["is it short", "is it short", "is it plain", "is it plain"],
     }

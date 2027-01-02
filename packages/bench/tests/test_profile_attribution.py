@@ -272,7 +272,7 @@ SHAPES = {
 }
 
 # A reader's base, its reader line once planted with a URL, and a file over it whose rule's third line is a copyright line, its sources line citing by design.
-BASE = b"reader: a reader who skims\nconditions: [adhd]\ncheck:\n  - is it short\n"
+BASE = b"reader: a reader who skims\nconditions: [beta]\ncheck:\n  - is it short\n"
 PLANTED_BASE = BASE.replace(
     b"who skims\n", b"who skims, see https://style.example.com/reader\n"
 )

@@ -609,7 +609,7 @@ def test_a_profile_name_outside_the_runners_form_is_refused_before_planning(
 def test_two_profile_files_join_into_one_set_through_the_profile_library(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Two files of one reader are one set: the plan names it by the members' names plus-joined in the condition table's order, ties by name, hashes it as the library hashes the join in the order given, and places the join's line one."""
+    """Two files of one reader are one set: the plan names it by the members' names plus-joined in the set's order, ties by name, hashes it as the library hashes the join in the order given, and places the join's line one."""
 
     out = tmp_path / "out"
     with serving() as stand_in:
@@ -631,7 +631,7 @@ def test_two_profile_files_join_into_one_set_through_the_profile_library(
     assert plan.rule_hashes["short"] == text_hash(whole.profile.rule.splitlines()[0])
     assert (
         whole.profile.rule.splitlines()[0]
-        == "one item per line, no prose The reader has dyslexia."
+        == "one item per line, no prose The reader has alpha."
     )
 
 
@@ -668,19 +668,20 @@ def test_a_set_whose_skill_name_passes_the_agent_skills_limit_is_refused_as_deri
     )
     reader.mkdir(parents=True)
     (reader / "base.yaml").write_text(
-        "reader: a reader who reads a long name\nconditions: [dyslexia]\n",
+        "reader: a reader who reads a long name\nconditions: [alpha]\n",
         encoding="utf-8",
     )
     files = []
     for stem, line in (
-        ("named-rule", "The reader has dyslexia."),
+        ("named-rule", "The reader has alpha."),
         ("guide-rule", "Short sentences."),
         ("rules-rule", "One item per line."),
     ):
         file = reader / f"{stem}.yaml"
         file.write_text(f"rule: {line}\n", encoding="utf-8")
         files.append(file)
-    skill = set_skill_name(files)
+    members, _ = resolved_set(files)
+    skill = set_skill_name(files, members)
     assert len(skill) > SKILL_NAME_LIMIT
 
     out = tmp_path / "out"

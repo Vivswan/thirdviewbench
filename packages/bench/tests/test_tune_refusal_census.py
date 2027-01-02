@@ -106,8 +106,8 @@ TYPED_MODULES = ("run", "votes", "score", "pack")
 # The patterns of a figure: a str field constrained to one is no text. A trajectory's position and the tier file's hash
 # are figures: the plan records the hash and the runner's lines name the tier as given; a session's id is the SHA-256 of its
 # messages' identity bytes, SHA256 above; the same spelling names a source folder, which no line of the runner prints. A rule's name, the
-# profile files' names, a tier profile's reader/stem or a standalone file's stem, plus-joined in the condition table's
-# order, each a source name's spelling, which the plan line names the rule by, is one too.
+# profile files' names, a tier profile's reader/stem or a standalone file's stem, plus-joined in the set's order, each
+# a source name's spelling, which the plan line names the rule by, is one too.
 TRAJECTORY_ID = rf"^{SOURCE_NAME}$"
 RULE_NAME = rf"^{MEMBER_NAME}(\+{MEMBER_NAME})*$"
 # A table column's name is a figure too, a record's field name or two dotted, and so is an archive file's name: both spelled by the contract and never by a file.

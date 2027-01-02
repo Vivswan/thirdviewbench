@@ -1,4 +1,4 @@
-"""One profile file resolved over the base beside it, several joined into one set, and what a run records of the result: its name, its canonical bytes, their sha256, and the order a set's members take."""
+"""One profile file resolved over the base beside it, several joined into one set, and what a run records of the result: its name, its canonical bytes and their sha256."""
 
 import hashlib
 import os
@@ -11,7 +11,6 @@ from thirdviewbench.contracts.refusal import RefusalError, refuse
 from thirdviewbench.contracts.root import (
     BASE_FILE,
     BASELINES,
-    CONDITIONS,
     LINE_BREAKS,
     Profile,
     ReaderBase,
@@ -150,21 +149,6 @@ def profile_hash(profile: Profile) -> str:
     return hashlib.sha256(canonical_bytes(profile)).hexdigest()
 
 
-def rank(profile: Profile) -> int:
-    """A profile's place among a set's members: its first condition's index in CONDITIONS, after every condition when it has none."""
-
-    if not profile.conditions:
-        return len(CONDITIONS)
-
-    return CONDITIONS.index(profile.conditions[0])
-
-
-def canonical(profiles: dict[str, Profile]) -> list[str]:
-    """The names of a set's members in canonical order: by rank, ties by name."""
-
-    return sorted(profiles, key=lambda name: (rank(profiles[name]), name))
-
-
 def stem(name: str) -> str:
     """A profile name's stem: what follows its slash, or the whole of a standalone profile's."""
 
@@ -239,10 +223,10 @@ def joined(members: Sequence[ResolvedProfile]) -> ResolvedProfile:
 
     One member is the identity, the same ResolvedProfile back. Several: the rule by joined_rule, the distinct reader
     lines joined by READER_JOIN, the check lines and the sources every member's once each, these four in the order
-    given, and the conditions the union in CONDITIONS' order. The hash is profile_hash over that profile, so it
-    follows each member's stem, in the headings, and what the join keeps in the order given, and nothing else: not a
-    member's folder, which the set's name alone carries in the condition table's order, and not the conditions'
-    given order, which CONDITIONS fixes.
+    given, and the conditions the union, each once in alphabetical order. The hash is profile_hash over that
+    profile, so it follows each member's stem, in the headings, and what the join keeps in the order given, and
+    nothing else: not a member's folder, which the set's name alone carries in the members' order, and not the
+    conditions' given order, which the alphabet fixes.
 
     Raises:
         ContradictionError: a member's name comes again, said by the name, or two members hold a row of the contradictions table, every such pair named by the two members and the row's reason.
@@ -259,12 +243,13 @@ def joined(members: Sequence[ResolvedProfile]) -> ResolvedProfile:
     named = [condition for profile in profiles for condition in profile.conditions]
     fields = present(
         reader=READER_JOIN.join(once_each(profile.reader for profile in profiles)),
-        conditions=[condition for condition in CONDITIONS if condition in named],
+        conditions=sorted(set(named)),
         rule=joined_rule(members),
         check=union(profile.check for profile in profiles),
         sources=union(profile.sources for profile in profiles),
     )
 
     return ResolvedProfile(
-        set_name([member.name for member in members]), Profile.model_validate(fields)
+        set_name({member.name: member.profile for member in members}),
+        Profile.model_validate(fields),
     )

@@ -97,7 +97,7 @@ LAST_USER_TURN = "Now the src folder, the same shape."
 
 # The rules' line ones.
 RULES_SHORT = "one item per line, no prose"
-NAMED_SHORT = "The reader has dyslexia."
+NAMED_SHORT = "The reader has alpha."
 
 # The first query of the first trajectory.
 FIRST_QUERY = "Now the tests folder."

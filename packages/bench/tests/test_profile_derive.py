@@ -26,12 +26,12 @@ RULES = (
 # A reader's base and a file over it that sets its rule alone, as in test_profile.
 BASE = (
     b"reader: a reader who skims\n"
-    b"conditions: [dyslexia]\n"
+    b"conditions: [alpha]\n"
     b"check:\n"
     b"  - is it short\n"
     b"  - is it plain\n"
 )
-NAMED = b"rule: The reader has dyslexia.\n"
+NAMED = b"rule: The reader has alpha.\n"
 
 # A standalone file, complete in itself, its rule a plain scalar with no final newline, and the profile it is.
 STANDALONE = b"reader: a reader who skims\nconditions: []\nrule: Reply.\n"

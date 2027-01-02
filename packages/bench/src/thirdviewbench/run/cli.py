@@ -276,7 +276,7 @@ def add_run(commands: Commands) -> None:
         help=(
             "the reader's profile file, resolved over the base.yaml beside it as profile check resolves it; repeated, "
             "the files join into one set through the profile library, named by the members' names, a tier profile's "
-            "reader/stem or a standalone file's stem, joined by a plus in the condition table's order"
+            "reader/stem or a standalone file's stem, joined by a plus in the set's order, by each member's first condition"
         ),
     )
     parser.add_argument(

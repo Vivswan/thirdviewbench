@@ -1,5 +1,5 @@
 reader: a reader who takes a list in at a glance and loses a paragraph
-conditions: [dyslexia]
+conditions: [alpha]
 check:
   - is every item on a line of its own
   - is there no paragraph around the items

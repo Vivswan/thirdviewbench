@@ -8,11 +8,10 @@ import yaml
 from helpers.profile import run
 
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.contracts.root import Profile, ReaderBase, set_name
+from thirdviewbench.contracts.root import Profile, ReaderBase, ordered, set_name
 from thirdviewbench.profile.check import check_profile
 from thirdviewbench.profile.resolve import (
     MISPLACED_BASE,
-    canonical,
     canonical_bytes,
     profile_hash,
     resolved,
@@ -31,27 +30,27 @@ PROFILES = PACKAGE / "tests" / "data" / "root" / "profiles" / "public"
 # A reader's base and two files over it: one takes every shared field, one replaces the check list with its own.
 BASE = (
     b"reader: a reader who skims\n"
-    b"conditions: [dyslexia]\n"
+    b"conditions: [alpha]\n"
     b"check:\n"
     b"  - is it short\n"
     b"  - is it plain\n"
 )
-NAMED = b"rule: The reader has dyslexia.\n"
+NAMED = b"rule: The reader has alpha.\n"
 OWN_CHECK = b"rule: Lead with a table.\ncheck:\n  - is there a table\n"
 
 # A hand-written profile and the one byte form it hashes to, pinned: a run's plan records the digest, so a changed
 # serialization would unpin every run. The reader holds one non-ASCII letter, so ensure_ascii=False is pinned too.
 PINNED = Profile(
     reader="a reader at a ch\u00e2teau",
-    conditions=["dyslexia"],
+    conditions=["alpha"],
     rule="Short lines.\nOne idea each.",
     check=["is each line short"],
 )
 PINNED_BYTES = (
-    b'{"check":["is each line short"],"conditions":["dyslexia"],'
+    b'{"check":["is each line short"],"conditions":["alpha"],'
     b'"reader":"a reader at a ch\xc3\xa2teau","rule":"Short lines.\\nOne idea each."}'
 )
-PINNED_HASH = "ed0db1191a91a703908fe65d49a5f083cb12983d037ae51dfa9614cebef049e6"
+PINNED_HASH = "77228200894b68435c931ffb0bf0edc340a300510521e72fdf91f9b8b1bde5a0"
 
 # How a base file's report opens, as the command prints it.
 FRAGMENT = "base.yaml: a fragment, the fields the files beside it share, no hash"
@@ -73,6 +72,16 @@ def profile(reader: str, conditions: list[str], rule: str = "x") -> Profile:
     """A profile of the given conditions, for the order cases."""
 
     return Profile(reader=reader, conditions=conditions, rule=rule)
+
+
+# Five members whose folders sort unlike their first words, for the order cases: two on alpha, one each on beta and gamma, one general.
+MEMBERS = {
+    "general/guide": profile("g", []),
+    "zeta/rules": profile("z", ["alpha"]),
+    "alpha/guide": profile("a", ["beta", "gamma"]),
+    "mid/named": profile("m", ["gamma"]),
+    "beta/rules": profile("b", ["alpha", "beta"]),
+}
 
 
 def document(path: Path) -> object:
@@ -115,13 +124,13 @@ def test_a_file_over_its_base_takes_each_unset_field_and_replaces_a_set_one_whol
 
     assert named == Profile(
         reader="a reader who skims",
-        conditions=["dyslexia"],
-        rule="The reader has dyslexia.",
+        conditions=["alpha"],
+        rule="The reader has alpha.",
         check=["is it short", "is it plain"],
     )
     assert own == Profile(
         reader="a reader who skims",
-        conditions=["dyslexia"],
+        conditions=["alpha"],
         rule="Lead with a table.",
         check=["is there a table"],
     )
@@ -183,52 +192,44 @@ def test_a_base_change_changes_the_hash_of_every_sibling_that_takes_the_field(
     )
 
 
-def test_canonical_order_ranks_by_the_first_condition_then_by_name() -> None:
-    """A set's name and its members' order follow one rule: dyslexia before adhd before autism by each member's first condition, a member with none last, ties by name. A file lists its conditions in that order too, so the first is the lowest."""
+def test_the_set_order_ranks_by_the_first_conditions_word_then_by_name() -> None:
+    """One rule orders a set's members and names it: by each member's first condition's word, a member with none last, ties by the whole name; the folder plays no part. A file lists its conditions sorted, so the first is the lowest.
 
-    profiles = {
-        "general/guide": profile("g", []),
-        "autism/named": profile("a", ["autism"]),
-        "dyslexia/rules": profile("d", ["dyslexia"]),
-        "adhd/named": profile("h", ["adhd", "autism"]),
-        "dyslexia/guide": profile("d", ["dyslexia", "adhd"]),
-    }
+    A sort by name would put alpha/guide first and zeta/rules last, so the case tells the words from the names.
+    """
 
-    order = canonical(profiles)
+    order = ordered(MEMBERS)
 
     assert order == [
-        "dyslexia/guide",
-        "dyslexia/rules",
-        "adhd/named",
-        "autism/named",
+        "beta/rules",
+        "zeta/rules",
+        "alpha/guide",
+        "mid/named",
         "general/guide",
     ]
     assert (
-        set_name(order)
-        == "dyslexia/guide+dyslexia/rules+adhd/named+autism/named+general/guide"
+        set_name(MEMBERS) == "beta/rules+zeta/rules+alpha/guide+mid/named+general/guide"
     )
 
 
-def test_a_sets_name_follows_the_condition_table_whatever_order_its_members_came_in() -> (
+def test_a_sets_name_follows_the_first_words_whatever_order_its_members_came_in() -> (
     None
 ):
-    """One set has one name: members given in any order name the set by each reader folder's row in CONDITIONS; a folder outside the table, or a standalone stem even when spelled like a condition, after every row; ties by name."""
+    """One set has one name: members given in any order name the set by each member's first condition's word, a member with none after every member with one, ties by the whole name, a standalone stem ranked like any other name."""
 
-    given = [
-        "general/guide",
-        "autism/named",
-        "dyslexia/rules",
-        "adhd/named",
-        "dyslexia/guide",
-    ]
+    reversed_members = dict(reversed(list(MEMBERS.items())))
 
+    assert set_name(reversed_members) == set_name(MEMBERS)
     assert (
-        set_name(given)
-        == "dyslexia/guide+dyslexia/rules+adhd/named+autism/named+general/guide"
+        set_name(
+            {"reader/b": profile("b", ["alpha"]), "reader/a": profile("a", ["alpha"])}
+        )
+        == "reader/a+reader/b"
     )
-    assert set_name(list(reversed(given))) == set_name(given)
-    assert set_name(["reader/b", "reader/a"]) == "reader/a+reader/b"
-    assert set_name(["adhd", "autism/named"]) == "autism/named+adhd"
+    assert (
+        set_name({"beta": profile("s", ["alpha"]), "gamma/named": profile("n", [])})
+        == "beta+gamma/named"
+    )
 
 
 def test_a_clean_file_over_its_base_prints_each_field_and_the_hash_last(
@@ -247,7 +248,7 @@ def test_a_clean_file_over_its_base_prints_each_field_and_the_hash_last(
         0,
         [
             "reader: from base.yaml, one line",
-            "conditions: from base.yaml, 1 known, in order",
+            "conditions: from base.yaml, 1 word(s), none twice, in alphabetical order",
             "rule: in the file, 1 line(s), line one the short form",
             "check: from base.yaml, 2 line(s), none twice",
             "sources: absent",
@@ -296,7 +297,7 @@ def test_a_clean_file_with_no_base_beside_it_reads_every_field_from_the_file(
     ("files", "name", "out", "err"),
     [
         (
-            {"bad.yaml": b'reader: ""\nconditions: [nope]\nrule: x\n'},
+            {"bad.yaml": b'reader: ""\nconditions: [Nope]\nrule: x\n'},
             "bad.yaml",
             [
                 "reader: in the file",
@@ -307,7 +308,7 @@ def test_a_clean_file_with_no_base_beside_it_reads_every_field_from_the_file(
             ],
             [
                 "reader: String should have at least 1 character",
-                "conditions.0: Input should be 'dyslexia', 'adhd' or 'autism'",
+                "conditions.0: String should match pattern '^[a-z]+(?:-[a-z]+)*$'",
             ],
         ),
         (
@@ -831,8 +832,8 @@ def test_the_checked_of_a_clean_file_carries_its_profile_and_of_a_refused_file_n
         [],
         Profile(
             reader="a reader who skims",
-            conditions=["dyslexia"],
-            rule="The reader has dyslexia.",
+            conditions=["alpha"],
+            rule="The reader has alpha.",
             check=["is it short", "is it plain"],
         ),
     )

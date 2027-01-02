@@ -2,7 +2,7 @@
 
 The hash is profile check's over the resolved profile: it names what the forms hold, not the written bytes. The
 skill's name comes from the file's own place, so two identical standalone files print one hash under two names; a
-set's skill is named by its members' skill names in the condition table's order, the set's own, joined by a hyphen
+set's skill is named by its members' skill names in the set's own order, by each member's first condition, joined by a hyphen
 where the set's own name has its plus. A skill name outside the Agent Skills name rule, one member or many, derives
 to nothing. Every line naming a file under --out spells it as the folder was typed, never resolved.
 """
@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from thirdviewbench.arguments import GivenFolder
-from thirdviewbench.contracts.root import BASE_FILE, Profile, short_form, table_rank
+from thirdviewbench.contracts.root import BASE_FILE, Profile, ordered, short_form
 from thirdviewbench.profile.check import check_set, place_of
 from thirdviewbench.profile.resolve import (
+    ResolvedProfile,
     absolute_path,
     base_beside,
     profile_hash,
@@ -44,7 +45,7 @@ SKILL_NAME_CHARACTERS = "the set's skill name breaks the Agent Skills character 
 # Why base.yaml derives to nothing, however clean profile check finds it.
 NOTHING_TO_DERIVE = f"{BASE_FILE} is a fragment, never a profile: nothing to derive"
 
-# The skill's trigger line over the reader line, a noun phrase such as "a reader with dyslexia".
+# The skill's trigger line over the reader line, a noun phrase such as "a reader who skims".
 TRIGGER = "Use for every reply to this reader: {reader}."
 
 # What the two frontmatter lines escape: every character outside YAML's printable set, which the loader refuses
@@ -106,18 +107,23 @@ def skill_name(path: Path, beside: Path | None) -> str:
     return f"{path.parent.name}-{path.stem}"
 
 
-def set_skill_name(paths: Sequence[Path]) -> str:
-    """The skill's name for the files given: one file's skill_name, or several members' in the condition table's order, joined by SKILL_JOIN, a hyphen where the set's own name has its PLUS.
+def set_skill_name(paths: Sequence[Path], members: Sequence[ResolvedProfile]) -> str:
+    """The skill's name for the files given: one file's skill_name, or several members' in the set's order, joined by SKILL_JOIN, a hyphen where the set's own name has its PLUS.
 
-    The order is set_name's, table_rank over each member's name, so the set and its skill name the members alike;
-    the base beside each is found by the absolute path, the name read from the typed one.
+    The order is set_name's, ordered over the members, so the set and its skill name the members alike; each
+    member's file is the path of its name, the base beside it found by the absolute path, the name read from the
+    typed one.
     """
 
-    ordered = sorted(paths, key=lambda path: table_rank(profile_name(path)))
+    if len(paths) == 1:
+        return skill_name(typed_path(paths[0]), base_beside(absolute_path(paths[0])))
+
+    by_name = {profile_name(path): path for path in paths}
+    names = ordered({member.name: member.profile for member in members})
 
     return SKILL_JOIN.join(
-        skill_name(typed_path(path), base_beside(absolute_path(path)))
-        for path in ordered
+        skill_name(typed_path(by_name[name]), base_beside(absolute_path(by_name[name])))
+        for name in names
     )
 
 
@@ -190,7 +196,7 @@ def derive_set(paths: Sequence[Path], out: GivenFolder) -> Derived:
     if checked.profile is None:
         return Refused(checked.problems, place_of(paths))
 
-    name = set_skill_name(paths)
+    name = set_skill_name(paths, checked.members)
     problems = skill_name_problems(name, len(paths))
     if problems:
         return Refused(problems, place_of(paths))

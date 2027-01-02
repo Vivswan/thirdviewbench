@@ -50,7 +50,7 @@ class Rule:
     """The rule a run places: the set's name, the join's hash, the profile resolved or joined, and the text of each form.
 
     Attributes:
-        name: the set's name, one member's reader/stem or stem, several joined by a plus in the condition table's order.
+        name: the set's name, one member's reader/stem or stem, several joined by a plus in the set's order, by each member's first condition.
         hash: the resolved profile's sha256, as profile check prints it, over the joined profile for several.
         profile: the profile resolved over the base beside it, or the join.
         texts: per form, the text placed: line one for short, the whole block for full.
@@ -115,8 +115,8 @@ def joined_rule(files: Sequence[Path]) -> Rule:
     """The rule of several profile files joined through the library.
 
     Each checked as one is, the members joined in the order given, the set named by the members' names
-    plus-joined in the condition table's order and hashed over the joined profile, its skill name under derive's
-    Agent Skills rule.
+    plus-joined in the set's order, by each member's first condition, and hashed over the joined profile, its
+    skill name under derive's Agent Skills rule.
 
     The library's refusals are translated here, at its edge, so the runner raises one class: the check's
     and derive's come back as lines, the join's as its own class, each the run's refusal with the library's words.
@@ -133,7 +133,7 @@ def joined_rule(files: Sequence[Path]) -> Rule:
         whole = joined(members)
     except ContradictionError as refused:
         refuse(RunError("; ".join(refused.problems)))
-    skill = set_skill_name(list(files))
+    skill = set_skill_name(list(files), members)
     problems = skill_name_problems(skill, len(files))
     if problems:
         raise RunError(f"--profile: {'; '.join(problems)}")

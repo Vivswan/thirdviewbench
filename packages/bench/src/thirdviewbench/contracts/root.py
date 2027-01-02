@@ -1,10 +1,10 @@
 """The files of one data tier, store/data/<tier>, and of its profiles tier, profiles/<tier>: a source's source.yaml, a drafted trajectory, a reader's profile files and the base they share, and tier.yaml, the tier's own record."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal, Self, get_args
+from typing import Annotated, Literal, Self, TypeGuard, get_args
 
 from pydantic import (
     ConfigDict,
@@ -331,10 +331,16 @@ PUBLIC_LICENSES = frozenset(
 # The splits a tier may define, a closed set: a run selects a split's trajectories by name in place of a count.
 Split = Literal["dev", "test"]
 
-# The conditions a profile may name, in the closed list's declaration order: a file lists them in this order, and
-# a member's first ranks it among a set's members.
-Condition = Literal["dyslexia", "adhd", "autism"]
-CONDITIONS: tuple[Condition, ...] = get_args(Condition)
+# A condition a profile may name: a lowercase word, hyphens inside it, at most CONDITION_LIMIT characters. A file
+# lists each once in alphabetical order, so one set of conditions has one spelling, one hash and one rank.
+CONDITION_WORD = r"[a-z]+(?:-[a-z]+)*"
+CONDITION_LIMIT = 32
+Condition = Annotated[
+    str,
+    Strict(),
+    Field(pattern=rf"^{CONDITION_WORD}$", max_length=CONDITION_LIMIT),
+    TEXT_RULE,
+]
 
 # The fragment a reader folder's files are laid over, never a profile itself, and the fields it may hold, which a sibling may leave out to inherit.
 BASE_STEM = "base"
@@ -358,7 +364,7 @@ class TierReason(Reason):
     BLANK = "is blank"
     SHORT_FORM_BLANK = "line one, the short form, is blank"
     REPEAT = "gives entry {0} again as entry {1}"
-    CONDITIONS_ORDER = f"must follow the closed list's order, {', '.join(CONDITIONS)}, each at most once"
+    CONDITIONS_ORDER = "must list each condition once, in alphabetical order"
     HUMAN_TURNS_EXCEED = "exceeds turns"
     NULL_OPTIONAL = "is null: leave the key out"
     DRAFTED_ROOMIER = (
@@ -581,11 +587,21 @@ def entries_once(entries: list[str], what: str) -> list[str]:
     return entries
 
 
-def out_of_order(conditions: list[object]) -> list[RuleError]:
-    """The refusal of conditions that do not follow CONDITIONS' order, each at most once, judged over the known ones, none when they do; never normalised, so one set of conditions has one spelling, one hash and one rank."""
+def is_condition(value: object) -> TypeGuard[str]:
+    """Whether the value is a condition word by the contract's own rule, CONDITION_WORD within CONDITION_LIMIT: what the verdict over a list with a malformed item judges, the well-formed ones alone."""
 
-    known = [condition for condition in conditions if condition in CONDITIONS]
-    if known != [condition for condition in CONDITIONS if condition in known]:
+    return (
+        isinstance(value, str)
+        and len(value) <= CONDITION_LIMIT
+        and re.fullmatch(CONDITION_WORD, value) is not None
+    )
+
+
+def out_of_order(conditions: list[object]) -> list[RuleError]:
+    """The refusal of conditions not listed once each in alphabetical order, judged over the well-formed words, none when they are; never normalised, so one set of conditions has one spelling, one hash and one rank."""
+
+    words = [condition for condition in conditions if is_condition(condition)]
+    if words != sorted(set(words)):
         return [RuleError((), TierReason.CONDITIONS_ORDER)]
 
     return []
@@ -599,10 +615,8 @@ def once_and_well_formed(
     return judged(value, handler, repeated)
 
 
-def known_and_in_order(
-    value: object, handler: ValidatorFunctionWrapHandler
-) -> list[str]:
-    """A list of conditions: each item known, the known ones in the closed list's order and once, both judged in one run."""
+def once_and_sorted(value: object, handler: ValidatorFunctionWrapHandler) -> list[str]:
+    """A list of conditions: each item a condition word, the well-formed ones once each in alphabetical order, both judged in one run."""
 
     return judged(value, handler, out_of_order)
 
@@ -619,29 +633,13 @@ Rule = Annotated[
     str, Strict(), Field(min_length=1), AfterValidator(short_form_said), TEXT_RULE
 ]
 
-# A profile's conditions in CONDITIONS' order, a list alone, so a YAML !!set never passes in a per-process order, the unknown ones and the order judged in one run.
-Conditions = Annotated[list[Condition], Strict(), WrapValidator(known_and_in_order)]
+# A profile's conditions, each once in alphabetical order, a list alone, so a YAML !!set never passes in a per-process order, the malformed words and the order judged in one run.
+Conditions = Annotated[list[Condition], Strict(), WrapValidator(once_and_sorted)]
 
 # Lines given at all are at least one and none twice, the items and the repeats judged in one run: an empty list and an absent field would be two spellings of none.
 Lines = Annotated[
     list[Line], Strict(), Field(min_length=1), WrapValidator(once_and_well_formed)
 ]
-
-
-def table_rank(name: str) -> tuple[int, str]:
-    """A member's place in a set's name: its reader folder's row in CONDITIONS; a folder outside the table, or a standalone stem with no folder, after every row; ties by the whole name."""
-
-    folder, slash, _ = name.partition("/")
-    if slash and folder in CONDITIONS:
-        return CONDITIONS.index(folder), name
-
-    return len(CONDITIONS), name
-
-
-def set_name(names: list[str]) -> str:
-    """A set's name, never stored: its members' names joined by PLUS in the condition table's order, by table_rank, so one set has one name whatever order its members came in."""
-
-    return PLUS.join(sorted(names, key=table_rank))
 
 
 def session_ref(source: str, session: str) -> str:
@@ -885,7 +883,7 @@ class Profile(ProfileRecord):
 
     reader: Line = Field(description="One line naming the reader.")
     conditions: Conditions = Field(
-        description="The reader's conditions among CONDITIONS, in that order, empty for a general reader. The first ranks the profile among a set's members."
+        description="The reader's conditions, each a lowercase word, once in alphabetical order, empty for a general reader. The first ranks the profile among a set's members."
     )
     rule: Rule = Field(
         description="The rule, any length. Its first line is the short form."
@@ -900,6 +898,27 @@ class Profile(ProfileRecord):
         exclude_if=lambda sources: sources is None,
         description="The documents the rule was written from, one line each, none twice. Left out when there are none.",
     )
+
+
+def member_rank(name: str, profile: Profile) -> tuple[int, str, str]:
+    """A member's place in a set: by its first condition's word in alphabetical order, a member with none after every member with one, ties by the whole name."""
+
+    if profile.conditions:
+        return 0, profile.conditions[0], name
+
+    return 1, "", name
+
+
+def ordered(members: Mapping[str, Profile]) -> list[str]:
+    """A set's members' names in the set's one order, member_rank's, whatever order the members came in."""
+
+    return sorted(members, key=lambda name: member_rank(name, members[name]))
+
+
+def set_name(members: Mapping[str, Profile]) -> str:
+    """A set's name, never stored: its members' names joined by PLUS in ordered's order, so one set has one name whatever order its members came in."""
+
+    return PLUS.join(ordered(members))
 
 
 class Truncation(Contract):

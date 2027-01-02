@@ -135,9 +135,7 @@ def test_every_paid_answer_under_a_hold_is_asked_and_collected_once(
 
     code, _, _ = held_run(tmp_path, monkeypatch)
 
-    resolved = Profile(
-        reader=HOLD_READER, conditions=["dyslexia"], rule=RULE, check=LINES
-    )
+    resolved = Profile(reader=HOLD_READER, conditions=["alpha"], rule=RULE, check=LINES)
     tie = {
         **WINNER_A,
         "choice": "tie",
