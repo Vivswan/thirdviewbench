@@ -9,7 +9,12 @@
 // reproduces. The worker removes what it laid and nothing else: each request's files once it is
 // answered, and the folders it made once the run is done; the cleanup's only input is the list of
 // paths this run laid, empty until the first lay, never a reserved name, so content already under
-// the root is the caller's and stays. verbatim's cache sits under the bench's own cache
+// the root is the caller's and stays. A measurement's context depends on no file this run's
+// worker did not lay: a request names every path any served harness reads under the workspace or
+// the user home that it lays nothing at (the driver's table, held to verbatim's own discovery), and
+// the worker refuses the derive when a file or a folder sits at one, without touching it; and a
+// stopped worker (SIGTERM, SIGINT) removes what it laid before it goes. verbatim's cache sits
+// under the bench's own cache
 // folder, keyed by the verified version, so a bump fetches beside the old one; the shell slot is
 // the library's own reading: for Antigravity bash on Linux whatever SHELL names, since build 872,
 // and for the other three the login shell as each harness reads it. The derive runs no harness
@@ -226,6 +231,29 @@ function openedPlacement(root: string): Placement {
 }
 
 /**
+ * Read each path the request lays nothing at and refuse the derive when anything sits there: a stale
+ * placement of a run that stopped, or a file or folder of the caller's, would reach the context as if
+ * laid; it is never removed, since it is not this run's.
+ *
+ * @throws {HarnessError} a file or a folder sits at one of those paths, by the root it is under and its kind
+ */
+function absentChecked(request: HarnessRequest, placement: Placement): void {
+  for (const absent of request.absent) {
+    const under = absent.home === "workspace" ? placement.workspace : placement.userHome;
+    const found = onDisk("read a path a harness reads", () =>
+      fs.statSync(join(under, absent.path), { throwIfNoEntry: false }),
+    );
+    if (found !== undefined) {
+      const root = absent.home === "workspace" ? "workspace" : "user home";
+      const kind = found.isDirectory() ? "folder" : "file";
+      throw new HarnessError(
+        `the ${root} holds a ${kind} at a read path this request lays nothing at`,
+      );
+    }
+  }
+}
+
+/**
  * Lay each file of the request under its root, folders made on the way, every path recorded as laid
  * once it exists. A file is created and never overwritten: a caller's file already at the placement
  * path is a refusal by the place and the system's words for the kind, its bytes untouched.
@@ -280,6 +308,7 @@ async function answered(
   verbatim: Verbatim,
 ): Promise<HarnessContext> {
   const { workspace, userHome } = placement;
+  absentChecked(request, placement);
   laid(request, placement);
   let harness = settled.get(request.harness);
   if (harness === undefined) {
@@ -364,12 +393,69 @@ async function answeredAndCleared(
   return outcome.answer;
 }
 
+/** The placement of the run in progress, for the stop handlers; null outside a run. */
+let active: Placement | null = null;
+
+/** The signals a stop arrives by, each handled the same way. */
+const STOPS = ["SIGTERM", "SIGINT"] as const;
+
+/**
+ * The stop handler: remove what the run laid, synchronously, then go by the signal itself with the
+ * handlers off, so the process ends as a stopped one does and the placement holds nothing of the
+ * run's. A removal that fails cannot be said to anyone here; the run is being stopped.
+ */
+function stoppedBy(signal: NodeJS.Signals): void {
+  const placement = active;
+  active = null;
+  for (const stop of STOPS) process.removeListener(stop, stoppedBy);
+  if (placement !== null) {
+    try {
+      removedLaid(placement, 0);
+    } catch {
+      // The stop goes on.
+    }
+  }
+  process.kill(process.pid, signal);
+}
+
+/**
+ * The placement opened for the run, the stop handlers on from here, so a stop removes what the run
+ * lays; a failure to open it is the first request's refusal.
+ *
+ * @throws {HarnessError} the workspace or the user home cannot be made, by the system's words for its kind
+ */
+function startedPlacement(root: string, number: number): Placement {
+  let placement: Placement;
+  try {
+    placement = openedPlacement(root);
+  } catch (error) {
+    throw refusalOf(error, number);
+  }
+  active = placement;
+  for (const stop of STOPS) process.on(stop, stoppedBy);
+
+  return placement;
+}
+
+/** The run's end: the stop handlers off, what the run laid removed; the removal's failure returned, never thrown, so the caller ranks it under the run's own. */
+function closedPlacement(placement: Placement | null): unknown {
+  active = null;
+  for (const stop of STOPS) process.removeListener(stop, stoppedBy);
+  if (placement === null) return null;
+  try {
+    removedLaid(placement, 0);
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
 /**
  * The answers to `requests`, one per request in order, each derived after the one before it; a
  * failure on one request ends the run on it, named by its position and its kind alone. Each
  * request's files are removed once it is answered and the folders this run made once the run is
- * done, nothing else; a removal that fails is the run's refusal on a clean run and never outranks a
- * refusal the run already carries.
+ * done, nothing else, a stop by signal included; a removal that fails is the run's refusal on a
+ * clean run and never outranks a refusal the run already carries.
  *
  * @throws {HarnessError} a request's derive failed, its answer is outside the contract, or what was laid cannot be removed
  */
@@ -384,24 +470,15 @@ export async function* contextsOf(
   try {
     for await (const request of requests) {
       number += 1;
-      try {
-        placement ??= openedPlacement(roots.root);
-      } catch (error) {
-        throw refusalOf(error, number);
-      }
+      placement ??= startedPlacement(roots.root, number);
       yield await answeredAndCleared(request, placement, verbatim, number);
     }
   } catch (error) {
     failure = error;
   } finally {
-    if (placement !== null) {
-      try {
-        removedLaid(placement, 0);
-      } catch (error) {
-        // The run's own refusal stands; on a clean run the removal's is the run's.
-        failure ??= error;
-      }
-    }
+    const removal = closedPlacement(placement);
+    // The run's own refusal stands; on a clean run the removal's is the run's.
+    failure ??= removal;
   }
   if (failure !== null) throw failure;
 }

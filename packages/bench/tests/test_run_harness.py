@@ -33,12 +33,14 @@ from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.atif import Record, StepRecord, TrajectoryRecord
 from thirdviewbench.contracts.harness import (
     SERVED,
+    AbsentPath,
     HarnessContext,
     HarnessId,
     PlacementFile,
 )
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.run import (
+    HARNESS_PLACEMENTS,
     BaselinePosition,
     Cell,
     CellForm,
@@ -84,6 +86,8 @@ from thirdviewbench.run.replay.contexts import (
 from thirdviewbench.run.replay.harness import (
     EPOCH,
     HISTORY,
+    READS,
+    UNLAID,
     USER_FORM_REFUSED,
     HarnessAsk,
     atif_text,
@@ -578,7 +582,7 @@ def test_a_cell_of_a_kind_outside_the_union_is_refused_by_every_consumer() -> No
 def test_the_worker_request_names_the_file_the_harness_the_model_the_turn_and_the_files(
     tmp_path: Path,
 ) -> None:
-    """The request carries the ATIF path as given, the harness of the model's family, the model string as the group knows it, the turn, the continuous history, and the placement's files; a baseline lays none."""
+    """The request carries the ATIF path as given, the harness of the model's family, the model string as the group knows it, the turn, the continuous history, the placement's files, and the read paths it lays nothing at."""
 
     root = run_tier(tmp_path)
     _, turns = session_turns(root)
@@ -586,6 +590,7 @@ def test_the_worker_request_names_the_file_the_harness_the_model_the_turn_and_th
 
     request = request_of(ask_of(root, turns), path)
     baseline = request_of(ask_of(root, turns, rule=""), path)
+    union = {(read.home, read.path) for reads in READS.values() for read in reads}
 
     assert request.model_dump() == {
         "atif": str(path),
@@ -596,9 +601,60 @@ def test_the_worker_request_names_the_file_the_harness_the_model_the_turn_and_th
         "files": [
             {"home": "workspace", "path": "AGENTS.md", "content": f"{RULES_SHORT}\n"}
         ],
+        "absent": [
+            {"home": home, "path": read}
+            for home, read in sorted(union - {("workspace", "AGENTS.md")})
+        ],
     }
     assert baseline.files == []
+    assert baseline.absent == [
+        AbsentPath(home=home, path=read) for home, read in sorted(union)
+    ]
     assert HISTORY == "continuous"
+
+
+def test_a_request_names_every_path_any_harness_reads_that_it_lays_nothing_at(
+    tmp_path: Path,
+) -> None:
+    """One table, READS, drives the lay and the absent list: a request's absent paths are every path any served harness reads under the workspace or the user home, less what the request lays, so a leftover of one harness feeds no other's context.
+
+    A Claude Code baseline names Antigravity's, Codex's and OpenCode's AGENTS.md beside its own
+    CLAUDE.md, and Claude Code's own fallback AGENTS.md; a skill ask on Claude Code names every
+    path but its skill file; every harness placement is either laid at a READS path or named in
+    UNLAID, never both and never neither, so a new kind enters both by construction.
+    """
+
+    root = run_tier(tmp_path)
+    _, turns = session_turns(root)
+    rule = ask_of(root, turns)
+    baseline = ask_of(root, turns, rule="")
+    union = {(read.home, read.path) for reads in READS.values() for read in reads}
+
+    claude_baseline = request_of(
+        replace(baseline, harness="claude-code"), tmp_path / "1.atif.jsonl"
+    )
+    assert claude_baseline.files == []
+    assert {(p.home, p.path) for p in claude_baseline.absent} == union
+    assert {("workspace", "AGENTS.md"), ("workspace", "CLAUDE.md")} <= union
+    assert ("workspace", ".agents/skills/reader-rule/SKILL.md") in union
+    assert ("user", ".config/opencode/AGENTS.md") in union
+    skill = request_of(
+        replace(rule, harness="claude-code", placement="skill"),
+        tmp_path / "2.atif.jsonl",
+    )
+    assert [(f.home, f.path) for f in skill.files] == [
+        ("workspace", ".claude/skills/reader-rule/SKILL.md")
+    ]
+    assert {(p.home, p.path) for p in skill.absent} == union - {
+        ("workspace", ".claude/skills/reader-rule/SKILL.md")
+    }
+    for harness in SERVED:
+        for placement in HARNESS_PLACEMENTS:
+            laid_at = [read for read in READS[harness] if read.placement == placement]
+            assert (len(laid_at) == 1) != ((placement, harness) in UNLAID), (
+                harness,
+                placement,
+            )
 
 
 @pytest.mark.parametrize(

@@ -79,8 +79,19 @@ class PlacementFile(Contract):
     content: Text = Field(description="The file's text, written as UTF-8.")
 
 
+class AbsentPath(Contract):
+    """One path a served harness reads under the workspace or the user home that this request lays nothing at; the worker reads it before the derive and refuses if anything sits there, so a context depends on no file this run did not lay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    home: Home = Field(description="The root the path is under.")
+    path: PlacedPath = Field(
+        description="The path under that root, a file or a folder the harness reads, which nothing may hold."
+    )
+
+
 class HarnessRequest(Contract):
-    """One harness cell as the worker is asked for it: the cut trajectory, the harness, the model under test, the turn, the history and the files to lay."""
+    """One harness cell as the worker is asked for it: the cut trajectory, the harness, the model under test, the turn, the history, the files to lay and the paths it lays nothing at, which no file or folder may hold."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -99,6 +110,9 @@ class HarnessRequest(Contract):
     )
     files: list[PlacementFile] = Field(
         description="The files laid before the derive, the placement's among them; empty for a baseline."
+    )
+    absent: list[AbsentPath] = Field(
+        description="Every path any served harness reads under the workspace or the user home that this request lays nothing at, each refused before the derive when a file or a folder sits there, so no leftover or foreign file reaches a context."
     )
 
 

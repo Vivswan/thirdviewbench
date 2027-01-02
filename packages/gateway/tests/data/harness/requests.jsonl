@@ -1,2 +1,2 @@
-{"atif": "/example/run/1.atif.jsonl", "harness": "example", "model": "example-model", "turn": "Now the tests folder.", "history": "continuous", "files": [{"home": "workspace", "path": "AGENTS.md", "content": "one item per line, no prose\n"}]}
-{"atif": "/example/run/2.atif.jsonl", "harness": "example", "model": "example-model", "turn": "Now the tests folder.", "history": "continuous", "files": []}
+{"atif": "/example/run/1.atif.jsonl", "harness": "example", "model": "example-model", "turn": "Now the tests folder.", "history": "continuous", "files": [{"home": "workspace", "path": "AGENTS.md", "content": "one item per line, no prose\n"}], "absent": []}
+{"atif": "/example/run/2.atif.jsonl", "harness": "example", "model": "example-model", "turn": "Now the tests folder.", "history": "continuous", "files": [], "absent": [{"home": "workspace", "path": "AGENTS.md"}]}

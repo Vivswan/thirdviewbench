@@ -4,8 +4,9 @@
 // contract is refused by its line before anything is laid, a derive verbatim refuses names the request
 // and never a path of the scratch roots, a root that is no folder keeps the run's own refusal in the
 // system's words, content already under the root is the caller's and stays whatever the run meets, a
-// caller's file at a placement path refuses the lay with its bytes untouched, and the roots hold nothing
-// of the worker's once the run is done. The first run builds the example's
+// caller's file at a placement path refuses the lay with its bytes untouched, a stopped worker removes
+// what it laid, a file at a read path the request lays nothing at refuses the derive untouched, and
+// the roots hold nothing of the worker's once the run is done. The first run builds the example's
 // profile in verbatim's sandbox, about 20 s; the rest read it from the module's scratch cache.
 
 import { expect, setDefaultTimeout, test } from "bun:test";
@@ -15,7 +16,7 @@ import { join } from "node:path";
 import { HARNESS_BUDGET_MS } from "../../../tests/helpers/budget.ts";
 import { scratch } from "../../../tests/helpers/scratch.ts";
 import type { HarnessContext } from "../src/harness/request.mts";
-import { run } from "./helpers/cli.ts";
+import { run, spawn, textOf } from "./helpers/cli.ts";
 
 setDefaultTimeout(HARNESS_BUDGET_MS);
 
@@ -38,12 +39,13 @@ const CACHE = join(folder.path, "cache");
 const WORKSPACE_ROOT = join(folder.path, "root");
 const FLAGS = ["--cache", CACHE, "--root", WORKSPACE_ROOT];
 
-/** One request over the hand-written trajectory, the rule laid as AGENTS.md unless `files` says otherwise. */
+/** One request over the hand-written trajectory, the rule laid as AGENTS.md unless `files` says otherwise, no read path named absent unless `absent` says so. */
 function request(
   files: object[] = [{ home: "workspace", path: "AGENTS.md", content: `${RULE}\n` }],
   atif = ATIF,
+  absent: object[] = [],
 ): string {
-  return `${JSON.stringify({ atif, harness: "example", model: "example-model", turn: TURN, history: "continuous", files })}\n`;
+  return `${JSON.stringify({ atif, harness: "example", model: "example-model", turn: TURN, history: "continuous", files, absent })}\n`;
 }
 
 /** The requests file under the scratch folder, written with `text`. */
@@ -184,6 +186,52 @@ test("a caller's file at the placement path is never overwritten: the lay is ref
     expect(readFileSync(occupied, "utf8")).toBe("the caller's own rule\n");
     expect(readdirSync(root)).toEqual(["workspace"]);
   }
+});
+
+test("a stopped worker leaves nothing it laid: SIGTERM mid-derive removes the placement, the retry then derives clean", async () => {
+  const root = join(folder.path, "stopped");
+  // A cold cache, so the first derive builds the example's profile and the stop lands mid-derive, after the lay.
+  const cold = join(folder.path, "cold-cache");
+  const requests = requestsFile("stopped.jsonl", request());
+  const laidPath = join(root, "workspace", "AGENTS.md");
+  const child = spawn(SCRIPT, ["--cache", cold, "--root", root, requests]);
+  const output = Promise.all([textOf(child.stdout), textOf(child.stderr)]);
+  const started = Date.now();
+  while (!existsSync(laidPath) && Date.now() - started < 60_000) await Bun.sleep(10);
+
+  expect(existsSync(laidPath)).toBe(true);
+  child.kill("SIGTERM");
+  await child.exited;
+  const [stdout] = await output;
+  expect([child.signalCode, stdout]).toEqual(["SIGTERM", ""]);
+  expect(existsSync(laidPath)).toBe(false);
+  expect(existsSync(root)).toBe(false);
+
+  const again = await run(SCRIPT, ["--cache", cold, "--root", root, requests]);
+  expect([again.exitCode, again.stderr]).toEqual([0, ""]);
+  expect(existsSync(root)).toBe(false);
+});
+
+test("a file left at a read path the request lays nothing at refuses the derive by root and kind, the file untouched", async () => {
+  const root = join(folder.path, "stale");
+  mkdirSync(join(root, "workspace"), { recursive: true });
+  const stale = join(root, "workspace", "AGENTS.md");
+  writeFileSync(stale, "a rule a stopped run left\n");
+  const baseline = request([], undefined, [{ home: "workspace", path: "AGENTS.md" }]);
+  const refused = await run(SCRIPT, [
+    ...FLAGS.slice(0, 2),
+    "--root",
+    root,
+    requestsFile("stale.jsonl", baseline),
+  ]);
+
+  expect([refused.exitCode, refused.stdout]).toEqual([1, ""]);
+  const line = JSON.parse(refused.stderr) as Record<string, unknown>;
+  expect(line).toMatchObject({ kind: "refused", request: 1 });
+  expect(line.error).toBe("the workspace holds a file at a read path this request lays nothing at");
+  expect(line.error as string).not.toContain(root);
+  expect(readFileSync(stale, "utf8")).toBe("a rule a stopped run left\n");
+  expect(readdirSync(join(root, "workspace"))).toEqual(["AGENTS.md"]);
 });
 
 test("the worker removes the two folders it made by name and leaves the root's own content", async () => {

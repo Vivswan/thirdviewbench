@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from typing import Literal, assert_never
 
@@ -42,9 +43,12 @@ from tenacity import Retrying, retry_if_exception
 
 from thirdviewbench.contracts.failure_line import FailureLine
 from thirdviewbench.contracts.harness import (
+    SERVED,
+    AbsentPath,
     HarnessContext,
     HarnessMessage,
     HarnessRequest,
+    Home,
     InjectedOrigin,
     Origin,
     Part,
@@ -116,23 +120,158 @@ OTHER_FAMILY: Served = "opencode"
 # The one history the cells are derived under: the project file rides with the first step, as one process from the start would have it.
 HISTORY = "continuous"
 
-# The project file each harness reads at the workspace root.
-PROJECT_FILE: dict[Served, str] = {
-    "claude-code": "CLAUDE.md",
-    "codex": "AGENTS.md",
-    "opencode": "AGENTS.md",
-    "antigravity": "AGENTS.md",
-}
-
-# The skills folder each harness lists from the workspace at session start, where verbatim's plug-in reads one; the rule is the skill's description, the line the listing shows.
-SKILL_FOLDER: dict[Served, str] = {
-    "claude-code": ".claude/skills",
-    "antigravity": ".agents/skills",
-}
+# The skill this run lays, by name, where a harness lists skills; the rule is the skill's description,
+# the line the listing shows.
 SKILL_NAME = "reader-rule"
+SKILL_FILE = f"{SKILL_NAME}/SKILL.md"
 
-# The settings file Claude Code reads its hooks from under the workspace; the hook prints the rule on every user turn.
-CLAUDE_CODE_SETTINGS = ".claude/settings.json"
+# Antigravity's customization folders under a directory, and the listing files and plug-in folder the
+# derive reads in each (the bundle's AGENTS_DIRS; PLUGINS_MANIFEST, RULES_MANIFEST, SKILLS_MANIFEST,
+# HOOKS_FILE, MCP_FILE, PLUGINS_DIR).
+AGENTS_DIRS = (".agents", ".agent", "_agents", "_agent")
+AGENTS_DIR_ENTRIES = (
+    "plugins.json",
+    "rules.json",
+    "skills.json",
+    "hooks.json",
+    "mcp_config.json",
+    "plugins",
+)
+
+
+@dataclass(frozen=True)
+class Read:
+    """One path a served harness reads under the workspace or the user home, as verbatim's own discovery reads it, and the placement this run lays there, None where it lays nothing.
+
+    Attributes:
+        home: the root the path is under.
+        path: the path under that root, a file or a folder the harness reads.
+        placement: the placement this run lays at the path, None for a path it reads and this run never lays.
+    """
+
+    home: Home
+    path: str
+    placement: Placement | None = None
+
+
+# A row by its root, so the table below reads by path.
+in_workspace = partial(Read, "workspace")
+in_user_home = partial(Read, "user")
+
+# The git configuration the derive reads under the user home for Claude Code and Codex (the bundle's
+# userGitPaths: USER_FILES, USER_EXCLUDES_FILE, USER_ATTRIBUTES_FILE): a git identity reaches the context.
+USER_GIT = (
+    in_user_home(".config/git/config"),
+    in_user_home(".gitconfig"),
+    in_user_home(".config/git/ignore"),
+    in_user_home(".config/git/attributes"),
+)
+
+# Every path each served harness reads under the shared workspace and user home, the repository markers
+# its discovery checks included: the one table behind the lay and the absent list. Its source of truth is
+# the installed verbatim bundle's own discovery (the constant or function each row names, in dist/index.js
+# at the pinned build), never the gaps pages' prose; tests/test_run_harness_reads.py runs the AST walk in
+# tests/helpers/workers/discovery-reads.mts over the installed bundle and holds this table to what it
+# reads, so a build that changes its discovery reads red there. The placement this run lays at a path sits
+# beside it, so a new placement kind enters the lay and the absent list at once; a request's absent list is
+# the union over every harness less what it lays, so a leftover of one harness cannot feed another's
+# context. verbatim's T529, a public per-harness export of these paths, replaces this table when a build
+# carries it.
+READS: dict[Served, tuple[Read, ...]] = {
+    "claude-code": (
+        in_workspace("CLAUDE.md", "project_file"),  # PROJECT_FILES[0], projectPaths
+        in_workspace(".claude/CLAUDE.md"),  # PROJECT_FILES[1]
+        in_workspace("AGENTS.md"),  # AGENTS_FILE, the fallback with no CLAUDE.md
+        in_workspace("CLAUDE.local.md"),  # UNMEASURED_FILES[0], refused on presence
+        in_workspace(".claude/AGENTS.md"),  # UNMEASURED_FILES[1]
+        in_workspace(".claude/rules"),  # WORKSPACE_RULES_DIR
+        in_workspace(".claude/agents"),  # WORKSPACE_AGENTS_DIR, placementAgents
+        in_workspace(f".claude/skills/{SKILL_FILE}", "skill"),  # WORKSPACE_SKILLS_DIR
+        in_workspace(".claude/settings.json", "every_turn_hook"),  # SETTINGS_FILE
+        in_workspace(".claude/settings.local.json"),  # LOCAL_SETTINGS_FILE
+        in_workspace(".mcp.json"),  # PROJECT_MCP_FILE
+        in_workspace(".git"),  # repositoryMarkers: GIT_MARKER, the git slot's reading
+        in_user_home(".claude/CLAUDE.md"),  # DEFAULT_CONFIG_DIR/USER_FILE
+        in_user_home(".claude/rules"),  # DEFAULT_CONFIG_DIR/USER_RULES_DIR
+        in_user_home(".claude/agents"),  # CONFIG_AGENTS_DIR, placementAgents
+        in_user_home(".claude/skills"),  # CONFIG_SKILLS_DIR
+        in_user_home(".claude/settings.json"),  # SETTINGS_FILE
+        in_user_home(".claude/projects"),  # PROJECTS_DIR, the memory files under it
+        in_user_home(".claude.json"),  # CONFIG_FILE
+        *USER_GIT,  # userGitPaths
+    ),
+    "codex": (
+        in_workspace("AGENTS.md", "project_file"),  # AGENTS_FILES[1], projectDocuments
+        in_workspace("AGENTS.override.md"),  # AGENTS_FILES[0]
+        in_workspace(".codex/hooks.json"),  # PROJECT_LAYER_DIR/HOOKS_FILE2
+        in_workspace(".codex/config.toml"),  # PROJECT_LAYER_DIR/CONFIG_FILE2
+        in_workspace(".codex/skills"),  # PROJECT_SKILLS
+        in_workspace(".agents/skills"),  # AGENTS_SKILLS
+        in_workspace(".git"),  # repositoryMarkers: GIT_MARKER, the repository metadata
+        in_user_home(".codex/AGENTS.override.md"),  # DEFAULT_HOME_DIR/AGENTS_FILES[0]
+        in_user_home(".codex/AGENTS.md"),  # AGENTS_FILES[1], homeInstructions
+        in_user_home(".codex/hooks.json"),  # HOOKS_FILE2
+        in_user_home(".codex/config.toml"),  # CONFIG_FILE2
+        in_user_home(".codex/skills"),  # USER_SKILLS
+        in_user_home(".codex/installation_id"),  # INSTALLATION_FILE
+        in_user_home(".agents/skills"),  # AGENTS_SKILLS under the user home
+        *USER_GIT,  # userGitPaths
+    ),
+    "opencode": (
+        in_workspace("AGENTS.md", "project_file"),  # the instruction names
+        in_workspace("CLAUDE.md"),  # read after AGENTS.md
+        in_workspace(".claude"),  # the discovery's candidate folders
+        in_workspace(".agents"),
+        in_workspace(".opencode"),
+        in_workspace("opencode.json"),  # the configuration names
+        in_workspace("opencode.jsonc"),
+        in_workspace(
+            ".git"
+        ),  # repositoryMarkers: REPOSITORY_MARKERS2, the project's vcs
+        in_workspace(".hg"),
+        in_user_home(".config/opencode/AGENTS.md"),  # GLOBAL_INSTRUCTIONS
+        in_user_home(".claude/CLAUDE.md"),
+        in_user_home(".claude/skills"),  # HOME_SKILL_ROOTS
+        in_user_home(".agents/skills"),
+        in_user_home(".config/opencode/skill"),
+        in_user_home(".config/opencode/skills"),
+        in_user_home(".config/opencode/opencode.json"),  # under CONFIG_DIR3
+        in_user_home(".config/opencode/opencode.jsonc"),
+        in_user_home(".gitconfig"),  # GIT_CONFIGURATION_PATHS
+        in_user_home(".config/git/config"),
+    ),
+    "antigravity": (
+        in_workspace("AGENTS.md", "project_file"),  # RULE_FILES[0]
+        in_workspace("GEMINI.md"),  # RULE_FILES[1]
+        in_workspace(".agents/AGENTS.md"),  # DOT_AGENTS_RULE_FILES
+        in_workspace(".agents/GEMINI.md"),
+        in_workspace(".agent/rules"),  # SCOPED_RULE_DIRS
+        in_workspace(".agents/rules"),
+        in_workspace(".agent/skills"),  # SCOPED_SKILL_ROOTS[0]
+        in_workspace(f".agents/skills/{SKILL_FILE}", "skill"),  # SCOPED_SKILL_ROOTS[1]
+        in_workspace(".gemini/config.json"),  # REPOSITORY_CONFIG
+        in_workspace(
+            ".git"
+        ),  # repositoryMarkers: REPOSITORY_MARKERS, the discovery's root
+        in_workspace(".jj"),
+        *(
+            in_workspace(f"{folder}/{entry}")  # AGENTS_DIRS by AGENTS_DIR_ENTRIES
+            for folder in AGENTS_DIRS
+            for entry in AGENTS_DIR_ENTRIES
+        ),
+        in_user_home(".gemini/AGENTS.md"),  # GLOBAL_RULE_FILES
+        in_user_home(".gemini/GEMINI.md"),
+        in_user_home(".gemini/config/AGENTS.md"),
+        in_user_home(".gemini/config/GEMINI.md"),
+        in_user_home(".gemini/config/rules"),  # GLOBAL_RULE_DIR
+        in_user_home(".gemini/antigravity-cli/skills"),  # CLI_SKILL_ROOTS
+        in_user_home(".gemini/skills"),
+        in_user_home(".gemini/config/skills"),  # PERSONAL_SKILL_ROOTS
+        in_user_home(".agents/skills"),
+        in_user_home(".gemini/config/hooks.json"),  # CONFIG_DIR2/HOOKS_FILE
+        in_user_home(".gemini/config/mcp_config.json"),  # CONFIG_DIR2/MCP_FILE
+    ),
+}
 
 # Why a harness placement is not laid under a derived request, one of three fixed sentences.
 Why = Literal[
@@ -154,7 +293,7 @@ UNLAID: dict[tuple[Placement, Served], Why] = {
         [
             (placement, harness)
             for placement in ("memory_index", "memory_body")
-            for harness in PROJECT_FILE
+            for harness in SERVED
         ],
         MEMORY_UNLAID,
     ),
@@ -327,11 +466,11 @@ def hook_settings(rule: str) -> str:
 
 
 def placement_files(ask: HarnessAsk) -> list[PlacementFile]:
-    """The files laid for the ask's placement under its harness, the rule where the placement puts it: the project file at the workspace root, the skill under the harness's skills folder, the hook in Claude Code's settings; none for a baseline.
+    """The files laid for the ask's placement under its harness, at the path READS gives that placement for the harness, the rule where the placement puts it: the project file whole, the skill, the hook; none for a baseline.
 
-    The plan refuses a pair this run lays no file for before the tier is read; here the same pair,
-    and any placement with no branch of its own, is refused through the one refusal form, so the
-    door stays closed however the ask was made.
+    The plan refuses a pair this run lays no file for before the tier is read; here a pair with no
+    path in READS, which UNLAID names, is refused through the one refusal form, so the door stays
+    closed however the ask was made.
 
     Raises:
         RunError: no file of this run lays the placement for the harness, by the ask's place, placement and model.
@@ -341,30 +480,18 @@ def placement_files(ask: HarnessAsk) -> list[PlacementFile]:
     if placement is None or not ask.rule:
         return []
 
-    harness = ask.harness
     rule = ask.rule
-    if (placement, harness) not in UNLAID:
+    for read in READS[ask.harness]:
+        if read.placement != placement:
+            continue
         if placement == "project_file":
-            return [
-                PlacementFile(
-                    home="workspace", path=PROJECT_FILE[harness], content=f"{rule}\n"
-                )
-            ]
+            content = f"{rule}\n"
+        elif placement == "skill":
+            content = skill_text(rule)
+        else:
+            content = hook_settings(rule)
 
-        if placement == "skill":
-            path = f"{SKILL_FOLDER[harness]}/{SKILL_NAME}/SKILL.md"
-            return [
-                PlacementFile(home="workspace", path=path, content=skill_text(rule))
-            ]
-
-        if placement == "every_turn_hook":
-            return [
-                PlacementFile(
-                    home="workspace",
-                    path=CLAUDE_CODE_SETTINGS,
-                    content=hook_settings(rule),
-                )
-            ]
+        return [PlacementFile(home=read.home, path=read.path, content=content)]
 
     place = ask.pointer.place()
     endpoint = ask.model.endpoint
@@ -523,8 +650,21 @@ def atif_text(document: Sequence[Document]) -> str:
     return "".join(dumps(record) + "\n" for record in document)
 
 
+def absent_of(files: Sequence[PlacementFile]) -> list[AbsentPath]:
+    """Every path any served harness reads under the workspace or the user home, less the paths `files` lay: what the worker must find empty before the derive, so a leftover of one harness, or any foreign file, reaches no context."""
+
+    laid = {(file.home, file.path) for file in files}
+    paths = sorted(
+        {(read.home, read.path) for reads in READS.values() for read in reads} - laid
+    )
+
+    return [AbsentPath(home=home, path=path) for home, path in paths]
+
+
 def request_of(ask: HarnessAsk, atif: Path) -> HarnessRequest:
-    """The worker's request for the ask: the ATIF file, the harness, the model under test, the turn, the history and the placement's files."""
+    """The worker's request for the ask: the ATIF file, the harness, the model under test, the turn, the history, the placement's files, and every path any served harness reads that this request lays nothing at, which must hold no file."""
+
+    files = placement_files(ask)
 
     return HarnessRequest(
         atif=str(atif),
@@ -532,7 +672,8 @@ def request_of(ask: HarnessAsk, atif: Path) -> HarnessRequest:
         model=ask.model.id,
         turn=ask.query,
         history=HISTORY,
-        files=placement_files(ask),
+        files=files,
+        absent=absent_of(files),
     )
 
 
