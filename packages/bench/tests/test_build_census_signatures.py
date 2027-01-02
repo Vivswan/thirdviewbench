@@ -7,7 +7,7 @@ between their flows and never settling, so the full census ran past its time.
 import ast
 import threading
 
-from test_build_census import Names, Signature, names_of, signatures_of
+from helpers.census.build import Names, Signature, names_of, signatures_of
 
 # Two classes of one module each with a close(self, note), the note unannotated so the census probes it: one sinks it into a line, the other returns it, so their flows differ and one shared entry would flip each pass.
 SOURCE = (
