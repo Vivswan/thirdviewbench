@@ -101,7 +101,7 @@ const PILLARS = ["assistant", "chat", "coding", "data", "research"];
 const TIER_SOURCE = [...DESCRIBED, ...PILLARS, "list", "for"];
 /** What a second or other one describes that is no place: an entry (code.py's every other entry) and a file (the second file's tree entry); the form passes on these alone. */
 const SEQUENCED = ["entry", "entries", "file", "files"];
-/** What follows both or either when no places are paired: a verb (both see one tree, build/listing.py) and a preposition (both over that repository, the companion tests); the pair form passes on these alone. */
+/** What follows both or either when no places are paired: a verb (both see one tree, build/folder/listing.py) and a preposition (both over that repository, the companion tests); the pair form passes on these alone. */
 const PAIR_ON = ["see", "over"];
 /** What follows an owner who keeps nothing: a copula (`owner is query`, build/draft/pipeline.py's comparison of two names); the keeper form passes on these alone. */
 const OWNER_IS = ["is", "are", "was", "were"];
