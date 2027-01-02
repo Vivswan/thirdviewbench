@@ -22,8 +22,8 @@ from helpers.survey import PINNED
 
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import Run, ToolCall
-from thirdviewbench.data.survey.filters import complete, setting_fits
-from thirdviewbench.data.survey.rules import MODEL_NOT_RECORDED
+from thirdviewbench.data.survey.rules.filters import complete, setting_fits
+from thirdviewbench.data.survey.rules.rules import MODEL_NOT_RECORDED
 from thirdviewbench.data.survey.run import Options, survey
 from thirdviewbench.data.survey.sources.assistant import dr_tulu
 from thirdviewbench.data.survey.sources.records import Row, RowGroup, RowShapeError

@@ -7,8 +7,8 @@ from pathlib import Path
 from thirdviewbench.contracts.survey.run import Grading, domain_order
 from thirdviewbench.contracts.survey.summary import RunSummary
 from thirdviewbench.contracts.survey.tiers import Tier
-from thirdviewbench.data.survey.outputs import append, lines_of
-from thirdviewbench.data.survey.rules import (
+from thirdviewbench.data.survey.outputs.outputs import append, lines_of
+from thirdviewbench.data.survey.rules.rules import (
     AHEAD_OF_DEDUPLICATION,
     RepositoryKey,
     passes,
@@ -16,7 +16,7 @@ from thirdviewbench.data.survey.rules import (
     repository_group,
     whole,
 )
-from thirdviewbench.data.survey.tiers import TierTable
+from thirdviewbench.data.survey.rules.tiers import TierTable
 
 # The runs at the source's prior every model's solve rate starts from, so a model's few runs move its rate off the prior less than many runs would.
 PRIOR_RUNS = 10

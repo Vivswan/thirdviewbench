@@ -16,7 +16,8 @@ from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import ToolCall
 from thirdviewbench.contracts.survey.summary import RunSummary
 from thirdviewbench.data.survey.run import survey
-from thirdviewbench.data.survey.scrub import (
+from thirdviewbench.data.survey.sources.records import rendered_call
+from thirdviewbench.data.survey.worker.scrub import (
     ACCOUNT_ENDERS,
     OWN_LOGINS,
     PRIVATE_HOSTNAME,
@@ -32,7 +33,6 @@ from thirdviewbench.data.survey.scrub import (
     scrubbed_call,
     seed_of,
 )
-from thirdviewbench.data.survey.sources.records import rendered_call
 from thirdviewbench.testing import (
     SCAFFOLD,
     options_of,
@@ -984,7 +984,7 @@ def test_the_address_lookahead_agrees_with_the_address_pass_on_every_short_host(
     So a home detector never defers to a pass that then leaves the token.
     """
 
-    from thirdviewbench.data.survey import scrub
+    from thirdviewbench.data.survey.worker import scrub
 
     lookahead = re.compile(scrub.NO_ADDRESS_AHEAD)
     characters = [chr(code) for code in range(32, 127)]
@@ -1206,7 +1206,7 @@ def test_own_logins_grow_and_a_credential_at_an_own_host_is_the_scrub_own(
 ) -> None:
     """Every login the run generates joins the skip set past the bound, pinned with the bound at two, and a URL credential the scrub wrote at a role host under a zone survives a second pass under another seed, where a zone-blind control rewrites it."""
 
-    from thirdviewbench.data.survey import scrub
+    from thirdviewbench.data.survey.worker import scrub
 
     monkeypatch.setattr(scrub, "OWN_LOGINS", 2)
     ledger = Ledger()

@@ -18,7 +18,7 @@ from helpers.survey import DATA, PINNED
 from pydantic import RootModel, TypeAdapter, parse_obj_as
 
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.survey.rules import UNREAD_KIND
+from thirdviewbench.data.survey.rules.rules import UNREAD_KIND
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.coding import deepswe_leaderboard
 from thirdviewbench.data.survey.sources.formats import atif, atif_v1

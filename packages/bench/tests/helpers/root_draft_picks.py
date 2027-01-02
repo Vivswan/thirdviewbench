@@ -10,8 +10,8 @@ from helpers.survey import PINNED, issue_row
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
 from thirdviewbench.contracts.survey.tiers import FileTiers
 from thirdviewbench.data.build.draft.input import PicksInput
+from thirdviewbench.data.survey.rules.tiers import read_table
 from thirdviewbench.data.survey.run import survey
-from thirdviewbench.data.survey.tiers import read_table
 from thirdviewbench.testing import entry_of, options_of, rows_file, rows_of
 
 # The example issues, leaderboard-shaped rows, serve the shared-session cases: two rows of one content, so one run id, under two task keys, two repositories and two models.

@@ -22,7 +22,7 @@ from thirdviewbench.contracts.survey.run import (
     TurnKind,
 )
 from thirdviewbench.data.build.folder.hashes import session_id_of
-from thirdviewbench.data.survey.filters import (
+from thirdviewbench.data.survey.rules.filters import (
     complete,
     last_user_turn_of,
     opens_with_user,
@@ -1148,7 +1148,11 @@ def test_a_nested_key_collision_is_placed_by_the_keys_positions_never_their_text
 ):
     """A listed path used as a parent key is a stored value: the merged-keys place names the parent by its position among the keys, never by its text."""
 
-    from thirdviewbench.data.survey.scrub import Ledger, MergedKeysError, scrubbed_call
+    from thirdviewbench.data.survey.worker.scrub import (
+        Ledger,
+        MergedKeysError,
+        scrubbed_call,
+    )
 
     listed = (("/listed/a", "file"), ("/listed/b", "file"))
     call = ToolCall(

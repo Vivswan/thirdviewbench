@@ -57,7 +57,7 @@ from thirdviewbench.contracts.survey.companion import (
 )
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import PER_RUN, Run, RunDate
-from thirdviewbench.data.survey.rules import UNREAD_KIND
+from thirdviewbench.data.survey.rules.rules import UNREAD_KIND
 from thirdviewbench.data.survey.run import Options, survey
 from thirdviewbench.data.survey.sources import companion as companions
 from thirdviewbench.data.survey.sources import declared
@@ -78,7 +78,7 @@ from thirdviewbench.data.survey.sources.records import (
     CompanionField,
     domain_of,
 )
-from thirdviewbench.data.survey.worker import OUTSIDE_CONTRACT
+from thirdviewbench.data.survey.worker.worker import OUTSIDE_CONTRACT
 from thirdviewbench.testing import OUTPUTS
 
 # The table's path under the repository in the JSON Lines format, beside the CSV one.

@@ -66,7 +66,7 @@ from thirdviewbench.data.build.build.landing import PART
 from thirdviewbench.data.build.folder.listing import Relative
 from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.store import SESSIONS_TABLE, Table
-from thirdviewbench.data.survey.rules import message_tokens
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import session_id
 
 KEYS = ["run-0001", "run-0002", "run-0003", "chat-0001"]

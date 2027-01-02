@@ -28,8 +28,8 @@ from thirdviewbench.contracts.survey.hub import DiskFiles, HubCommit
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.audit.call.tokens import REFERENCE, counter_of, tokenizer_name
-from thirdviewbench.data.survey.atif_store import INDEX, index_line
-from thirdviewbench.data.survey.outputs import (
+from thirdviewbench.data.survey.outputs.atif_store import INDEX, index_line
+from thirdviewbench.data.survey.outputs.outputs import (
     ARRIVED,
     ATIF,
     FUNNEL,
@@ -42,12 +42,19 @@ from thirdviewbench.data.survey.outputs import (
     staged,
     write_json,
 )
-from thirdviewbench.data.survey.pool import InProcess, worker_pool
-from thirdviewbench.data.survey.rules import FUNNEL_ORDER
-from thirdviewbench.data.survey.scrub import Replacements, read_replacements
-from thirdviewbench.data.survey.settle import Labels, disk_line, placed_sample, settle
-from thirdviewbench.data.survey.shortlist import DEFAULT_HAYSTACK, DEFAULT_TRAJECTORIES
-from thirdviewbench.data.survey.slots import Rules
+from thirdviewbench.data.survey.passes.settle import (
+    Labels,
+    disk_line,
+    placed_sample,
+    settle,
+)
+from thirdviewbench.data.survey.passes.shortlist import (
+    DEFAULT_HAYSTACK,
+    DEFAULT_TRAJECTORIES,
+)
+from thirdviewbench.data.survey.passes.slots import Rules
+from thirdviewbench.data.survey.rules.rules import FUNNEL_ORDER
+from thirdviewbench.data.survey.rules.tiers import TierTable, shipped_tiers
 from thirdviewbench.data.survey.sources.declared import (
     Boundary,
     Ticket,
@@ -71,8 +78,9 @@ from thirdviewbench.data.survey.sources.records import (
     Source,
     Waiting,
 )
-from thirdviewbench.data.survey.tiers import TierTable, shipped_tiers
-from thirdviewbench.data.survey.worker import (
+from thirdviewbench.data.survey.worker.pool import InProcess, worker_pool
+from thirdviewbench.data.survey.worker.scrub import Replacements, read_replacements
+from thirdviewbench.data.survey.worker.worker import (
     ENCODE_THREADS,
     Candidate,
     Done,

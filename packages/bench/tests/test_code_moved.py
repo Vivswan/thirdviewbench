@@ -33,7 +33,7 @@ from thirdviewbench.contracts.code import TreeCode
 from thirdviewbench.data.audit.run import audit
 from thirdviewbench.data.survey import run as survey_run
 from thirdviewbench.data.survey.cli import run_survey
-from thirdviewbench.data.survey.outputs import PUBLISHED
+from thirdviewbench.data.survey.outputs.outputs import PUBLISHED
 from thirdviewbench.data.survey.run import Options, survey
 from thirdviewbench.data.survey.sources.loader import (
     RegistryError,

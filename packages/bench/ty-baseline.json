@@ -855,26 +855,6 @@
         "lineCount": 7
       }
     ],
-    "src/thirdviewbench/data/survey/atif_store.py": [
-      {
-        "rule": "not-subscriptable",
-        "startColumn": 41,
-        "endColumn": 72,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 25,
-        "endColumn": 44,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 58,
-        "endColumn": 62,
-        "lineCount": 1
-      }
-    ],
     "src/thirdviewbench/data/survey/cli.py": [
       {
         "rule": "invalid-implicit-return",
@@ -913,7 +893,27 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/survey/outputs.py": [
+    "src/thirdviewbench/data/survey/outputs/atif_store.py": [
+      {
+        "rule": "not-subscriptable",
+        "startColumn": 41,
+        "endColumn": 72,
+        "lineCount": 1
+      },
+      {
+        "rule": "invalid-argument-type",
+        "startColumn": 25,
+        "endColumn": 44,
+        "lineCount": 1
+      },
+      {
+        "rule": "invalid-argument-type",
+        "startColumn": 58,
+        "endColumn": 62,
+        "lineCount": 1
+      }
+    ],
+    "src/thirdviewbench/data/survey/outputs/outputs.py": [
       {
         "rule": "missing-attribute",
         "startColumn": 8,
@@ -921,7 +921,7 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/survey/settle.py": [
+    "src/thirdviewbench/data/survey/passes/settle.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 16,
@@ -1087,7 +1087,7 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/survey/worker.py": [
+    "src/thirdviewbench/data/survey/worker/worker.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 38,

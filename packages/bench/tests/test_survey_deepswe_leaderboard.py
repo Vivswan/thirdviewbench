@@ -27,7 +27,7 @@ import pytest
 from helpers.survey import PINNED
 
 from thirdviewbench.contracts.survey.run import Run
-from thirdviewbench.data.survey.filters import complete
+from thirdviewbench.data.survey.rules.filters import complete
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.coding import deepswe_leaderboard as leaderboard
 from thirdviewbench.data.survey.sources.records import (

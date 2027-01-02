@@ -12,7 +12,7 @@ from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.survey.funnel import Funnel
 from thirdviewbench.contracts.survey.run import Grading
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.survey.atif_store import FOLDER
+from thirdviewbench.data.survey.outputs.atif_store import FOLDER
 from thirdviewbench.data.survey.sources.records import outcome_problem
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.refused import FileRefusalError

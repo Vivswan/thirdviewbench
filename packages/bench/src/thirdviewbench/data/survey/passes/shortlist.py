@@ -39,7 +39,7 @@ from thirdviewbench.contracts.survey.shortlist import (
 )
 from thirdviewbench.contracts.survey.summary import RunSummary
 from thirdviewbench.contracts.survey.tiers import Tier, TiersRan
-from thirdviewbench.data.survey.tiers import TierTable
+from thirdviewbench.data.survey.rules.tiers import TierTable
 
 # The most trajectory candidates the shortlist lists without --shortlist-trajectories.
 DEFAULT_TRAJECTORIES = 500

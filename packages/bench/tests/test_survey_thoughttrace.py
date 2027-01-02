@@ -18,8 +18,8 @@ from helpers.survey import PINNED
 
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import Run
-from thirdviewbench.data.survey.filters import complete
-from thirdviewbench.data.survey.rules import UNREAD_KIND
+from thirdviewbench.data.survey.rules.filters import complete
+from thirdviewbench.data.survey.rules.rules import UNREAD_KIND
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.chat import thoughttrace
 from thirdviewbench.data.survey.sources.records import Row, RowShapeError

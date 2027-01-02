@@ -47,8 +47,13 @@ from thirdviewbench.contracts.survey.companion import (
 from thirdviewbench.contracts.survey.declared import Declared, FileEntry
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.survey.atif_store import FOLDER, INDEX, SUFFIX, write_document
-from thirdviewbench.data.survey.outputs import LATE_INDEX
+from thirdviewbench.data.survey.outputs.atif_store import (
+    FOLDER,
+    INDEX,
+    SUFFIX,
+    write_document,
+)
+from thirdviewbench.data.survey.outputs.outputs import LATE_INDEX
 from thirdviewbench.data.survey.run import Options, survey, works_of
 from thirdviewbench.data.survey.sources import companion as companions
 from thirdviewbench.data.survey.sources import companion_sibling as sibling
@@ -75,7 +80,7 @@ from thirdviewbench.data.survey.sources.records import (
     domained,
     graded,
 )
-from thirdviewbench.data.survey.worker import Work, at_rows, scrubbed_run
+from thirdviewbench.data.survey.worker.worker import Work, at_rows, scrubbed_run
 from thirdviewbench.readers.strict_yaml import validated
 from thirdviewbench.testing.runs import disk_companion, options_of, pinnable
 from thirdviewbench.testing.staging import Pinned

@@ -73,7 +73,7 @@ from thirdviewbench.data.store import (
     column_values,
     fetch_row,
 )
-from thirdviewbench.data.survey.rules import message_tokens
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import run_named
 from thirdviewbench.readers.needles import Needles
 from thirdviewbench.readers.strict_yaml import parsed, validated

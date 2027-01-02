@@ -21,7 +21,7 @@ from helpers.survey import PINNED, Span, spans_of
 
 from thirdviewbench.contracts.survey.declared import Declared, FolderEntry
 from thirdviewbench.contracts.survey.run import Run, ToolCall
-from thirdviewbench.data.survey.rules import UNREAD_KIND
+from thirdviewbench.data.survey.rules.rules import UNREAD_KIND
 from thirdviewbench.data.survey.run import survey, works_of
 from thirdviewbench.data.survey.sources.data import wmo_dabstep as dabstep
 from thirdviewbench.data.survey.sources.declared import (
@@ -36,7 +36,7 @@ from thirdviewbench.data.survey.sources.records import (
     rendered_call,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.worker import read_group
+from thirdviewbench.data.survey.worker.worker import read_group
 from thirdviewbench.testing import (
     OUTPUTS,
     location_of,

@@ -19,8 +19,8 @@ from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
 from thirdviewbench.data.build.draft.input import PicksInput
 from thirdviewbench.data.build.draft.options import Options
-from thirdviewbench.data.survey.atif_store import FOLDER, INDEX, SUFFIX
-from thirdviewbench.data.survey.outputs import SHORTLIST
+from thirdviewbench.data.survey.outputs.atif_store import FOLDER, INDEX, SUFFIX
+from thirdviewbench.data.survey.outputs.outputs import SHORTLIST
 from thirdviewbench.data.survey.refilter import refilter
 from thirdviewbench.data.survey.sources.records import Row, Source
 from thirdviewbench.testing import OUTPUTS, options_of, summaries_in

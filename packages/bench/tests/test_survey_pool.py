@@ -17,7 +17,7 @@ from typing import IO
 import pytest
 from helpers.survey import START_SECONDS
 
-from thirdviewbench.data.survey.pool import worker_pool
+from thirdviewbench.data.survey.worker.pool import worker_pool
 from thirdviewbench.workers import PACKAGE
 
 # The parent script the orphan tests run, so its pool's workers have a parent that can end.
@@ -55,7 +55,7 @@ def alive(pid: int) -> bool:
 def test_a_pool_failure_leaves_an_unrelated_child_alone(tmp_path: Path) -> None:
     """A failure inside the block must terminate the pool's own worker, busy on a task and gone within the grace, and no other child, one started before the block or inside it alike."""
 
-    from thirdviewbench.data.survey.pool import CONTEXT
+    from thirdviewbench.data.survey.worker.pool import CONTEXT
 
     before = CONTEXT.Process(target=linger_forever, args=(30.0,))
     before.start()
@@ -122,7 +122,7 @@ def test_every_worker_is_started_before_the_block_runs(
 ) -> None:
     """A pool of two must hold two live workers when the block starts even when the second submission waits for the first task to end: each `present` holds at the gate for the other, so the executor never hands one idle worker both tasks."""
 
-    from thirdviewbench.data.survey import pool
+    from thirdviewbench.data.survey.worker import pool
 
     monkeypatch.setattr(pool, "ProcessPoolExecutor", SlowSecondSubmit)
 
@@ -141,7 +141,7 @@ def test_a_gate_broken_on_the_worker_side_ends_by_the_same_name(
 ) -> None:
     """A worker whose wait at the gate ran out breaks the gate for the rest, and its task then raises the barrier's own error: the pool must end as the same StartError the parent's bound gives, never as a bare barrier error the command cannot name."""
 
-    from thirdviewbench.data.survey import pool
+    from thirdviewbench.data.survey.worker import pool
 
     intact = pool.CONTEXT.Barrier
 
@@ -169,7 +169,7 @@ def test_a_start_that_cannot_complete_ends_by_name(
 ) -> None:
     """A pool whose workers do not all stand at the gate within the bound must end as a RuntimeError naming the bound, its workers terminated, never a wait with no end."""
 
-    from thirdviewbench.data.survey import pool
+    from thirdviewbench.data.survey.worker import pool
 
     monkeypatch.setattr(pool, "START_SECONDS", 0.001)
 

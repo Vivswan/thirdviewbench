@@ -40,7 +40,7 @@ from thirdviewbench.data.build.draft.records import Dropped, Identity, identity
 from thirdviewbench.data.build.draft.stages import Scripts
 from thirdviewbench.data.build.draft.writer import Done, dropped_path
 from thirdviewbench.data.store import schema_of
-from thirdviewbench.data.survey.scrub import read_replacements
+from thirdviewbench.data.survey.worker.scrub import read_replacements
 from thirdviewbench.workers import PACKAGE
 
 DATA = PACKAGE / "tests" / "data" / "root-draft"

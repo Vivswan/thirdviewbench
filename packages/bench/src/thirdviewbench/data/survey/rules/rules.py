@@ -14,7 +14,7 @@ from thirdviewbench.contracts.survey.summary import (
     Signals,
 )
 from thirdviewbench.data.audit.call.tokens import Counter
-from thirdviewbench.data.survey.filters import has_assistant_turn, tags_of
+from thirdviewbench.data.survey.rules.filters import has_assistant_turn, tags_of
 from thirdviewbench.data.survey.sources.records import rendered_call, rendered_text
 
 # The filters in the order the funnel applies them.

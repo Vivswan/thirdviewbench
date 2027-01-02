@@ -22,7 +22,6 @@ from helpers.survey import DATA, PINNED
 from thirdviewbench.contracts.survey.companion import OpenerFromRepository
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey import run
-from thirdviewbench.data.survey.pool import InProcess
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources import holds
 from thirdviewbench.data.survey.sources.companion import LISTINGS
@@ -33,6 +32,7 @@ from thirdviewbench.data.survey.sources.formats.hub import (
     configure_hub,
     hub_cost,
 )
+from thirdviewbench.data.survey.worker.pool import InProcess
 from thirdviewbench.stopping import StoppedError
 from thirdviewbench.testing import OUTPUTS, options_of, pinnable, written
 

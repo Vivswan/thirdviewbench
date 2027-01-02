@@ -49,7 +49,8 @@ from thirdviewbench.contracts.survey.tiers import FileTiers, TierRow, TiersFile
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.survey import run
-from thirdviewbench.data.survey.filters import complete
+from thirdviewbench.data.survey.rules.filters import complete
+from thirdviewbench.data.survey.rules.tiers import SHIPPED, read_table, shipped_tiers
 from thirdviewbench.data.survey.run import Options, planned, survey
 from thirdviewbench.data.survey.sources import companion
 from thirdviewbench.data.survey.sources.declared import (
@@ -153,7 +154,6 @@ from thirdviewbench.data.survey.sources.records import (
     typed,
 )
 from thirdviewbench.data.survey.sources.registry import NAME
-from thirdviewbench.data.survey.tiers import SHIPPED, read_table, shipped_tiers
 from thirdviewbench.readers import strict_yaml
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.json_text import (

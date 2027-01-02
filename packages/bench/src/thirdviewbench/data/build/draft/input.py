@@ -101,10 +101,9 @@ from thirdviewbench.data.build.draft.records import (
     identity,
 )
 from thirdviewbench.data.build.text.boilerplate import Seen, stripped_messages
-from thirdviewbench.data.survey.atif_store import FOLDER, INDEX, SUFFIX, run_in
-from thirdviewbench.data.survey.outputs import FUNNEL, SHORTLIST, SUMMARIES
-from thirdviewbench.data.survey.rules import key_of, message_tokens
-from thirdviewbench.data.survey.scrub import Replacements
+from thirdviewbench.data.survey.outputs.atif_store import FOLDER, INDEX, SUFFIX, run_in
+from thirdviewbench.data.survey.outputs.outputs import FUNNEL, SHORTLIST, SUMMARIES
+from thirdviewbench.data.survey.rules.rules import key_of, message_tokens
 from thirdviewbench.data.survey.sources.companion import with_companion
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats.claude_code import (
@@ -131,7 +130,12 @@ from thirdviewbench.data.survey.sources.records import (
     session_id,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.worker import read_row, scrubbed_run, session_model_of
+from thirdviewbench.data.survey.worker.scrub import Replacements
+from thirdviewbench.data.survey.worker.worker import (
+    read_row,
+    scrubbed_run,
+    session_model_of,
+)
 from thirdviewbench.readers.generic_logs import Versions, collision, record_lines
 from thirdviewbench.readers.json_line import JsonLineError, lines_of, loaded_json
 from thirdviewbench.readers.needles import Needles

@@ -72,7 +72,7 @@ from thirdviewbench.contracts.run import (
     ToolTurns,
 )
 from thirdviewbench.contracts.survey.run import Message, ToolCall
-from thirdviewbench.data.survey.atif_store import (
+from thirdviewbench.data.survey.outputs.atif_store import (
     Document,
     document_records,
     trajectory_body,

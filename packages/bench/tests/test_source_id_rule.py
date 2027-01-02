@@ -43,8 +43,8 @@ from thirdviewbench.contracts.survey.companion import SiblingOpener
 from thirdviewbench.contracts.survey.run import Run
 from thirdviewbench.contracts.survey.summary import HandCheckRun, RunSummary
 from thirdviewbench.data.build.draft.run import draft
-from thirdviewbench.data.survey.outputs import SUMMARIES
-from thirdviewbench.data.survey.rules import UNREAD_KIND
+from thirdviewbench.data.survey.outputs.outputs import SUMMARIES
+from thirdviewbench.data.survey.rules.rules import UNREAD_KIND
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.records import Row, RowShapeError, run_named
 from thirdviewbench.readers.strict_yaml import validated

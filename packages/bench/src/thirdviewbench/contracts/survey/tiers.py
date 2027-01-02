@@ -31,7 +31,7 @@ BOUNDED = r"(?<![a-z0-9])(?:{})(?![a-z0-9])"
 BETWEEN = ".*?"
 
 
-# A model's tier as survey/tiers.py answers it from the tier table: 1 frontier, 2 strong open or mid, 3 every other name and the None a chat records.
+# A model's tier as survey/rules/tiers.py answers it from the tier table: 1 frontier, 2 strong open or mid, 3 every other name and the None a chat records.
 Tier = Literal[1, 2, 3]
 
 
@@ -119,7 +119,7 @@ class TierRow(Contract):
 
 
 class TiersFile(Contract):
-    """The tier table as its YAML file holds it, tiers.yaml beside survey/tiers.py or a --tiers file: the families in precedence order."""
+    """The tier table as its YAML file holds it, tiers.yaml beside survey/rules/tiers.py or a --tiers file: the families in precedence order."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -161,7 +161,7 @@ class TiersFile(Contract):
 
 
 class ShippedTiers(Contract):
-    """The table that ran: the tiers.yaml shipped beside survey/tiers.py, which --refilter holds to the same bytes."""
+    """The table that ran: the tiers.yaml shipped beside survey/rules/tiers.py, which --refilter holds to the same bytes."""
 
     model_config = ConfigDict(extra="forbid")
 

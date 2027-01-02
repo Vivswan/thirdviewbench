@@ -53,7 +53,7 @@ from thirdviewbench.data.store import (
     column_values,
     read_rows,
 )
-from thirdviewbench.data.survey.rules import message_tokens
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.readers.strict_yaml import parsed
 from thirdviewbench.readers.unread import is_there
 

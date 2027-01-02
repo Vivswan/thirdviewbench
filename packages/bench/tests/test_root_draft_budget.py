@@ -49,7 +49,7 @@ from thirdviewbench.data.build.text.truncation import (
     TRUNCATION_FLAGS,
     truncated_messages,
 )
-from thirdviewbench.data.survey.rules import message_tokens
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import rendered_text
 
 # A cut small enough for the hand-written logs under the words tokenizer, and roomier than any of their own turns: outputs over 25 words keep ten and ten.

@@ -35,11 +35,11 @@ from thirdviewbench.contracts.survey.funnel import Funnel
 from thirdviewbench.contracts.survey.hub import HubCommit, HubCopy
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.survey import cli
-from thirdviewbench.data.survey.pool import worker_pool
 from thirdviewbench.data.survey.run import Options, survey, works_of
 from thirdviewbench.data.survey.sources.formats import hub as hub_module
 from thirdviewbench.data.survey.sources.formats.hub import HubCost
-from thirdviewbench.data.survey.worker import read_group
+from thirdviewbench.data.survey.worker.pool import worker_pool
+from thirdviewbench.data.survey.worker.worker import read_group
 from thirdviewbench.testing import options_of, rows_of, summaries_in, write_rows
 from thirdviewbench.workers import PACKAGE
 

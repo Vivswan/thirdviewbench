@@ -4,7 +4,7 @@ import pytest
 
 from thirdviewbench.contracts.survey.run import Message, ToolCall, TurnKind
 from thirdviewbench.contracts.survey.summary import AssistantShape
-from thirdviewbench.data.survey.filters import (
+from thirdviewbench.data.survey.rules.filters import (
     DIRECTIVES,
     assistant_shape,
     directives_of,

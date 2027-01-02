@@ -23,9 +23,14 @@ from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.hub import HubCommit
 from thirdviewbench.contracts.survey.run import EndKind, Message, Run, ToolCall
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.survey.filters import complete, setting_fits
 from thirdviewbench.data.survey.refilter import refilter
-from thirdviewbench.data.survey.rules import FUNNEL_ORDER, NO_SCORE, not_failed, passes
+from thirdviewbench.data.survey.rules.filters import complete, setting_fits
+from thirdviewbench.data.survey.rules.rules import (
+    FUNNEL_ORDER,
+    NO_SCORE,
+    not_failed,
+    passes,
+)
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources import records
 from thirdviewbench.data.survey.sources.formats import hub

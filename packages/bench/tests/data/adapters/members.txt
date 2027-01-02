@@ -36,7 +36,10 @@ thirdviewbench.contracts.survey.tiers TiersFile
 thirdviewbench.data.audit.call.retry Retry
 thirdviewbench.data.audit.call.tokens WORDS
 thirdviewbench.data.survey run
-thirdviewbench.data.survey.filters complete
+thirdviewbench.data.survey.rules.filters complete
+thirdviewbench.data.survey.rules.tiers SHIPPED
+thirdviewbench.data.survey.rules.tiers read_table
+thirdviewbench.data.survey.rules.tiers shipped_tiers
 thirdviewbench.data.survey.run Options
 thirdviewbench.data.survey.run planned
 thirdviewbench.data.survey.run survey
@@ -126,9 +129,6 @@ thirdviewbench.data.survey.sources.records text_of
 thirdviewbench.data.survey.sources.records turns_of
 thirdviewbench.data.survey.sources.records typed
 thirdviewbench.data.survey.sources.registry NAME
-thirdviewbench.data.survey.tiers SHIPPED
-thirdviewbench.data.survey.tiers read_table
-thirdviewbench.data.survey.tiers shipped_tiers
 thirdviewbench.readers strict_yaml
 thirdviewbench.readers.json_line JsonLineError
 thirdviewbench.readers.json_line every_line_of

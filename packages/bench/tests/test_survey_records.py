@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from helpers.survey import PINNED
 
-from thirdviewbench.data.survey.filters import is_json_value
+from thirdviewbench.data.survey.rules.filters import is_json_value
 from thirdviewbench.data.survey.sources.formats import json_files, jsonl, otel_genai
 from thirdviewbench.data.survey.sources.records import (
     RowShapeError,

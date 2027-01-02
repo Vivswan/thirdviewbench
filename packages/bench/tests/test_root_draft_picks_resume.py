@@ -43,7 +43,7 @@ from thirdviewbench.data.build.draft.input import PicksInput
 from thirdviewbench.data.build.draft.records import PicksReport, PickTally, Report
 from thirdviewbench.data.build.draft.run import draft, plan
 from thirdviewbench.data.build.draft.writer import report_path
-from thirdviewbench.data.survey.rules import key_of
+from thirdviewbench.data.survey.rules.rules import key_of
 from thirdviewbench.data.survey.run import survey
 from thirdviewbench.data.survey.sources.registry import SOURCES
 from thirdviewbench.testing import entry_of, options_of, rows_file, rows_of

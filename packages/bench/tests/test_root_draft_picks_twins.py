@@ -28,7 +28,7 @@ from thirdviewbench.data.build.draft.records import PickTally, RefusedSession
 from thirdviewbench.data.build.draft.run import draft
 from thirdviewbench.data.build.draft.writer import Done
 from thirdviewbench.data.build.text.boilerplate import stripped_messages
-from thirdviewbench.data.survey.atif_store import FOLDER
+from thirdviewbench.data.survey.outputs.atif_store import FOLDER
 from thirdviewbench.data.survey.sources.records import run_named
 
 TWIN = "the same run stands in the other list"

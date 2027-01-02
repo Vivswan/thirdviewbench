@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-from thirdviewbench.data.survey.pool import worker_pool
+from thirdviewbench.data.survey.worker.pool import worker_pool
 from thirdviewbench.stopping import StoppedError, stopping_on_signal
 
 # The workers the parent runs, each saying its pid.

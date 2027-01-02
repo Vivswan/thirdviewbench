@@ -38,7 +38,7 @@ from thirdviewbench.contracts.survey.declared import (
     SourceEntry,
 )
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall
-from thirdviewbench.data.survey.rules import MODEL_NOT_RECORDED
+from thirdviewbench.data.survey.rules.rules import MODEL_NOT_RECORDED
 from thirdviewbench.data.survey.run import Options, planned, survey, works_of
 from thirdviewbench.data.survey.sources.declared import (
     ANOTHER_REPOSITORY,
@@ -68,7 +68,7 @@ from thirdviewbench.data.survey.sources.records import (
     declared,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.worker import read_group
+from thirdviewbench.data.survey.worker.worker import read_group
 from thirdviewbench.testing import location_of, reading
 
 NAME = "example-declared"

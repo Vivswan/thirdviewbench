@@ -53,7 +53,7 @@ from thirdviewbench.data.store import (
     column_values,
     read_rows,
 )
-from thirdviewbench.data.survey.outputs import SHORTLIST
+from thirdviewbench.data.survey.outputs.outputs import SHORTLIST
 from thirdviewbench.data.survey.sources.records import PUBLIC_REGISTRY, Source
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.strict_yaml import validated

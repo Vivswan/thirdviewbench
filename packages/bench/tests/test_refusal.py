@@ -61,8 +61,8 @@ from thirdviewbench.contracts.root import (
 )
 from thirdviewbench.contracts.store import TierFile
 from thirdviewbench.contracts.survey.run import Message, MessageReason
-from thirdviewbench.data.survey.scrub import MergedKeysError
 from thirdviewbench.data.survey.sources.records import RowShapeError
+from thirdviewbench.data.survey.worker.scrub import MergedKeysError
 from thirdviewbench.readers.json_line import loaded_json
 from thirdviewbench.readers.strict_yaml import (
     LoaderReason,

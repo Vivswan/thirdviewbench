@@ -65,13 +65,13 @@ from thirdviewbench.contracts.scan import Block, UserLine
 from thirdviewbench.contracts.scan import Message as ScannedMessage
 from thirdviewbench.contracts.survey.declared import EntryReason, FileEntry, SourceEntry
 from thirdviewbench.contracts.tune.replay import SealedRuns
-from thirdviewbench.data.survey.scrub import MergedKeysError
 from thirdviewbench.data.survey.sources.formats.hub import FormError
 from thirdviewbench.data.survey.sources.formats.zip_members import (
     MalformedArchiveError,
     MissingMemberError,
 )
 from thirdviewbench.data.survey.sources.records import RowShapeError
+from thirdviewbench.data.survey.worker.scrub import MergedKeysError
 from thirdviewbench.workers import ProtocolError
 
 # A text no UTF-8 encoder takes: a lone surrogate, which a JSON escape spells and a name read with surrogateescape carries.

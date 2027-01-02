@@ -43,9 +43,10 @@ from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.audit.call.tokens import WORDS
 from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey import cli
-from thirdviewbench.data.survey.outputs import ATIF
+from thirdviewbench.data.survey.outputs.outputs import ATIF
+from thirdviewbench.data.survey.passes.slots import solve_rates
 from thirdviewbench.data.survey.refilter import refilter
-from thirdviewbench.data.survey.rules import (
+from thirdviewbench.data.survey.rules.rules import (
     NO_SCORE,
     UNREAD_KIND,
     conversation_tokens,
@@ -54,7 +55,6 @@ from thirdviewbench.data.survey.rules import (
     tool_output_tokens,
 )
 from thirdviewbench.data.survey.run import PAST_LIMIT, Options, survey
-from thirdviewbench.data.survey.slots import solve_rates
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats import hub, jsonl, parquet
 from thirdviewbench.data.survey.sources.records import (
@@ -67,7 +67,7 @@ from thirdviewbench.data.survey.sources.records import (
     session_bytes,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.worker import Work, read_group
+from thirdviewbench.data.survey.worker.worker import Work, read_group
 from thirdviewbench.testing import (
     OUTPUTS,
     ROW_GROUP_SIZE,
@@ -666,7 +666,7 @@ def test_a_start_that_cannot_complete_is_one_survey_line_at_the_command(
 ) -> None:
     """A pool whose workers cannot all start ends the command as one survey: line and exit 1, like every other failure, never an uncaught traceback, and the command leaves the signal handlers as it found them."""
 
-    from thirdviewbench.data.survey import pool
+    from thirdviewbench.data.survey.worker import pool
 
     source = "example-issues"
     local = replace(
@@ -1767,11 +1767,11 @@ def test_the_parent_holds_one_group_per_worker_and_no_more(
     parent never exceed four at a time, below the six written, and fall to none at the end.
     """
 
-    import thirdviewbench.data.survey.outputs as outputs_module
-    import thirdviewbench.data.survey.rules as rules_module
-    import thirdviewbench.data.survey.settle as settle_module
-    import thirdviewbench.data.survey.slots as slots_module
-    import thirdviewbench.data.survey.worker as worker_module
+    import thirdviewbench.data.survey.outputs.outputs as outputs_module
+    import thirdviewbench.data.survey.passes.settle as settle_module
+    import thirdviewbench.data.survey.passes.slots as slots_module
+    import thirdviewbench.data.survey.rules.rules as rules_module
+    import thirdviewbench.data.survey.worker.worker as worker_module
     from thirdviewbench.contracts.survey import summary as contracts
 
     live = 0

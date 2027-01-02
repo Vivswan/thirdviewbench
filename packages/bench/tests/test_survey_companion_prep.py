@@ -51,7 +51,7 @@ from thirdviewbench.data.survey.sources.records import (
     CompanionField,
     RowShapeError,
 )
-from thirdviewbench.data.survey.worker import OUTSIDE_CONTRACT
+from thirdviewbench.data.survey.worker.worker import OUTSIDE_CONTRACT
 
 # A template prep whose template path holds a `*` in a fixed component: the form spells that one file and no other.
 STARRED_TEMPLATE = {

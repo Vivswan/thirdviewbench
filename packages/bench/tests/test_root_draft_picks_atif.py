@@ -60,8 +60,8 @@ from thirdviewbench.data.build.draft.options import (
 )
 from thirdviewbench.data.build.draft.records import PickTally, Report
 from thirdviewbench.data.build.draft.run import draft
-from thirdviewbench.data.survey.atif_store import FOLDER, INDEX, SUFFIX
-from thirdviewbench.data.survey.outputs import SHORTLIST, SUMMARIES
+from thirdviewbench.data.survey.outputs.atif_store import FOLDER, INDEX, SUFFIX
+from thirdviewbench.data.survey.outputs.outputs import SHORTLIST, SUMMARIES
 from thirdviewbench.data.survey.sources.formats import atif
 
 # A word planted in a rewritten document, which no line of stderr, the report or the records may carry.

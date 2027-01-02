@@ -20,7 +20,7 @@ from thirdviewbench.data.build.check.records import (
 )
 from thirdviewbench.data.build.folder.listing import Relative
 from thirdviewbench.data.build.text.truncation import cuts_of
-from thirdviewbench.data.survey.filters import signals_of, tags_of
+from thirdviewbench.data.survey.rules.filters import signals_of, tags_of
 
 
 def source_record(

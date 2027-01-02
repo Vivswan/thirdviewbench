@@ -40,7 +40,7 @@ from thirdviewbench.data.survey.sources.formats.folder import (
     folders_under,
     read_bytes,
 )
-from thirdviewbench.data.survey.worker import Work, read_group
+from thirdviewbench.data.survey.worker.worker import Work, read_group
 from thirdviewbench.testing import SCAFFOLD, reading, rows_file
 
 # A retry policy for the stand-in hub: two retries, and a base and cap of zero, so every wait is zero.

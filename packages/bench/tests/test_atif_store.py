@@ -33,7 +33,7 @@ from thirdviewbench.contracts.atif import (
 )
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall, TruncatedText
-from thirdviewbench.data.survey.atif_store import (
+from thirdviewbench.data.survey.outputs.atif_store import (
     FOLDER,
     INDEX,
     NOT_IN_SLOT,
@@ -57,7 +57,7 @@ from thirdviewbench.data.survey.sources.records import (
     session_id,
     turns_of,
 )
-from thirdviewbench.data.survey.worker import (
+from thirdviewbench.data.survey.worker.worker import (
     at_rows,
     read_row,
     scrubbed_run,

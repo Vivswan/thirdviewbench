@@ -27,7 +27,6 @@ from thirdviewbench.contracts.survey.tiers import (
     TiersRan,
 )
 from thirdviewbench.data.survey import cli
-from thirdviewbench.data.survey import tiers as tiers_module
 from thirdviewbench.data.survey.refilter import (
     TABLE_WORDS,
     TIERS_REFUSED,
@@ -35,13 +34,14 @@ from thirdviewbench.data.survey.refilter import (
     replaced_table,
     table_named,
 )
-from thirdviewbench.data.survey.run import Options, survey
-from thirdviewbench.data.survey.tiers import (
+from thirdviewbench.data.survey.rules import tiers as tiers_module
+from thirdviewbench.data.survey.rules.tiers import (
     SHIPPED,
     TierTable,
     read_table,
     shipped_tiers,
 )
+from thirdviewbench.data.survey.run import Options, survey
 from thirdviewbench.testing import OUTPUTS, options_of, pinnable, written
 
 # The hand-written table over the example models: example-model-a tier 1 unless mini, example-model-b tier 2 by two patterns, every other example model tier 2 under the broad row last.

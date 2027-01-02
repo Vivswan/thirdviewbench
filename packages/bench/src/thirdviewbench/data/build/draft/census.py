@@ -113,11 +113,11 @@ from thirdviewbench.data.build.draft.writer import (
 )
 from thirdviewbench.data.build.text.boilerplate import Seen
 from thirdviewbench.data.build.text.truncation import REFERENCE, truncated_messages
-from thirdviewbench.data.survey.rules import message_tokens
-from thirdviewbench.data.survey.scrub import Replacements, read_replacements
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import Source, session_id
 from thirdviewbench.data.survey.sources.registry import NAME as PUBLIC_REGISTRY
 from thirdviewbench.data.survey.sources.registry import SOURCES
+from thirdviewbench.data.survey.worker.scrub import Replacements, read_replacements
 from thirdviewbench.readers.needles import (
     IDENTIFIER_KINDS,
     NEEDLES,

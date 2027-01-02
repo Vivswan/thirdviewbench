@@ -58,7 +58,7 @@ from thirdviewbench.data.build.text.truncation import (
     truncated,
     truncated_messages,
 )
-from thirdviewbench.data.survey.rules import message_tokens
+from thirdviewbench.data.survey.rules.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import (
     GAP_MARKER,
     rendered_text,
@@ -66,7 +66,7 @@ from thirdviewbench.data.survey.sources.records import (
     session_id,
     stored_bytes,
 )
-from thirdviewbench.data.survey.worker import scrubbed_run
+from thirdviewbench.data.survey.worker.worker import scrubbed_run
 from thirdviewbench.run.replay.contexts import measure_of, rendered
 from thirdviewbench.testing import rows_of
 

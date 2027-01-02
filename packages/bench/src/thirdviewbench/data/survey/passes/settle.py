@@ -23,8 +23,7 @@ from thirdviewbench.contracts.survey.summary import (
     Signals,
     Tags,
 )
-from thirdviewbench.data.survey.filters import has_protocol
-from thirdviewbench.data.survey.outputs import (
+from thirdviewbench.data.survey.outputs.outputs import (
     HAND_CHECK,
     LENGTHS,
     REACH,
@@ -35,7 +34,14 @@ from thirdviewbench.data.survey.outputs import (
     lines_of,
     write_json,
 )
-from thirdviewbench.data.survey.rules import (
+from thirdviewbench.data.survey.passes.shortlist import (
+    Contender,
+    contender_of,
+    shortlist_of,
+)
+from thirdviewbench.data.survey.passes.slots import RepositoryTotals, Rules, slotted
+from thirdviewbench.data.survey.rules.filters import has_protocol
+from thirdviewbench.data.survey.rules.rules import (
     FUNNEL_ORDER,
     ModelKey,
     RepositoryKey,
@@ -44,9 +50,7 @@ from thirdviewbench.data.survey.rules import (
     repository_group,
     whole,
 )
-from thirdviewbench.data.survey.shortlist import Contender, contender_of, shortlist_of
-from thirdviewbench.data.survey.slots import RepositoryTotals, Rules, slotted
-from thirdviewbench.data.survey.tiers import TierTable
+from thirdviewbench.data.survey.rules.tiers import TierTable
 
 # The disk a whole build may take: a source whose whole runs alone pass it is said so on the run's last line.
 BUILD_CAP_BYTES = 100 * 10**9

@@ -27,8 +27,12 @@ from thirdviewbench.contracts.survey.funnel import Funnel
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
 from thirdviewbench.contracts.survey.tiers import FileTiers
 from thirdviewbench.data.audit.call.tokens import WORDS
-from thirdviewbench.data.survey.pool import StartError
+from thirdviewbench.data.survey.passes.shortlist import (
+    DEFAULT_HAYSTACK,
+    DEFAULT_TRAJECTORIES,
+)
 from thirdviewbench.data.survey.refilter import refilter
+from thirdviewbench.data.survey.rules.tiers import TierTable, read_table, shipped_tiers
 from thirdviewbench.data.survey.run import (
     DEFAULT_HAND_CHECK,
     DEFAULT_REACH_TOKENS,
@@ -38,14 +42,13 @@ from thirdviewbench.data.survey.run import (
     Options,
     survey,
 )
-from thirdviewbench.data.survey.shortlist import DEFAULT_HAYSTACK, DEFAULT_TRAJECTORIES
 from thirdviewbench.data.survey.sources.loader import (
     RegistryError,
     inside_public_tree,
     registries,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.tiers import TierTable, read_table, shipped_tiers
+from thirdviewbench.data.survey.worker.pool import StartError
 from thirdviewbench.readers.json_text import dumps, json_value
 from thirdviewbench.readers.refused import FileRefusalError
 from thirdviewbench.retry import RETRY, Retry

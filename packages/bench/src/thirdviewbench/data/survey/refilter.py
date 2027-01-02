@@ -8,7 +8,7 @@ from thirdviewbench.contracts.survey.funnel import Funnel, Tagged
 from thirdviewbench.contracts.survey.summary import HandCheckRun
 from thirdviewbench.contracts.survey.tiers import FileTiers, ShippedTiers, TiersRan
 from thirdviewbench.data.audit.call.tokens import tokenizer_name
-from thirdviewbench.data.survey.outputs import (
+from thirdviewbench.data.survey.outputs.outputs import (
     FUNNEL,
     HAND_CHECK,
     OUTPUTS,
@@ -20,11 +20,11 @@ from thirdviewbench.data.survey.outputs import (
     staged,
     write_json,
 )
-from thirdviewbench.data.survey.rules import FUNNEL_ORDER
+from thirdviewbench.data.survey.passes.settle import Labels, Placed, disk_line, settle
+from thirdviewbench.data.survey.passes.slots import Rules
+from thirdviewbench.data.survey.rules.rules import FUNNEL_ORDER
+from thirdviewbench.data.survey.rules.tiers import TierTable
 from thirdviewbench.data.survey.run import Options, sides_pinned
-from thirdviewbench.data.survey.settle import Labels, Placed, disk_line, settle
-from thirdviewbench.data.survey.slots import Rules
-from thirdviewbench.data.survey.tiers import TierTable
 from thirdviewbench.readers.unread import stat_of
 
 # Why a refilter without --tiers refuses, by the source funnel.json recorded: it is held to the shipped table that ran, by the same bytes, and a --tiers file ranks any record.

@@ -36,7 +36,7 @@ from thirdviewbench.data.survey.sources.records import (
     placed,
 )
 from thirdviewbench.data.survey.sources.registry import SOURCES
-from thirdviewbench.data.survey.worker import scrubbed_run
+from thirdviewbench.data.survey.worker.worker import scrubbed_run
 from thirdviewbench.testing import ROW_GROUP_SIZE, options_of, reading, rows_of
 
 # A sentence a row, a file or a saved output plants where a value belongs: no refusal below carries it.
