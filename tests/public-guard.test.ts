@@ -9,20 +9,33 @@
 // Then the hook through its shim: every ref line of the push judged, no bun on PATH refused, and
 // the owner's local script at its one place under a scratch configuration folder passing or
 // refusing the push by its own exit, the push's lines handed on. The planted adapter name is
-// pinned outside the public names before any case relies on it. The text forms: each named
-// specimen meets its one form and the kept phrases meet none, in process, and through the guard
-// over a scratch history a page line and a message body are refused by commit, place and kind
-// with neither text printed while a tier word beside a CI cost note passes, a hunk line shaped
-// like a file header is read as content, a path with a space, a quote or a `++ ` opening is named
-// exactly, and a file replaced by a folder of its name names the one form line once. Every specimen
-// here is spelled in fragments, since the guard and the landing's phrase stop read this file's own
-// added lines.
+// pinned outside the public names before any case relies on it. The text forms, three kinds: each
+// named specimen meets its one form and its kind, every audited wording refuses with its determiner
+// and without one, the kept phrases meet none, in process, and through the guard over a scratch
+// history a page line and a message line of each kind are refused
+// by commit, place and kind with neither text printed, a named path the commit's tree holds passes
+// where one it lacks refuses, a tier word beside a CI cost note passes, a hunk line shaped like a
+// file header is read as content, a path with a space, a quote or a `++ ` opening is named exactly,
+// and a file replaced by a folder of its name names the one form line once. Every specimen here is
+// spelled in fragments, since the guard and the landing's phrase stop read this file's own added
+// lines.
 
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { namesOutside, OUTSIDE_FORMS, publicNames } from "../scripts/public-guard.mts";
+import {
+  formsMet,
+  GAP,
+  JOINERS,
+  type Kind,
+  matchesOf,
+  OUTSIDE_FORMS,
+  publicNames,
+  type Step,
+  type Taking,
+  tokensOf,
+} from "../scripts/public-guard.mts";
 import { SPAWN_BUDGET_MS } from "./helpers/budget.ts";
 import { scratch } from "./helpers/scratch.ts";
 
@@ -59,7 +72,9 @@ const UNDECLARED = "in a folder the registry declares no pillar for";
 const UNDECLARED_IMPORT = "imports from a folder the registry declares no pillar for";
 const PROFILE = "a profile file outside profiles/public/";
 const REMOTE = "points at a second repository";
-const TEXT = "names a repository outside this one";
+const OUTSIDE = "names a repository outside this one";
+const UNHELD = "names a path this tree does not hold";
+const REASON = "says why a file sits outside this one, or what does";
 const GUARD_REFUSED = `pre-push: ${SCRIPT} refused the push (exit 1)`;
 const ABOVE = "a relative import above the package";
 const SHAPE_FILE = `${SOURCES}/shape.py`;
@@ -151,35 +166,187 @@ function lineOf(text: string, needle: string): number {
   return text.slice(0, index).split("\n").length;
 }
 
-// Each specimen and the one form it meets, by what the form says.
-const NAMED: readonly (readonly [string, string])[] = [
-  [spelled(["tiers of the ", "private", " repository"]), "another repository named by its place"],
+// Each specimen, the one form it meets by what the form says, and that form's kind.
+const NAMED: readonly (readonly [string, string, Kind])[] = [
+  [
+    spelled(["tiers of the ", "private", " repository"]),
+    "a repository named as private, not one an indefinite article describes",
+    OUTSIDE,
+  ],
+  [
+    spelled(["for_the_", "private", "_repository_end_to_end"]),
+    "a repository named as private, not one an indefinite article describes",
+    OUTSIDE,
+  ],
+  [
+    spelled(["private", " repositories pay for minutes"]),
+    "a repository named as private, not one an indefinite article describes",
+    OUTSIDE,
+  ],
+  [
+    spelled(["mirrored from their ", "private", " repo"]),
+    "a repository named as private, not one an indefinite article describes",
+    OUTSIDE,
+  ],
   [
     spelled(["read by the ", "private", " sources tree"]),
-    "another tree, checkout, clone, fork or source set",
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
   ],
   [
     spelled(["a second ", "private", " source's streams"]),
-    "another tree, checkout, clone, fork or source set",
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
   ],
   [
     spelled(["a ", "private", " clone's registry"]),
-    "another tree, checkout, clone, fork or source set",
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
   ],
-  [spelled(["the ", "other", " tree holds it"]), "a second or other one named as such"],
-  [spelled(["thirdview", "bench-private"]), "another repository named outright"],
-  [spelled(["that tree's import ", "closure"]), "what another tree imports"],
-  [spelled(["lives ", "in the ", "private", " one"]), "a file placed in the private one"],
-  [spelled(["the file ", "of record"]), "a record file elsewhere"],
-  [spelled(["proprie", "tary"]), "an ownership claim"],
-  [spelled(["derived ", "from a reader's logs"]), "a derivation from personal data"],
-  [spelled(["the owner's ", "own logs"]), "the owner as the source"],
-  [spelled(["the owner ", "keeps it"]), "the owner as the source"],
-  [spelled(["--prompts prompts/", "continue.yaml"]), "a prompts file named by path"],
+  [
+    spelled(["a ", "private", " adapter copied in"]),
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
+  ],
+  [
+    spelled(["a ", "sibling", " checkout's rules"]),
+    "a sibling named as a place, beyond the companion's own words",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "sibling", " sources tree"]),
+    "a sibling named as a place, beyond the companion's own words",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "sibling", " sources repository"]),
+    "a sibling named as a place, beyond the companion's own words",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "other", " tree holds it"]),
+    "a second or other one named as the one, not a kind or a bare plural",
+    OUTSIDE,
+  ],
+  [
+    spelled(["that ", "other", " repository's key"]),
+    "a second or other one named as the one, not a kind or a bare plural",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the fleet's ", "other", " repositories use it"]),
+    "a second or other one named as the one, not a kind or a bare plural",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "other", " sources tree"]),
+    "a second or other one named as the one, not a kind or a bare plural",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "other", " very old sources tree"]),
+    "a second or other one named as the one, not a kind or a bare plural",
+    OUTSIDE,
+  ],
+  [
+    spelled(["the ", "private", " hand-made adapters"]),
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
+  ],
+  [spelled(["outside ", "both", " old repositories"]), "two repositories named as a pair", OUTSIDE],
+  [spelled(["outside ", "both", " repositories"]), "two repositories named as a pair", OUTSIDE],
+  [spelled(["thirdview", "bench-private"]), "another repository named outright", OUTSIDE],
+  [
+    spelled(["https://example.com/octocat/thirdview", "bench-private"]),
+    "another repository named outright",
+    OUTSIDE,
+  ],
+  [spelled(["../thirdview", "bench-private/"]), "another repository named outright", OUTSIDE],
+  [
+    spelled(["the ", "private", " sources/tree"]),
+    "another tree, checkout, clone, fork, source or adapter set",
+    OUTSIDE,
+  ],
+  [spelled(["derived mostly ", "from personal logs"]), "a derivation from personal data", REASON],
+  [spelled(["the owner's ", "very own logs"]), "the owner as the source or the keeper", REASON],
+  [
+    spelled(["moved again to ", "private"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["--prompts prompts/", "continue.yaml"]),
+    "a prompts file or folder named by path",
+    UNHELD,
+  ],
+  [spelled(["under prompts/", "originals/"]), "a prompts file or folder named by path", UNHELD],
+  [spelled(["profiles/", "personal/base.yaml"]), "a private profiles tier's folder", UNHELD],
+  [
+    spelled(["the profiles under ", "data/", "private/"]),
+    "a private data tier's folder named standalone, not the store's",
+    UNHELD,
+  ],
+  [spelled(["sources", "/coding/example_set.py"]), "an adapter module named by path", UNHELD],
+  [spelled(["sources", "/coding/example_set_v1.py"]), "an adapter module named by path", UNHELD],
+  [spelled(["that tree's import ", "closure"]), "what another tree imports", REASON],
+  [
+    spelled(["lives ", "in the ", "private", " one"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [spelled(["moved to ", "private"]), "a placement in the private one, or in private", REASON],
+  [
+    spelled(["moved to ", "private", " because it is ours"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["kept in their ", "private", " copy"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["lives in a ", "private", " repository"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["moved to ", "private", " -- see the notes"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["pushed to ", "private", " during the run"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [
+    spelled(["copying into the ", "private", " one"]),
+    "a placement in the private one, or in private",
+    REASON,
+  ],
+  [spelled(["the file ", "of record"]), "a record file elsewhere", REASON],
+  [spelled(["proprie", "tary"]), "an ownership claim", REASON],
+  [spelled(["derived ", "from a reader's logs"]), "a derivation from personal data", REASON],
+  [spelled(["the owner's ", "own logs"]), "the owner as the source or the keeper", REASON],
+  [spelled(["owner's ", "own session logs"]), "the owner as the source or the keeper", REASON],
+  [spelled(["the owner ", "keeps it"]), "the owner as the source or the keeper", REASON],
+  [spelled(["in the owner's ", "keeping"]), "the owner as the source or the keeper", REASON],
+  [
+    spelled(["absent because ", "it is personal"]),
+    "a reason given as the private or personal kind",
+    REASON,
+  ],
+  [
+    spelled(["because the file ", "is private"]),
+    "a reason given as the private or personal kind",
+    REASON,
+  ],
 ];
 
 // The phrases the tree keeps, each meeting no form: the tier words, a CI cost note in the abstract, a release word, the network words, Python's private names,
-// package.json's flag, the upload's destination, the guard's own remote kind, a dataset's companion repository, and the handling line of a file taken by path.
+// package.json's flag, the upload's destination, the guard's own remote kind, a dataset's companion repository, the handling line of a file taken by path,
+// a flag named in the abstract and the store's tier paths.
 const KEPT: readonly string[] = [
   "tier: private",
   spelled(["# a private", " repository pays for every job"]),
@@ -200,6 +367,182 @@ const KEPT: readonly string[] = [
   "personal under the private name",
   "outside this repository",
   "The subsets kept, by the record's source field",
+  "the command takes --prompts FILE",
+  "renamed private, with a release file over its trajectory",
+  "for that tree's sources' pillar and weight",
+  "the sibling form carries no repository and the repository form no key fields",
+  "a sibling form with a repository",
+  "stored under the private tier",
+  "kept in the private hub dataset repository",
+  "its default sits in a private module",
+  "moved under the private name",
+  "the plan writes tier: data/private",
+  "kept in the private and personal tiers",
+  "a public-tier source may live in a private registry",
+  "the registry sits under the private home",
+  "other repositories take the template",
+  "a private repo pays for its minutes",
+  "a host in it is private",
+  "every other entry of the repository",
+  "so both see one tree",
+  "the field part, both over that repository",
+  "the private list and the source's own scaffold strings",
+  "public for the public registry's, private for every --sources-dir registry's",
+  "a private assistant source's record with a rebuilt opening turn",
+  "the example sources as private-tier sources",
+  "if owner is query and held is not None",
+  "the private/personal tiers",
+  "kept in the private/personal tiers",
+  "stored under the personal/private tiers",
+  "stored under the private/personal copy",
+  "stored under the personal/private copy",
+];
+
+/** One audited wording, hand-written after the audit's rows and the landing's phrases: the text before its determiner, the determiner (empty where the wording has none), the head word the forms read and the rest, with the kinds the wording meets. */
+interface Audited {
+  readonly lead: string;
+  readonly determiner: string;
+  readonly head: string;
+  readonly rest: string;
+  readonly kinds: readonly Kind[];
+}
+
+// Every audited wording, spelled apart at its head word so no line here is one; each refuses with its determiner and with the determiner removed.
+const AUDITED: readonly Audited[] = [
+  { lead: "tiers of ", determiner: "the ", head: "private", rest: " repository", kinds: [OUTSIDE] },
+  {
+    lead: "read by ",
+    determiner: "the ",
+    head: "private",
+    rest: " sources tree",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "for ",
+    determiner: "the ",
+    head: "private",
+    rest: " sources' pillar and weight",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "",
+    determiner: "a ",
+    head: "private",
+    rest: " clone's, none for the public tree",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "",
+    determiner: "a second ",
+    head: "private",
+    rest: " source's codex-shaped streams",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "it lives in ",
+    determiner: "the ",
+    head: "private",
+    rest: " repository",
+    kinds: [OUTSIDE, REASON],
+  },
+  {
+    lead: "the one ",
+    determiner: "the ",
+    head: "owner",
+    rest: " keeps the calibration in",
+    kinds: [REASON],
+  },
+  { lead: "", determiner: "the ", head: "owner's", rest: " own session logs", kinds: [REASON] },
+  { lead: "derived from ", determiner: "a ", head: "reader's", rest: " logs", kinds: [REASON] },
+  {
+    lead: "moved to ",
+    determiner: "the ",
+    head: "private",
+    rest: " tree",
+    kinds: [OUTSIDE, REASON],
+  },
+  {
+    lead: "held in ",
+    determiner: "",
+    head: "private",
+    rest: " repositories",
+    kinds: [OUTSIDE, REASON],
+  },
+  {
+    lead: "",
+    determiner: "the ",
+    head: "private",
+    rest: " repository's first run",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "",
+    determiner: "a ",
+    head: "private",
+    rest: " adapter copied in by accident",
+    kinds: [OUTSIDE],
+  },
+  {
+    lead: "the condition profiles live in ",
+    determiner: "the ",
+    head: "private",
+    rest: " repository's folder",
+    kinds: [OUTSIDE, REASON],
+  },
+  {
+    lead: "the condition profiles under ",
+    determiner: "",
+    head: "data/",
+    rest: "private/",
+    kinds: [UNHELD],
+  },
+  { lead: "moved to ", determiner: "", head: "private", rest: "", kinds: [REASON] },
+  { lead: "that tree's import ", determiner: "", head: "closure", rest: "", kinds: [REASON] },
+  { lead: "", determiner: "", head: "proprie", rest: "tary texts", kinds: [REASON] },
+  { lead: "--prompts prompts/", determiner: "", head: "continue", rest: ".yaml", kinds: [UNHELD] },
+  { lead: "absent because ", determiner: "", head: "it is ", rest: "personal", kinds: [REASON] },
+  {
+    lead: "kept beside ",
+    determiner: "",
+    head: "thirdview",
+    rest: "bench-private",
+    kinds: [OUTSIDE],
+  },
+  { lead: "outside ", determiner: "", head: "both", rest: " repositories", kinds: [OUTSIDE] },
+];
+
+/** No path held: the tree's answer on a named path where it holds nothing of the kind. */
+const NONE_HELD = (): boolean => false;
+
+// One planted text per kind: a page line and a message body, each spelled in fragments, with the fragment no output may carry.
+const PLANTED_TEXTS: readonly {
+  readonly name: string;
+  readonly kind: Kind;
+  readonly line: string;
+  readonly body: string;
+  readonly fragment: string;
+}[] = [
+  {
+    name: "a repository named",
+    kind: OUTSIDE,
+    line: spelled(["mirrored from the ", "private", " repo"]),
+    body: spelled(["kept beside thirdview", "bench-private"]),
+    fragment: "bench-private",
+  },
+  {
+    name: "a path this tree does not hold",
+    kind: UNHELD,
+    line: spelled(["see prompts/", "continue-example.yaml"]),
+    body: spelled(["under profiles/", "personal/base.yaml"]),
+    fragment: "continue-example",
+  },
+  {
+    name: "a reason a file sits elsewhere",
+    kind: REASON,
+    line: spelled(["the file ", "of record, kept in the ", "private one"]),
+    body: spelled(["absent because ", "it is personal"]),
+    fragment: "of record",
+  },
 ];
 
 const PLANTED_ADAPTER = `${SOURCES}/coding/${PLANTED}.py`;
@@ -814,30 +1157,146 @@ test("with the variable unset the place is under $HOME/.config, so a file there 
   });
 });
 
-test("each named specimen meets its one form, the kept phrases and the forms' own names meet none, a planted tier folder is read by design in the ignore rules, the forms' home and the tests alone, and the forms' home is never read", () => {
-  for (const [specimen, says] of NAMED) {
-    const met = OUTSIDE_FORMS.filter((form) => form.pattern.test(specimen)).map(
-      (form) => form.says,
-    );
+test("each named specimen meets its one form and kind, the kept phrases and the forms' names meet none, a held path passes, a form across a line break is placed at its first line, and a planted path is read outside its exempt places alone", () => {
+  for (const [specimen, says, kind] of NAMED) {
+    const met = [...new Set(matchesOf(specimen).map((found) => found.form.says))];
     expect(met).toEqual([says]);
-    expect(namesOutside(specimen, "README.md")).toBe(true);
+    expect(formsMet(specimen, "README.md", NONE_HELD)).toEqual([{ line: 1, kind }]);
   }
   for (const text of [...KEPT, ...OUTSIDE_FORMS.map((form) => form.says)]) {
-    expect(namesOutside(text, "README.md")).toBe(false);
+    expect(formsMet(text, "README.md", NONE_HELD)).toEqual([]);
   }
+
+  const prompt = spelled(["prompts/", "draft.yaml"]);
+  expect(formsMet(`--prompts ${prompt}`, "README.md", (named) => named === prompt)).toEqual([]);
+  expect(formsMet(`--prompts ${prompt}`, "README.md", NONE_HELD)).toEqual([
+    { line: 1, kind: UNHELD },
+  ]);
+
+  const broken = spelled(["chore: a note\n\nmoved to the\n", "private", " one"]);
+  expect(formsMet(broken, undefined, NONE_HELD)).toEqual([{ line: 3, kind: REASON }]);
 
   const folder = spelled(["profiles/", "personal/base.yaml"]);
-  expect(namesOutside(folder, "README.md")).toBe(true);
+  expect(formsMet(folder, "README.md", NONE_HELD)).toEqual([{ line: 1, kind: UNHELD }]);
   for (const path of [".gitignore", SCRIPT, "tests/x.test.ts", "packages/bench/tests/data/x.txt"]) {
-    expect(namesOutside(folder, path)).toBe(false);
+    expect(formsMet(folder, path, NONE_HELD)).toEqual([]);
   }
   for (const path of [".gitignore.local", "tests-of-mine/x.test.ts"]) {
-    expect(namesOutside(folder, path)).toBe(true);
+    expect(formsMet(folder, path, NONE_HELD)).toEqual([{ line: 1, kind: UNHELD }]);
   }
-  expect(namesOutside(spelled(["the file ", "of record"]), SCRIPT)).toBe(false);
+  const companion = spelled(["prompts/", "template.txt"]);
+  const module = spelled(["sources", "/coding/example_set_v1.py"]);
+  const tierFolder = spelled(["data/", "personal/"]);
+  for (const text of [companion, module, tierFolder]) {
+    expect(formsMet(text, "README.md", NONE_HELD)).toEqual([{ line: 1, kind: UNHELD }]);
+    expect(formsMet(text, "packages/bench/tests/test_example.py", NONE_HELD)).toEqual([]);
+  }
+  expect(formsMet(spelled(["the file ", "of record"]), SCRIPT, NONE_HELD)).toEqual([]);
 });
 
-test("added lines and the message are read: a page line and a message body naming a repository outside this one refuse by commit, place and kind with neither text printed; a tier word beside a CI cost note passes; the hook refuses the same push", () => {
+// What may follow an audited wording without changing its reading: a clause, a phrase, a dash, a stray word.
+const TAILS = [
+  " during the run",
+  " although it stays",
+  " due to the rule",
+  " whose owner left",
+  " -- see the notes",
+  " zebra",
+];
+
+/** The head words whose form takes a modifier after them: the test inserts one and two there. */
+const MODIFIED = ["private", "both", "sibling", "other", "second"];
+
+/** The phrases a look-ahead or look-behind `step` carries, none for any other step. */
+function phrasesOf(step: Step): readonly (readonly Step[])[] {
+  if ("unless" in step) return step.unless;
+  if ("notEnding" in step) return step.notEnding;
+
+  return [];
+}
+
+/** The entries a taking `step` offers: its words, its marks, the smallest slot of its phrase, its prefix's characters, or the one path reader. */
+function entriesOf(step: Taking): number {
+  if ("words" in step) return step.words.length;
+  if ("marks" in step) return step.marks.length;
+  if ("phrase" in step)
+    return Math.min(step.phrase.length, ...step.phrase.map((slot) => slot.length));
+  if ("prefix" in step) return step.prefix.length;
+
+  return 1;
+}
+
+/**
+ * Walk `steps`, the form `says` or a look's literal phrase. Looks are zero-width and transparent, so every two
+ * consecutive taking steps have exactly one GAP between them and none stands before the first or after the last;
+ * a gap is GAP wide with an integer at least in 0 to GAP; a phrase holds no gap; a sequence takes at least once;
+ * no list is empty.
+ */
+function walked(says: string, steps: readonly Step[], literal: boolean): void {
+  let taken = false;
+  let gapOpen = false;
+  for (const step of steps) {
+    if ("gap" in step) {
+      const atLeast = step.atLeast ?? 0;
+      expect([says, literal, taken, gapOpen]).toEqual([says, false, true, false]);
+      const bounded = Number.isInteger(atLeast) && atLeast >= 0 && atLeast <= GAP;
+      expect([says, step.gap, bounded]).toEqual([says, GAP, true]);
+      gapOpen = true;
+      continue;
+    }
+    if ("behind" in step || "unless" in step || "notEnding" in step) {
+      const phrases = phrasesOf(step);
+      expect([says, "behind" in step || phrases.length > 0]).toEqual([says, true]);
+      for (const phrase of phrases) walked(says, phrase, true);
+      continue;
+    }
+
+    expect([says, literal || !taken || gapOpen, entriesOf(step) > 0]).toEqual([says, true, true]);
+    taken = true;
+    gapOpen = false;
+  }
+  expect([says, taken, gapOpen]).toEqual([says, true, false]);
+}
+
+test("every form and look phrase keeps the gap rule, looks transparent: one GAP between consecutive taking steps, none first or last, an integer at least in 0 to GAP, no gap in a phrase, a taking step at least, no empty list", () => {
+  for (const form of OUTSIDE_FORMS) walked(form.says, form.steps, false);
+});
+
+test("every audited wording refuses with its kinds as written, without its determiner, with any word or a modifier in its place, with a modifier after its head, with any tail or a period, after a blank line, and as an identifier", () => {
+  const kindsOf = (text: string): string[] =>
+    formsMet(text, "README.md", NONE_HELD).map((met) => met.kind);
+  for (const wording of AUDITED) {
+    const spoken = spelled([wording.lead, wording.determiner, wording.head, wording.rest]);
+    const kinds = [...wording.kinds];
+    const variants = [
+      spoken,
+      spelled([wording.lead, wording.head, wording.rest]),
+      `${spoken}.`,
+      `chore: a note\n\n${spoken}`,
+      ...TAILS.map((tail) => `${spoken}${tail}`),
+    ];
+    if (wording.determiner !== "") {
+      variants.push(spelled([wording.lead, "their ", wording.head, wording.rest]));
+      variants.push(
+        spelled([wording.lead, wording.determiner, "old ", wording.head, wording.rest]),
+      );
+    }
+    if (MODIFIED.includes(wording.head)) {
+      variants.push(
+        spelled([wording.lead, wording.determiner, wording.head, " old", wording.rest]),
+      );
+      variants.push(
+        spelled([wording.lead, wording.determiner, wording.head, " very old", wording.rest]),
+      );
+    }
+    if (!wording.kinds.includes(UNHELD)) variants.push(spoken.replace(/ /g, "_"));
+
+    for (const variant of variants) expect(kindsOf(variant)).toEqual(kinds);
+  }
+  expect(AUDITED.filter((wording) => wording.determiner !== "").length).toBeGreaterThan(10);
+});
+
+test("added lines and the message are read: a page line naming a repository, a path and a reason and a body naming a tree and a move refuse by commit, place and kind, no text printed; a tier word and a cost note pass; the hook refuses the push", () => {
   using tree = scratch("public-guard");
   using config = scratch("public-guard-config");
   const planted = scratchRepository(tree.path, {
@@ -868,8 +1327,11 @@ test("added lines and the message are read: a page line and a message body namin
   const kept = committed(tree.path, "chore: a tier word beside a CI cost note");
   const script = join(tree.path, SCRIPT);
   const refused = [
-    `${moved.slice(0, 12)}: message: ${TEXT}`,
-    `${page.slice(0, 12)}: README.md:2: ${TEXT}`,
+    `${moved.slice(0, 12)}: message:3: ${OUTSIDE}`,
+    `${moved.slice(0, 12)}: message:3: ${REASON}`,
+    `${page.slice(0, 12)}: README.md:2: ${OUTSIDE}`,
+    `${page.slice(0, 12)}: README.md:2: ${UNHELD}`,
+    `${page.slice(0, 12)}: README.md:2: ${REASON}`,
   ];
 
   expect(run(["bun", script, "--tip", kept, "--known", planted], tree.path)).toEqual({
@@ -881,7 +1343,7 @@ test("added lines and the message are read: a page line and a message body namin
   expect(run(["bun", script, "--tip", page, "--known", planted], tree.path)).toEqual({
     exit: 1,
     stdout: "",
-    stderr: `${refused[1]}\n`,
+    stderr: `${refused.slice(2).join("\n")}\n`,
   });
 
   const push = pushed(tree.path, config.path);
@@ -905,7 +1367,7 @@ test("a hunk's lines are content, never a file header: a line `-- x` replaced by
   ).toEqual({
     exit: 1,
     stdout: "",
-    stderr: `${after.slice(0, 12)}: notes.md:1: ${TEXT}\n`,
+    stderr: `${after.slice(0, 12)}: notes.md:1: ${REASON}\n`,
   });
 });
 
@@ -930,7 +1392,7 @@ test("a path is never read out of a header line: a file named with a space, one 
   ).toEqual({
     exit: 1,
     stdout: "",
-    stderr: `${at}: how to.md:2: ${TEXT}\n${at}: opens.md:1: ${TEXT}\n${at}: say "hi".md:1: ${TEXT}\n`,
+    stderr: `${at}: how to.md:2: ${REASON}\n${at}: opens.md:1: ${REASON}\n${at}: say "hi".md:1: ${REASON}\n`,
   });
 });
 
@@ -961,8 +1423,8 @@ test("a file replaced by a folder of its name, and the reverse: the listing drop
   mkdirSync(join(tree.path, "tests"));
   writeFileSync(join(tree.path, "tests", "x.test.ts"), `${folderForm}\n`);
   const child = staged("test: an exempt child under it");
-  const atFolder = `${folder.slice(0, 12)}: notes/b.md:1: ${TEXT}`;
-  const atFile = `${again.slice(0, 12)}: notes:1: ${TEXT}`;
+  const atFolder = `${folder.slice(0, 12)}: notes/b.md:1: ${REASON}`;
+  const atFile = `${again.slice(0, 12)}: notes:1: ${REASON}`;
 
   expect(run(["bun", script, "--tip", folder, "--known", file], tree.path)).toEqual({
     exit: 1,
@@ -980,4 +1442,196 @@ test("a file replaced by a folder of its name, and the reverse: the listing drop
     stdout: "",
     stderr: `${atFile}\n${atFolder}\n`,
   });
+});
+
+test.each(PLANTED_TEXTS)(
+  "a planted page line and a planted message body refuse by commit, place and kind, the message by its line, with neither planted text printed: $name",
+  (planted) => {
+    using tree = scratch("public-guard");
+    const known = scratchRepository(tree.path, { tracked: [], registry: BASE, remotes: {} });
+    writeFileSync(join(tree.path, "README.md"), `# the bench\n${planted.line}\n`);
+    expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+    const page = committed(tree.path, "docs: a page");
+    const noted = committed(tree.path, `chore: a note\n\n${planted.body}`);
+
+    const answer = run(
+      ["bun", join(tree.path, SCRIPT), "--tip", noted, "--known", known],
+      tree.path,
+    );
+
+    expect(answer).toEqual({
+      exit: 1,
+      stdout: "",
+      stderr: `${noted.slice(0, 12)}: message:3: ${planted.kind}\n${page.slice(0, 12)}: README.md:2: ${planted.kind}\n`,
+    });
+    expect(answer.stderr).not.toContain(planted.fragment);
+  },
+);
+
+test("a named path is read by its complete path: tracked prompts files, a held module and the store's tier pass; an untracked prompts file, a nested one with the root suffix alone, an absent dotfile, an adapter path and a bare tier folder refuse", () => {
+  using tree = scratch("public-guard");
+  const known = scratchRepository(tree.path, { tracked: [], registry: BASE, remotes: {} });
+  const script = join(tree.path, SCRIPT);
+  const heldFiles = [
+    spelled(["prompts/", "held.yaml"]),
+    spelled(["store/data/", "personal/tier.yaml"]),
+    spelled(["packages/example/prompts/", "nested.yaml"]),
+    spelled(["packages/example/prompts/", ".hidden.yaml"]),
+    spelled(["_held/prompts/", "under.yaml"]),
+    spelled(["tests/helpers/sources", "/coding/example_set.py"]),
+  ];
+  const passing = [
+    `--prompts ${heldFiles[0]}`,
+    `the format at ./${SOURCES}/formats/jsonl.py`,
+    `the tier at ${heldFiles[1]}`,
+    `the nested ${heldFiles[2]}`,
+    `the dotfile ${heldFiles[3]}`,
+    `the store's ${spelled(["store/data/", "private"])} and the plan's ${spelled(["data/", "private"])}`,
+    `under a separator ${heldFiles[4]}`,
+    `a helper's module ${heldFiles[5]}`,
+  ];
+  const refusing = [
+    `--prompts ${spelled(["prompts/", "absent.yaml"])}`,
+    `an adapter at ${PLANTED_ADAPTER.replace(".py", "_v1.py")}`,
+    `the folders ${spelled(["data/", "personal/"])} and ${spelled(["./data/", "private/"])}.`,
+    `the nested ${spelled(["other/prompts/", "held.yaml"])}`,
+    `the dotfile ${spelled(["prompts/", ".absent.yaml"])}`,
+    `under a separator ${spelled(["_absent/prompts/", "held.yaml"])}`,
+    `a helper's module ${spelled(["tests/helpers/sources", "/coding/example_set_v1.py"])}`,
+    `a parent's ${spelled(["../prompts/", "held.yaml"])} and ${spelled(["../sources", "/coding/example_set.py"])}`,
+    `an absolute ${spelled(["/prompts/", "held.yaml"])}`,
+  ];
+  forced(tree.path, heldFiles);
+  writeFileSync(join(tree.path, "README.md"), `# the bench\n${passing.join("\n")}\n`);
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const holding = committed(tree.path, "docs: paths the tree holds");
+  expect(run(["bun", script, "--tip", holding, "--known", known], tree.path)).toEqual(PASSED);
+
+  writeFileSync(
+    join(tree.path, "README.md"),
+    `# the bench\n${passing.join("\n")}\n${refusing.join("\n")}\n`,
+  );
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const lacking = committed(tree.path, "docs: paths the tree lacks");
+  const at = lacking.slice(0, 12);
+  const lines = refusing.map(
+    (_, index) => `${at}: README.md:${passing.length + 2 + index}: ${UNHELD}`,
+  );
+
+  expect(run(["bun", script, "--tip", lacking, "--known", holding], tree.path)).toEqual({
+    exit: 1,
+    stdout: "",
+    stderr: `${lines.join("\n")}\n`,
+  });
+});
+
+/** Every spelling of every joiner the guard lists, in every spacing the tokenizer distinguishes: a word spaced; a mark compact, spaced, spaced before and spaced after. */
+const JOINER_SPELLINGS: readonly string[] = [
+  ...JOINERS.words.map((word) => ` ${word} `),
+  ...JOINERS.marks.flatMap((mark) => [mark, ` ${mark} `, ` ${mark}`, `${mark} `]),
+];
+
+// The pair matrix, generated: the two tier words in either order, every joiner spelling, with and without a following noun, after a placing verb.
+const PAIRS: readonly string[] = ["private", "personal"].flatMap((first) => {
+  const second = first === "private" ? "personal" : "private";
+  return JOINER_SPELLINGS.flatMap((joiner) =>
+    ["", " tiers", " copy"].map((noun) => `stored under the ${first}${joiner}${second}${noun}`),
+  );
+});
+
+test("every joiner spelling of the matrix renders between two tier words as a shape the pair reading takes, adjacent or a listed word or mark token between, read from the tokenizer and not assumed, so a new joiner fails here first", () => {
+  const shapes = [
+    ["private", "personal"],
+    ...JOINERS.words.map((word) => ["private", word, "personal"]),
+    ...JOINERS.marks.map((mark) => ["private", mark, "personal"]),
+  ];
+  for (const spelling of JOINER_SPELLINGS) {
+    const rendered = tokensOf(`private${spelling}personal`).map((token) =>
+      token.kind === "mark" ? token.text : token.word,
+    );
+    expect(shapes.map((shape) => [spelling, shape])).toContainEqual([spelling, rendered]);
+  }
+  for (const word of JOINERS.words)
+    expect(tokensOf(`private ${word} personal`)[1]?.kind).toBe("word");
+  for (const mark of JOINERS.marks)
+    expect(tokensOf(`private ${mark} personal`)[1]?.kind).toBe("mark");
+  expect(JOINER_SPELLINGS.length).toBe(JOINERS.words.length + 4 * JOINERS.marks.length);
+});
+
+test("a carriage return before a line end is the line's end on both surfaces: a CRLF README line refuses at its line, and a CRLF message kept verbatim by commit-tree breaks at its blank lines as an LF one does, so no look crosses them", () => {
+  using tree = scratch("public-guard");
+  const known = scratchRepository(tree.path, { tracked: [], registry: BASE, remotes: {} });
+  const script = join(tree.path, SCRIPT);
+  const paragraphs = [spelled(["stored under the ", "private"]), "", "and personal tiers"];
+  writeFileSync(join(tree.path, "README.md"), `# the bench\r\n${paragraphs.join("\r\n")}\r\n`);
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const page = committed(tree.path, "chore: a page");
+  expect(run(["bun", script, "--tip", page, "--known", known], tree.path)).toEqual({
+    exit: 1,
+    stdout: "",
+    stderr: `${page.slice(0, 12)}: README.md:2: ${REASON}\n`,
+  });
+
+  const message = `chore: a note\r\n\r\n${paragraphs.join("\r\n")}\r\n`;
+  const written = run(
+    ["git", ...IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD"],
+    tree.path,
+    {},
+    message,
+  );
+  expect(written.exit).toBe(0);
+  const noted = written.stdout.trim();
+  expect(run(["git", "log", "-1", "--format=%B", noted], tree.path).stdout).toContain("\r\n\r\n");
+  expect(run(["bun", script, "--tip", noted, "--known", page], tree.path)).toEqual({
+    exit: 1,
+    stdout: "",
+    stderr: `${noted.slice(0, 12)}: message:3: ${REASON}\n`,
+  });
+});
+
+test("the pair reading holds by construction: every arrangement of the two tier words after a placing verb, every joiner in every spacing, passes on both surfaces, while the tier word alone refuses on both", () => {
+  using tree = scratch("public-guard");
+  const known = scratchRepository(tree.path, { tracked: [], registry: BASE, remotes: {} });
+  const script = join(tree.path, SCRIPT);
+  expect(PAIRS.length).toBe(2 * JOINER_SPELLINGS.length * 3);
+  writeFileSync(join(tree.path, "README.md"), `# the bench\n${PAIRS.join("\n")}\n`);
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const paired = committed(tree.path, `chore: the pairs\n\n${PAIRS.join("\n")}`);
+  expect(run(["bun", script, "--tip", paired, "--known", known], tree.path)).toEqual(PASSED);
+
+  const alone = spelled(["stored under the ", "private", " copy"]);
+  writeFileSync(join(tree.path, "README.md"), `# the bench\n${alone}\n`);
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const placed = committed(tree.path, `chore: the tier word alone\n\n${alone}`);
+
+  expect(run(["bun", script, "--tip", placed, "--known", paired], tree.path)).toEqual({
+    exit: 1,
+    stdout: "",
+    stderr: `${placed.slice(0, 12)}: README.md:2: ${REASON}\n${placed.slice(0, 12)}: message:3: ${REASON}\n`,
+  });
+});
+
+test("a clean commit exits 0: the tier words, a CI cost note, a flag named in the abstract and the store's tier paths, on a page and in the message", () => {
+  using tree = scratch("public-guard");
+  const known = scratchRepository(tree.path, { tracked: [], registry: BASE, remotes: {} });
+  const lines = [
+    "# the bench",
+    "tier: private",
+    spelled(["# a private", " repository pays for every job"]),
+    "the command takes --prompts FILE",
+    "store/data/private and data/personal/tier.yaml",
+    "calibration in the private and personal tiers",
+    "kept in the private/personal tiers",
+    "",
+  ];
+  writeFileSync(join(tree.path, "README.md"), lines.join("\n"));
+  expect(run(["git", "add", "--", "README.md"], tree.path).exit).toBe(0);
+  const clean = committed(
+    tree.path,
+    "chore: the tier words\n\nthe pack, stored under the personal/private tiers, takes --prompts FILE",
+  );
+
+  expect(
+    run(["bun", join(tree.path, SCRIPT), "--tip", clean, "--known", known], tree.path),
+  ).toEqual(PASSED);
 });

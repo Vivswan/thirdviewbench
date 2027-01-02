@@ -47,7 +47,7 @@ jobs:
       # trusted. Before every step that asks git about the checkout: the hook's script and the tests that run git.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # bun comes through npm's package, which needs no unzip, the pattern the fleet's other repositories use in this image.
+      # bun comes through npm's package, which needs no unzip, the pattern the rest of the fleet uses in this image.
       - run: npm install --global "bun@$(cat .bun-version)"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

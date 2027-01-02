@@ -19,14 +19,33 @@
 // cannot read refuses the same way. Bun's built-ins alone, as a hook runs in a clone that may not
 // have had its bun install yet.
 //
-// Each commit's text is read too, its added lines and its message, for a form that names a
-// repository outside this one (OUTSIDE_FORMS, the one list below): a reason a file sits elsewhere,
-// or what sits there, stops at the push when it matches a listed form. A paraphrase beyond the
-// forms, a deliberate evasion and a line already on main are the written rule's, not this guard's,
-// and a form that fires on a tier word, a CI cost note or the upload's destination is the form's
-// bug, never a reason for an exemption. This file is the forms' home and the one path their
-// reading leaves out; a merge commit's own diff is empty under git's default, so its message alone
-// is read there, its parents read as commits of their own.
+// Each commit's text is read too, its added lines and its message, for three kinds of form
+// (OUTSIDE_FORMS, the one list below): a repository outside this one named, a path this tree does
+// not hold named, and a reason a file sits elsewhere or what sits there. The text is read as
+// tokens, one tokenization for every form: words (an identifier's parts among them, so a test's
+// name carries a form as a sentence does), paths with their components (a path's words stand where
+// the path stands, so a name inside a URL, a slug or a checkout path is met as in prose and a form
+// runs from prose into a path), marks, and the break of a blank line, which no form crosses. A form
+// is a sequence of steps over tokens whose slots for a
+// determiner or a modifier may be empty, so no spelling of a determiner decides a match, and every
+// slot takes the one gap bound, GAP, the audit's longest; every form fails closed, refusing by
+// default and passing only on a reading it lists (the nouns the tier word describes, the companion
+// source's own words after `sibling`, the indefinite article, which describes a kind and no place
+// as the platform's cost notes do, a bare plural of other ones, the store's qualified tier path,
+// and the public tree's own neutral wordings a gap meets, each named at its list; the pair reading
+// at the token level: two tier words with at most one joining token between them, a joiner a word
+// or a mark of the one list JOINERS in whatever spacing the tokenizer renders, in either order,
+// whatever follows). A path form
+// reads the complete path named, from its first component (a parent's `..` or a leading `/` included), and asks the
+// commit's tree for exactly it, so a prompts file the commit tracks passes and one it lacks refuses;
+// the one exception is an adapter module named by one of the package's listed spellings, asked for
+// under the package. A
+// finding names the commit, the place (a path and its line, or the message and its
+// line) and the kind. A paraphrase beyond the forms, a deliberate evasion and a line already on
+// main are the written rule's, not this guard's, and a form that fires on a tier word, a CI cost
+// note or the upload's destination is the form's bug, never a reason for an exemption. This file
+// is the forms' home and the one path their reading leaves out; a merge commit's own diff is empty
+// under git's default, so its message alone is read there, its parents read as commits of their own.
 
 import { join } from "node:path";
 
@@ -38,7 +57,94 @@ const NAMES = `${SOURCES}/public-adapters.txt`;
 const SHAPE = join(ROOT, SOURCES, "shape.py");
 const PACKAGE = "thirdviewbench.data.survey.sources";
 const FORMATS = "formats";
-const PRIVATE_TIERS = ["profiles/personal/", "profiles/private/"];
+const TIER_NAMES = ["public", "personal", "private"];
+const PRIVATE_TIER_NAMES = TIER_NAMES.filter((tier) => tier !== "public");
+const PRIVATE_TIERS = PRIVATE_TIER_NAMES.map((tier) => `profiles/${tier}/`);
+/** The indefinite article, which describes a kind and no place. */
+const ARTICLE = ["a", "an"];
+/** The one bound of every modifier or determiner slot: the audit's longest, a place within four words of its word. */
+export const GAP = 3;
+/** The nouns a repository goes by. */
+const REPO_NOUNS = ["repository", "repositories", "repo", "repos"];
+/** The nouns a tree goes by. */
+const TREE_NOUNS = ["tree", "trees", "checkout", "checkouts", "clone", "clones", "fork", "forks"];
+/** The nouns a place goes by, a repository's or a tree's. */
+const PLACES = [...REPO_NOUNS, ...TREE_NOUNS];
+/** The singular among them: one place named, where a bare plural describes a kind. */
+const ONE_PLACE = PLACES.filter((noun) => !noun.endsWith("s"));
+/** The plural among them. */
+const SOME_PLACES = PLACES.filter((noun) => noun.endsWith("s"));
+/** The prepositions a placement takes. */
+const INTO = ["in", "to", "under", "from", "into"];
+/** The verbs that place a file, each in every inflection; not host, a network noun as often as a verb. */
+const PLACING = (
+  "live lives lived living sit sits sat sitting keep keeps kept keeping move moves moved moving " +
+  "ship ships shipped shipping copy copies copied copying stay stays stayed staying " +
+  "store stores stored storing hold holds held holding push pushes pushed pushing " +
+  "commit commits committed committing place places placed placing " +
+  "house houses housed housing reside resides resided residing track tracks tracked tracking " +
+  "land lands landed landing save saves saved saving put puts putting go goes going went gone"
+).split(" ");
+/** The nouns the tier word describes without placing a file, the tier, the hub, a name, Python's and the network's private things: a placement passes on these alone. */
+const DESCRIBED = (
+  "tier tiers hub name names module modules home registry registries release key keys host hosts " +
+  "attribute attributes method methods member members field fields function functions " +
+  "variable variables class classes mode network channel"
+).split(" ");
+/** The companion source's own words after `sibling`, the house's vocabulary for a dataset's sibling record: a sibling form passes on these alone. */
+const COMPANION = "form forms opener openers read reads part parts hosted record records".split(
+  " ",
+);
+/** The registry's pillars: after the tier word they describe a tier's sources (a private coding source), no tree's. */
+const PILLARS = ["assistant", "chat", "coding", "data", "research"];
+/** What else the tier word describes before a source or an adapter: the scrub's private list (build/draft/input.py) and the tier word before `for` (build/queues.py); a source form passes on these, the pillars and DESCRIBED alone. */
+const TIER_SOURCE = [...DESCRIBED, ...PILLARS, "list", "for"];
+/** What a second or other one describes that is no place: an entry (code.py's every other entry) and a file (the second file's tree entry); the form passes on these alone. */
+const SEQUENCED = ["entry", "entries", "file", "files"];
+/** What follows both or either when no places are paired: a verb (both see one tree, build/listing.py) and a preposition (both over that repository, the companion tests); the pair form passes on these alone. */
+const PAIR_ON = ["see", "over"];
+/** What follows an owner who keeps nothing: a copula (`owner is query`, build/draft/pipeline.py's comparison of two names); the keeper form passes on these alone. */
+const OWNER_IS = ["is", "are", "was", "were"];
+/** The spellings a public page names the sources package by, relative to the repository, the member, the package, the survey or the folder itself: an adapter module under one is asked for under the package. */
+const PACKAGE_SPELLINGS = [
+  SOURCES,
+  "src/thirdviewbench/data/survey/sources",
+  "thirdviewbench/data/survey/sources",
+  "data/survey/sources",
+  "survey/sources",
+  "sources",
+];
+/** The tokens that join two tier words into a pair, the one list: the conjunction words and the marks (a spaced slash renders as the mark; a compact one as a path whose words stand adjacent). */
+export const JOINERS = { words: ["and", "or"], marks: ["/"] };
+/** The pair reading at the token level: two tier words with at most one joining token between them, a word or a mark of JOINERS in any spacing the tokenizer renders, in either order, whatever follows. Here the other tier word after the placement's. */
+const PAIR_AFTER: readonly (readonly Step[])[] = [
+  [{ words: JOINERS.words }, { words: TIER_NAMES }],
+  [{ marks: JOINERS.marks }, { words: TIER_NAMES }],
+  [{ words: TIER_NAMES }],
+];
+/** The same pair, the other tier word before the placement's. */
+const PAIR_BEFORE: readonly (readonly Step[])[] = [
+  [{ words: TIER_NAMES }, { words: JOINERS.words }],
+  [{ words: TIER_NAMES }, { marks: JOINERS.marks }],
+  [{ words: TIER_NAMES }],
+];
+/** Where a placement's tier word may stand: not as the second of a pair. */
+const NOT_PAIRED: Step = { notEnding: PAIR_BEFORE };
+/** What may follow a placement's tier word: anything but a noun it describes or the first of a pair. */
+const NOT_DESCRIBED: Step = { unless: [[{ words: DESCRIBED }], ...PAIR_AFTER] };
+/** The tokenizer's readings, each sticky at the place it is asked from: a blank line, a path of components (a dot may lead or sit inside a component, never end one; `.` and `..` are components; a leading / is the path's), a word with its possessive. */
+/** A line end, a carriage return before it part of it: a CRLF file and a message kept verbatim are ordinary input. */
+const LINE_END = /\r?\n/y;
+/** A blank line: two line ends with spaces or tabs alone between them. */
+const BLANK = /\r?\n[ \t]*\r?\n/y;
+const PATH = /\/?(?:(?:\.{1,2}|\.?[\w-]+(?:\.[\w-]+)*)\/)+(?:\.?[\w-]+(?:\.[\w-]+)*)?/y;
+const WORD = /[A-Za-z0-9]+(?:'[A-Za-z0-9]+)*'?/y;
+/** The words inside a path's components, read after the path so a name written in one is met. */
+const INSIDE = /[A-Za-z0-9]+/g;
+/** A Python module's name, the shape an adapter's pillar and stem take. */
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+/** The characters between tokens: whitespace and an identifier's separators. */
+const BETWEEN = " \t\r\f\v_-";
 const PROFILES = "profiles/public/";
 const TEST_DATA = "packages/bench/tests/data/";
 const PROFILE = /(?:^|\/)profiles\/.*\.ya?ml$/i;
@@ -50,51 +156,180 @@ const FOLDER_KIND = "in a folder the registry declares no pillar for";
 const FOLDER_IMPORT_KIND = "imports from a folder the registry declares no pillar for";
 const PROFILE_KIND = "a profile file outside profiles/public/";
 const REMOTE_KIND = "points at a second repository";
-const TEXT_KIND = "names a repository outside this one";
+const NAME_KIND = "names a repository outside this one";
+const PATH_KIND = "names a path this tree does not hold";
+const REASON_KIND = "says why a file sits outside this one, or what does";
 const FORMS_HOME = "scripts/public-guard.mts";
-const PLANTING = [".gitignore", "tests/", "packages/bench/tests/", "packages/gateway/tests/"];
-/** The forms of text that name a repository outside this one, each by what it says; the tier words, a CI cost note in the abstract and the upload's destination match none by construction. */
+/** The places that spell a planted path by design, which the path forms' reading leaves out: a file exactly, a folder by its prefix. */
+const PLANTING = [
+  // The ignore rules keep the two private tiers out of the index by name.
+  ".gitignore",
+  // The root gates plant tier folders and prompt files in scratch repositories.
+  "tests/",
+  // The bench's tests lay tiers out and name a companion's or a sources tree's files by path.
+  "packages/bench/tests/",
+  // The gateway's tests read the same layouts.
+  "packages/gateway/tests/",
+];
+/** The forms of text the guard reads, grouped by kind and each by what it says; a path form matches the path alone, which the tree is then asked for. The tier words, a CI cost note and the upload's destination match none by construction. */
 export const OUTSIDE_FORMS: readonly OutsideForm[] = [
   {
-    says: "another repository named by its place",
-    pattern:
-      /\b(?:the|our|its|this)\s+(?:private|sibling)\s+(?!hub\s+dataset\b)(?:[\w'-]+\s+){0,3}?(?:repository|repositories)/i,
+    kind: NAME_KIND,
+    says: "a repository named as private, not one an indefinite article describes",
+    steps: [
+      { behind: "no article" },
+      { words: ["private"] },
+      { unless: [[{ words: ["hub"] }, { words: ["dataset"] }]] },
+      { gap: GAP },
+      { words: REPO_NOUNS },
+    ],
   },
   {
-    says: "another tree, checkout, clone, fork or source set",
-    pattern:
-      /\b(?:private|sibling)\s+(?:[\w'-]+\s+){0,3}?(?:tree|checkout|clone|fork)s?\b|\bprivate\s+sources?\b/i,
+    kind: NAME_KIND,
+    says: "another tree, checkout, clone, fork, source or adapter set",
+    steps: [{ words: ["private"] }, { gap: GAP }, { words: TREE_NOUNS }],
   },
   {
-    says: "a second or other one named as such",
-    pattern:
-      /\b(?:the|our|its)\s+(?:second|other)\s+(?:repository|repositories|tree|checkout|clone|fork)/i,
+    kind: NAME_KIND,
+    says: "another tree, checkout, clone, fork, source or adapter set",
+    steps: [
+      { words: ["private"] },
+      { unless: [[{ words: TIER_SOURCE }]] },
+      { gap: GAP },
+      { words: ["source", "sources", "adapter", "adapters"] },
+    ],
   },
   {
+    kind: NAME_KIND,
+    says: "a sibling named as a place, beyond the companion's own words",
+    steps: [
+      { words: ["sibling"] },
+      { unless: [[{ words: COMPANION }]] },
+      { gap: GAP },
+      { words: PLACES },
+    ],
+  },
+  {
+    kind: NAME_KIND,
+    says: "a second or other one named as the one, not a kind or a bare plural",
+    steps: [
+      { behind: "no article" },
+      { words: ["second", "other"] },
+      { unless: [[{ words: SEQUENCED }]] },
+      { gap: GAP },
+      { words: ONE_PLACE },
+    ],
+  },
+  {
+    kind: NAME_KIND,
+    says: "a second or other one named as the one, not a kind or a bare plural",
+    steps: [
+      { behind: "a word, no article" },
+      { words: ["second", "other"] },
+      { unless: [[{ words: SEQUENCED }]] },
+      { gap: GAP },
+      { words: SOME_PLACES },
+    ],
+  },
+  {
+    kind: NAME_KIND,
+    says: "two repositories named as a pair",
+    steps: [
+      { words: ["both", "either"] },
+      { unless: [[{ words: PAIR_ON }]] },
+      { gap: GAP },
+      { words: PLACES },
+    ],
+  },
+  {
+    kind: NAME_KIND,
     says: "another repository named outright",
-    pattern: /\bthirdviewbench-(?:private|personal)\b/i,
-  },
-  { says: "what another tree imports", pattern: /\bimport\s+closure\b/i },
-  {
-    says: "a file placed in the private one",
-    pattern:
-      /\b(?:lives|sits|kept|keeps|moved|moves|ships|copied|stays|stored|held)\s+(?:in|to|under|from|into)\s+(?:the\s+)?private\b/i,
-  },
-  { says: "a record file elsewhere", pattern: /\bfile\s+of\s+record\b/i },
-  { says: "an ownership claim", pattern: /proprietar/i },
-  {
-    says: "a derivation from personal data",
-    pattern: /\bderived\s+from\s+(?:personal|a\s+reader|the\s+owner)\b/i,
-  },
-  { says: "the owner as the source", pattern: /\bthe\s+owner(?:'s\s+own|\s+(?:keeps|holds))\b/i },
-  {
-    says: "a prompts file named by path",
-    pattern: /\bprompts\/(?:continue|audit)\.ya?ml\b|\bprompts\/originals\b/i,
+    steps: [{ phrase: [["thirdviewbench"], PRIVATE_TIER_NAMES] }],
   },
   {
-    says: "a private profiles tier's folder",
-    pattern: /\bprofiles\/(?:private|personal)\//i,
+    kind: PATH_KIND,
+    says: "a prompts file or folder named by path",
+    steps: [{ path: promptsPath }],
     exempt: PLANTING,
+  },
+  {
+    kind: PATH_KIND,
+    says: "a private profiles tier's folder",
+    steps: [{ path: profilesPath }],
+    exempt: PLANTING,
+  },
+  {
+    kind: PATH_KIND,
+    says: "a private data tier's folder named standalone, not the store's",
+    steps: [{ path: dataPath }],
+    exempt: PLANTING,
+  },
+  {
+    kind: PATH_KIND,
+    says: "an adapter module named by path",
+    steps: [{ path: adapterPath }],
+    exempt: PLANTING,
+  },
+  {
+    kind: REASON_KIND,
+    says: "what another tree imports",
+    steps: [{ phrase: [["import"], ["closure"]] }],
+  },
+  {
+    kind: REASON_KIND,
+    says: "a placement in the private one, or in private",
+    steps: [
+      { words: PLACING },
+      { gap: GAP },
+      { words: INTO },
+      { gap: GAP },
+      NOT_PAIRED,
+      { words: ["private"] },
+      NOT_DESCRIBED,
+    ],
+  },
+  {
+    kind: REASON_KIND,
+    says: "a record file elsewhere",
+    steps: [{ phrase: [["file"], ["of"], ["record"]] }],
+  },
+  { kind: REASON_KIND, says: "an ownership claim", steps: [{ prefix: "proprietar" }] },
+  {
+    kind: REASON_KIND,
+    says: "a derivation from personal data",
+    steps: [
+      { words: ["derived"] },
+      { gap: GAP },
+      { words: ["from"] },
+      { gap: GAP },
+      { words: ["personal", "reader", "owner"] },
+    ],
+  },
+  {
+    kind: REASON_KIND,
+    says: "the owner as the source or the keeper",
+    steps: [{ words: ["owner"], possessive: true }, { gap: GAP }, { words: ["own", "keeping"] }],
+  },
+  {
+    kind: REASON_KIND,
+    says: "the owner as the source or the keeper",
+    steps: [
+      { words: ["owner"] },
+      { unless: [[{ words: OWNER_IS }]] },
+      { gap: GAP },
+      { words: ["keeps", "holds", "kept", "held"] },
+    ],
+  },
+  {
+    kind: REASON_KIND,
+    says: "a reason given as the private or personal kind",
+    steps: [
+      { words: ["because"] },
+      { gap: GAP, atLeast: 1 },
+      { words: ["is", "are", "was", "were"] },
+      { gap: GAP },
+      { words: ["private", "personal", "owner"] },
+    ],
   },
 ];
 const READER = "registry reader";
@@ -103,6 +338,9 @@ let interpreter: string | undefined;
 
 /** What a command gave: its stdout, or why not, by place and kind. */
 type Answer = { readonly stdout: string } | { readonly failure: string };
+
+/** The kind a text finding prints: what the text named, or what it said. */
+export type Kind = typeof NAME_KIND | typeof PATH_KIND | typeof REASON_KIND;
 
 /** One import of the registry: the module it names and the line of the name. */
 interface Import {
@@ -115,11 +353,61 @@ type Shape =
   | { readonly pillars: readonly string[]; readonly imports: readonly Import[] }
   | { readonly refused: { readonly line: number | null; readonly kind: string } };
 
-/** One form of text that names a repository outside this one: what it says, the pattern that reads it, and the places that spell it by design, which its reading leaves out. */
+/** One token of a text at its line, the first 1: a word (an identifier's part among them, lowercased, a possessive dropped and noted), a mark, or the break of a blank line; a path's words stand in its place, the first carrying the path and its span. */
+interface Token {
+  readonly kind: "word" | "mark" | "break";
+  readonly text: string;
+  readonly word: string;
+  readonly possessive: boolean;
+  readonly line: number;
+  readonly path?: string;
+  readonly span?: number;
+}
+
+/** What a form asks of the token right before its start: not the indefinite article, or a word that is not the indefinite article. */
+type Behind = "no article" | "a word, no article";
+
+/** A step that takes tokens: a word from a set (possessive where said), a word by its prefix, a mark from a set, a literal phrase of words each from its set, or a path the form names, taken whole. */
+export type Taking =
+  | { readonly words: readonly string[]; readonly possessive?: true }
+  | { readonly prefix: string }
+  | { readonly marks: readonly string[] }
+  | { readonly phrase: readonly (readonly string[])[] }
+  | { readonly path: (token: Token) => string | undefined };
+
+/** One step of a form over tokens: one taken, a gap of any words (up to so many, at least so many), a look behind the start, sequences that must not follow, or literal sequences that must not end here; two taking steps always have a gap between them. */
+export type Step =
+  | Taking
+  | { readonly gap: number; readonly atLeast?: number }
+  | { readonly behind: Behind }
+  | { readonly notEnding: readonly (readonly Step[])[] }
+  | { readonly unless: readonly (readonly Step[])[] };
+
+/** Where steps matched: the index after them, and the tree path a path step named. */
+interface Matched {
+  readonly end: number;
+  readonly named?: string;
+}
+
+/** One form of text the guard reads: its kind, what it says, its steps over tokens, and the places that spell it by design, which its reading leaves out. */
 interface OutsideForm {
+  readonly kind: Kind;
   readonly says: string;
-  readonly pattern: RegExp;
+  readonly steps: readonly Step[];
   readonly exempt?: readonly string[];
+}
+
+/** One place a text meets a form: the form, the line its match starts on, and the tree path a path step named. */
+interface Found {
+  readonly form: OutsideForm;
+  readonly line: number;
+  readonly named?: string;
+}
+
+/** One place a text meets a form: the line of the text its match starts on, the first 1, and the form's kind. */
+interface Met {
+  readonly line: number;
+  readonly kind: Kind;
 }
 
 /** One line a commit added: the path, the line's number in the commit's file, and its text. */
@@ -287,18 +575,292 @@ function adapterFindings(
   return [...onFiles, ...onImports].filter((finding) => finding !== undefined);
 }
 
-/** Whether `text`, a line or a message at `path` (the message under no path), names a repository outside this one: the forms' home is never read, and a form's exempt places, a file exactly and a folder by prefix, leave that form alone. */
-export function namesOutside(text: string, path: string | undefined): boolean {
-  if (path === FORMS_HOME) return false;
+/** The tokens of a path `text` at `line`: its components' words, standing where the path stands, the first carrying the complete path and the span; a path with no word in it is one placeholder word. */
+function pathTokens(text: string, line: number): Token[] {
+  const words = [...text.matchAll(INSIDE)].map(([word]) => word);
+  const inside = (words.length === 0 ? [""] : words).map(
+    (word): Token => ({
+      kind: "word",
+      text: word,
+      word: word.toLowerCase(),
+      possessive: false,
+      line,
+    }),
+  );
+  const [first, ...others] = inside;
 
-  return OUTSIDE_FORMS.some((form) => {
-    const spelledByDesign = form.exempt?.some(
-      (place) =>
-        path !== undefined && (place.endsWith("/") ? path.startsWith(place) : path === place),
+  return first === undefined ? [] : [{ ...first, path: text, span: inside.length }, ...others];
+}
+
+/** A word token for `raw` at `line`, its possessive dropped and noted. */
+function wordToken(raw: string, line: number): Token {
+  const base = raw.replace(/'s$|'$/i, "");
+
+  return { kind: "word", text: raw, word: base.toLowerCase(), possessive: base !== raw, line };
+}
+
+/** The tokens of `text`, in order: a line end `\r?\n` read at this one place, a blank line a break; a path first (its first component may start with a separator), as its words; separators between tokens; a word; any other character a mark. */
+export function tokensOf(text: string): Token[] {
+  const tokens: Token[] = [];
+  let line = 1;
+  let at = 0;
+  while (at < text.length) {
+    const char = text[at] ?? "";
+    LINE_END.lastIndex = at;
+    const end = LINE_END.exec(text);
+    if (end !== null) {
+      BLANK.lastIndex = at;
+      if (BLANK.test(text) && tokens.at(-1)?.kind !== "break") {
+        tokens.push({ kind: "break", text: "", word: "", possessive: false, line });
+      }
+      line += 1;
+      at += end[0].length;
+      continue;
+    }
+
+    PATH.lastIndex = at;
+    const path = PATH.exec(text);
+    if (path !== null) {
+      tokens.push(...pathTokens(path[0], line));
+      at += path[0].length;
+      continue;
+    }
+    if (BETWEEN.includes(char)) {
+      at += 1;
+      continue;
+    }
+
+    WORD.lastIndex = at;
+    const word = WORD.exec(text);
+    if (word !== null) {
+      tokens.push(wordToken(word[0], line));
+      at += word[0].length;
+      continue;
+    }
+
+    tokens.push({ kind: "mark", text: char, word: "", possessive: false, line });
+    at += 1;
+  }
+
+  return tokens;
+}
+
+/** The components of the path `token` carries, a leading ./ and a trailing / dropped; a parent's .. stays a component. */
+function components(token: Token): string[] {
+  return (token.path ?? "").replace(/^\.\//, "").replace(/\/$/, "").split("/");
+}
+
+/** The complete path a prompts mention names: a prompts component with a name after it, wherever it sits; undefined for any other path. */
+function promptsPath(token: Token): string | undefined {
+  const parts = components(token);
+  const at = parts.indexOf("prompts");
+
+  return at !== -1 && at < parts.length - 1 ? parts.join("/") : undefined;
+}
+
+/** The complete path a private profiles tier mention names: a profiles component with a private tier after it; undefined for any other path. */
+function profilesPath(token: Token): string | undefined {
+  const parts = components(token);
+  const at = parts.indexOf("profiles");
+
+  return at !== -1 && PRIVATE_TIER_NAMES.includes(parts[at + 1] ?? "")
+    ? parts.join("/")
+    : undefined;
+}
+
+/** The path a standalone data tier folder names, `data/<tier>/` alone with its trailing slash; undefined for the store's qualified path, a file under the tier and the plan's bare tier. */
+function dataPath(token: Token): string | undefined {
+  const [first, second, ...rest] = components(token);
+  const standalone =
+    first === "data" && PRIVATE_TIER_NAMES.includes(second ?? "") && rest.length === 0;
+
+  return standalone && token.path?.endsWith("/") ? `${first}/${second}` : undefined;
+}
+
+/** The path an adapter module mention names, complete from its first component: a pillar and a module after a sources component, under the package when the folder before them is a listed spelling of it, else as written; else undefined. */
+function adapterPath(token: Token): string | undefined {
+  const parts = components(token);
+  const folder = parts.slice(0, -2).join("/");
+  const [pillar = "", module = ""] = parts.slice(-2);
+  const stem = module.endsWith(".py") ? module.slice(0, -".py".length) : "";
+  if (parts.at(-3) !== "sources" || !IDENTIFIER.test(pillar) || !IDENTIFIER.test(stem)) {
+    return undefined;
+  }
+
+  return PACKAGE_SPELLINGS.includes(folder) ? `${SOURCES}/${pillar}/${module}` : parts.join("/");
+}
+
+/** Whether the token right before `at` in `tokens` is as `behind` asks: the indefinite article describes a kind only when it stands right before the head word, as the platform's cost notes have it. */
+function behindHolds(behind: Behind, tokens: readonly Token[], at: number): boolean {
+  const before = tokens[at - 1];
+  const article = before?.kind === "word" && ARTICLE.includes(before.word);
+
+  return behind === "no article" ? !article : before?.kind === "word" && !article;
+}
+
+/** Whether the `words` of a phrase stand at `at` in `tokens`, each from its set. */
+function phrased(
+  words: readonly (readonly string[])[],
+  tokens: readonly Token[],
+  at: number,
+): boolean {
+  return words.every((set, index) => {
+    const token = tokens[at + index];
+
+    return token?.kind === "word" && set.includes(token.word);
+  });
+}
+
+/** Whether a path step's `named` path stands at `at` in `tokens`, the path's words taken whole, and `rest` after them: the named path rides along. */
+function pathTaken(
+  named: (token: Token) => string | undefined,
+  rest: readonly Step[],
+  tokens: readonly Token[],
+  at: number,
+): Matched | undefined {
+  const token = tokens[at];
+  const path = token?.path === undefined ? undefined : named(token);
+  const after = path === undefined ? undefined : matched(rest, tokens, at + (token?.span ?? 1));
+
+  return after === undefined ? undefined : { ...after, named: path };
+}
+
+/** Whether `step`, taking tokens, matches `tokens` at `at` and `rest` after it. */
+function taken(
+  step: Taking,
+  rest: readonly Step[],
+  tokens: readonly Token[],
+  at: number,
+): Matched | undefined {
+  if ("path" in step) return pathTaken(step.path, rest, tokens, at);
+  if ("marks" in step) {
+    const token = tokens[at];
+
+    return token?.kind === "mark" && step.marks.includes(token.text)
+      ? matched(rest, tokens, at + 1)
+      : undefined;
+  }
+  if ("phrase" in step) {
+    return phrased(step.phrase, tokens, at)
+      ? matched(rest, tokens, at + step.phrase.length)
+      : undefined;
+  }
+
+  const token = tokens[at];
+  if (token === undefined || token.kind !== "word") return undefined;
+
+  const fits =
+    "prefix" in step
+      ? token.word.startsWith(step.prefix)
+      : step.words.includes(token.word) && (step.possessive !== true || token.possessive);
+
+  return fits ? matched(rest, tokens, at + 1) : undefined;
+}
+
+/** Whether a gap of `atLeast` to `upTo` words at `at` lets `rest` match after it, the fewest words first. */
+function gapped(
+  upTo: number,
+  atLeast: number,
+  rest: readonly Step[],
+  tokens: readonly Token[],
+  at: number,
+): Matched | undefined {
+  for (let width = atLeast; width <= upTo; width += 1) {
+    const span = tokens.slice(at, at + width);
+    if (span.length < width || !span.every((token) => token.kind === "word")) return undefined;
+
+    const after = matched(rest, tokens, at + width);
+    if (after !== undefined) return after;
+  }
+
+  return undefined;
+}
+
+/** The tokens a literal phrase of `steps` takes, the width a look-behind steps back by: one per word, prefix or mark step, a phrase's words each, one per path (its first word) and none for a look. */
+function widthOf(steps: readonly Step[]): number {
+  return steps.reduce((width, step) => {
+    if ("phrase" in step) return width + step.phrase.length;
+    if ("gap" in step) return width + (step.atLeast ?? 0);
+    if ("behind" in step || "unless" in step || "notEnding" in step) return width;
+
+    return width + 1;
+  }, 0);
+}
+
+/** Whether `steps` match `tokens` from `at`: the index after the match and the path a path step named, or undefined. */
+function matched(
+  steps: readonly Step[],
+  tokens: readonly Token[],
+  at: number,
+): Matched | undefined {
+  const [step, ...rest] = steps;
+  if (step === undefined) return { end: at };
+  if ("behind" in step)
+    return behindHolds(step.behind, tokens, at) ? matched(rest, tokens, at) : undefined;
+  if ("unless" in step) {
+    const follows = step.unless.some((sequence) => matched(sequence, tokens, at) !== undefined);
+
+    return follows ? undefined : matched(rest, tokens, at);
+  }
+  if ("notEnding" in step) {
+    const ends = step.notEnding.some(
+      (sequence) => matched(sequence, tokens, at - widthOf(sequence))?.end === at,
     );
 
-    return !spelledByDesign && form.pattern.test(text);
-  });
+    return ends ? undefined : matched(rest, tokens, at);
+  }
+  if ("gap" in step) return gapped(step.gap, step.atLeast ?? 0, rest, tokens, at);
+
+  return taken(step, rest, tokens, at);
+}
+
+/** Every place `text` meets a form, by form and start: the form, the line the match starts on, and the tree path named where a path step matched; exemptions and the tree are the caller's. */
+export function matchesOf(text: string): Found[] {
+  const tokens = tokensOf(text);
+  const found: Found[] = [];
+  for (const form of OUTSIDE_FORMS) {
+    tokens.forEach((token, at) => {
+      if (token.kind === "break") return;
+
+      const result = matched(form.steps, tokens, at);
+      if (result !== undefined) found.push({ form, line: token.line, named: result.named });
+    });
+  }
+
+  return found;
+}
+
+/** Whether `form`'s reading leaves `path` alone: one of its exempt places, a file exactly or a folder by prefix; the message, under no path, is never exempt. */
+function spelledByDesign(form: OutsideForm, path: string | undefined): boolean {
+  if (path === undefined) return false;
+
+  return (form.exempt ?? []).some((place) =>
+    place.endsWith("/") ? path.startsWith(place) : path === place,
+  );
+}
+
+/** Whether `paths`, a commit's tree, hold `named` exactly: that file, or a file under that folder. */
+function held(paths: readonly string[], named: string): boolean {
+  return paths.some((path) => path === named || path.startsWith(`${named}/`));
+}
+
+/** Where `text` at `path` (the message under no path) meets the forms, each line and kind once, by line then form: the forms' home is never read, an exempt place leaves its form alone, and a path match counts only while `holds` denies its path. */
+export function formsMet(
+  text: string,
+  path: string | undefined,
+  holds: (named: string) => boolean,
+): Met[] {
+  if (path === FORMS_HOME) return [];
+
+  const met = new Map<string, Met>();
+  for (const { form, line, named } of matchesOf(text)) {
+    if (spelledByDesign(form, path)) continue;
+    if (form.kind === PATH_KIND && named !== undefined && holds(named)) continue;
+
+    met.set(`${line} ${form.kind}`, { line, kind: form.kind });
+  }
+
+  return [...met.values()].sort((a, b) => a.line - b.line);
 }
 
 /** The lines `commit` added, by path and line: git's NUL listing less the deleted paths (no added lines there, and a pathspec reaches descendants), each file's hunks from its own patch under literal pathspecs; in a hunk every `+` line is content. */
@@ -335,13 +897,19 @@ function addedLines(top: string, commit: string): Added[] {
   return added;
 }
 
-/** The findings of the text forms over `commit`: each added line that names a repository outside this one, by path and line, and its message once. */
-function textFindings(top: string, commit: string): string[] {
-  const findings = addedLines(top, commit)
-    .filter((added) => namesOutside(added.text, added.path))
-    .map((added) => `${added.path}:${added.line}: ${TEXT_KIND}`);
+/** The findings of the text forms over `commit`: each added line by path and line and each message line by its number, once per kind met, a named path read against `paths`, the commit's tree. */
+function textFindings(top: string, commit: string, paths: readonly string[]): string[] {
+  const holds = (named: string): boolean => held(paths, named);
+  const findings: string[] = [];
+  for (const added of addedLines(top, commit)) {
+    for (const { kind } of formsMet(added.text, added.path, holds)) {
+      findings.push(`${added.path}:${added.line}: ${kind}`);
+    }
+  }
   const message = answered(git(["log", "-1", "--format=%B", commit], top));
-  if (namesOutside(message, undefined)) findings.push(`message: ${TEXT_KIND}`);
+  for (const { line, kind } of formsMet(message, undefined, holds)) {
+    findings.push(`message:${line}: ${kind}`);
+  }
 
   return findings;
 }
@@ -365,7 +933,7 @@ function judged(top: string, commit: string): string[] {
   return placed(commit, [
     ...findings,
     ...adapterFindings(paths, shape, names),
-    ...textFindings(top, commit),
+    ...textFindings(top, commit, paths),
   ]);
 }
 

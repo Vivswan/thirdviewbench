@@ -1763,7 +1763,7 @@ def test_a_root_spelled_through_a_link_and_dotdot_lands_where_the_system_reads_i
 
 # A pick's repository hash and another, hand-written in the hash's 64 hex digits.
 REPO_SHA256 = "0123456789abcdef" * 4
-OTHER_REPO_SHA256 = "fedcba9876543210" * 4
+ANOTHER_REPO_SHA256 = "fedcba9876543210" * 4
 
 
 def picked_under(repo: str | None) -> dict[str, Any]:
@@ -1776,7 +1776,7 @@ def picked_under(repo: str | None) -> dict[str, Any]:
     ("stored", "brought"),
     [
         (None, REPO_SHA256),
-        (REPO_SHA256, OTHER_REPO_SHA256),
+        (REPO_SHA256, ANOTHER_REPO_SHA256),
         (REPO_SHA256, None),
     ],
     ids=["no hash, then a hash", "a hash, then another", "a hash, then none"],
