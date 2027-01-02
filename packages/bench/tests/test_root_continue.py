@@ -12,7 +12,7 @@ import asyncio
 import inspect
 import json
 import threading
-from collections.abc import AsyncGenerator, Callable, Collection, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
@@ -75,7 +75,7 @@ from thirdviewbench.contracts.continuations import (
     spec_of,
 )
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.contracts.root import STYLES
+from thirdviewbench.contracts.root import STYLES, window_cap
 from thirdviewbench.contracts.store import (
     CONTINUATIONS_FILE,
     SESSIONS_FILE,
@@ -89,24 +89,25 @@ from thirdviewbench.contracts.store import (
     SessionRow,
     TaskRow,
     TierFile,
+    ToolCall,
     id_bytes,
 )
 from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole, TurnKind
 from thirdviewbench.data.audit import chat
 from thirdviewbench.data.audit.chat import NO_TEXT, Posting
 from thirdviewbench.data.audit.retry import Clock
+from thirdviewbench.data.audit.tokens import Counter, word_counts
 from thirdviewbench.data.build import compaction
 from thirdviewbench.data.build import continuations as fill
 from thirdviewbench.data.build.compaction import (
     Ask,
     Compactor,
-    WireTurn,
     dropped_heading,
     dropping,
     lacking,
     leaked_fact,
     missing_heading,
-    windows_of,
+    turns_of,
 )
 from thirdviewbench.data.build.continuations import (
     Asker,
@@ -133,9 +134,12 @@ from thirdviewbench.workers import Endpoint, Endpoints, GroupedModel
 SOURCE = "example-source"
 OTHER_SOURCE = "chat-source"
 
-# The compactors of the two-group runs, one per family on each group, and the gpt one with a window of 25 words: the tier's tokenizer is words, so a turn's tokens are its whitespace words.
+# The gpt test compactor's window in words: the tier's tokenizer is words, so a turn's tokens are its whitespace words.
+GPT_WINDOW = 45
+
+# The compactors of the two-group runs, one per family on each group, and the gpt one under its window.
 CLAUDE = Compactor("example", "claude-compactor")
-GPT = Compactor(OTHER, "gpt-compactor", 25)
+GPT = Compactor(OTHER, "gpt-compactor", GPT_WINDOW)
 GEMINI = Compactor(OTHER, "gemini-compactor")
 COMPACTORS = [CLAUDE, GPT]
 REVIEWERS = [GroupedModel(c.endpoint, c.id) for c in COMPACTORS]
@@ -158,15 +162,21 @@ RESPONSES_ENDPOINT = Endpoint(
 FAILED_AFTER_ONE = "the route failed the request after 1 call(s)"
 
 
-def message(role: MessageRole, text: str, kind: TurnKind | None = None) -> Message:
-    """One lean message with no cut and no call, its kind the role's own unless `kind` names one."""
+def message(
+    role: MessageRole,
+    text: str,
+    kind: TurnKind | None = None,
+    *,
+    calls: Sequence[ToolCall] = (),
+) -> Message:
+    """One lean message with no cut, its kind the role's own unless `kind` names one, and the tool calls given, none by default."""
 
     return Message(
         role=role,
         kind=kind or DERIVED_KIND[role],
         text=text,
         cut=None,
-        tool_calls=[],
+        tool_calls=list(calls),
     )
 
 
@@ -177,11 +187,22 @@ def session(
     upstream: str = "session-0001",
     *,
     tool_results: Collection[int] = (),
+    calls: Mapping[int, Sequence[ToolCall]] | None = None,
+    counter: Counter = word_counts,
 ) -> SessionRow:
-    """A session row over the turns given as (role, text), its hash and id from them, its tokens the turns' words, the other facts hand-written; the user turns at the positions in `tool_results`, from zero, are tool results."""
+    """A session row over the (role, text) turns given, its hash and id from them, its tokens the stored count turns_of makes under `counter`, words by default, the rest hand-written.
+
+    `tool_results` names the user turns, from zero, that are tool results, and `calls` the turns'
+    tool calls by position.
+    """
 
     messages = [
-        message(role, text, "tool_result" if index in tool_results else None)
+        message(
+            role,
+            text,
+            "tool_result" if index in tool_results else None,
+            calls=(calls or {}).get(index, ()),
+        )
         for index, (role, text) in enumerate(texts)
     ]
     digest = sha256(id_bytes(messages)).hexdigest()
@@ -197,7 +218,7 @@ def session(
             "domain": None,
             "task_kind": "session",
             "language": "en",
-            "tokens": sum(len(text.split()) for _, text in texts),
+            "tokens": sum(turn.tokens for turn in turns_of(messages, counter)),
             "turns": len(messages),
             "human_turns": sum(each.kind == "human" for each in messages),
             "tool_outputs_truncated": 0,
@@ -552,7 +573,7 @@ def test_a_prefixed_or_display_formed_id_reads_as_its_family_at_every_site(
     """
 
     prefixed_claude = Compactor("example", "vertex_ai/claude-opus-4-8")
-    prefixed_gpt = Compactor(OTHER, "openai/gpt-5.2", 25)
+    prefixed_gpt = Compactor(OTHER, "openai/gpt-5.2", GPT_WINDOW)
     sessions = [
         session(
             [("user", "Fix the pager."), ("assistant", "Done.")],
@@ -771,11 +792,14 @@ def test_a_turn_with_no_words_keeps_its_place_in_the_marks_and_leaves_the_body(
 def test_a_session_over_the_window_rolls_into_rising_checkpoints_and_one_within_takes_one(
     tmp_path: Path,
 ) -> None:
-    """Under the gpt compactor's window of 25 words, a GPT session of six ten-word turns rolls into three windows of two turns: three checkpoints with up_to_turn 2, 4, 6 and rising token marks.
+    """Under the gpt compactor's window of 45 words, a GPT session of six ten-word turns rolls into passes of three, two and one turns, checkpoints at turns 3, 5 and 6 with rising marks, every stage-1 request within the window.
 
-    The second and third stage-1 requests open with the checkpoint before them; a session within
-    the window makes one checkpoint ending at its last turn with the session's own token count; a
-    turn of no words after a turn over the window stays in that turn's window, so the marks rise.
+    The codex prompt is 14 words and a checkpoint 11, so the first pass has room for 30 turn words
+    and the next ones for 20: the bound is the posted request's, not the turns' alone. The second
+    and third stage-1 requests open with the checkpoint before them; a session within the window
+    makes one checkpoint ending at its last turn with the session's own token count; a session
+    whose 30-word second turn fits beside the prompt but not beside the prompt and the first
+    checkpoint is held after one post, that checkpoint riding with the reason.
     """
 
     ten = "one two three four five six seven eight nine ten"
@@ -818,8 +842,8 @@ def test_a_session_over_the_window_rolls_into_rising_checkpoints_and_one_within_
 
     rolled = rows[long.session_sha256].checkpoints
     assert [(point.up_to_turn, point.up_to_tokens) for point in rolled] == [
-        (2, 20),
-        (4, 40),
+        (3, 30),
+        (5, 50),
         (6, 60),
     ]
     assert all(point.tokens == len(point.text.split()) for point in rolled)
@@ -829,10 +853,12 @@ def test_a_session_over_the_window_rolls_into_rising_checkpoints_and_one_within_
         if asked.messages[-1]["content"] == prompt_of("codex")
         and any(message.get("content") == ten for message in asked.messages)
     ]
-    assert [len(asked.messages) for asked in stage_one] == [3, 4, 4]
+    assert [len(asked.messages) for asked in stage_one] == [4, 4, 3]
+    assert all(words_posted(asked.messages) <= GPT_WINDOW for asked in stage_one)
     assert stage_one[0].messages[:-1] == [
         {"role": "user", "content": ten},
         {"role": "assistant", "content": ten},
+        {"role": "user", "content": ten},
     ]
     assert [asked.messages[0]["content"] for asked in stage_one[1:]] == [
         rolled[0].text,
@@ -840,45 +866,26 @@ def test_a_session_over_the_window_rolls_into_rising_checkpoints_and_one_within_
     ]
     (one,) = rows[short.session_sha256].checkpoints
     assert (one.up_to_turn, one.up_to_tokens) == (2, short.tokens)
-    assert [
-        (p.up_to_turn, p.up_to_tokens) for p in rows[gapped.session_sha256].checkpoints
-    ] == [
-        (1, 10),
-        (3, 40),
-        (4, 45),
-    ]
+    assert gapped.session_sha256 not in rows
+    held = held_at(tmp_path / "work", tier, gapped)
+    assert held is not None
+    (first,) = held.checkpoints
+    over = (
+        len(prompt_of("codex").split())
+        + first.tokens
+        + len(thirty.split())
+        - GPT_WINDOW
+    )
+    assert held.reason == (
+        f"turn 2 alone exceeds the window {GPT_WINDOW} by {over} tokens with the fixed part"
+    )
+    assert (first.up_to_turn, first.up_to_tokens) == (1, 10)
 
 
-def test_windows_cut_by_the_turns_tokens_and_a_turn_over_the_bound_stands_alone() -> (
-    None
-):
-    """Turns of 10, 10, 30, 5 and 5 tokens under a window of 25 cut into [10, 10], [30], [5, 5]; no bound keeps every turn in one window.
+def words_posted(messages: Sequence[ChatCompletionMessageParam]) -> int:
+    """The whitespace words of a request's contents together, its size under the words tokenizer."""
 
-    No window opens for a turn of no tokens, before or after a turn over the bound, so every
-    window advances the token mark.
-    """
-
-    turns = [
-        WireTurn("user", f"t{n}", tokens) for n, tokens in enumerate((10, 10, 30, 5, 5))
-    ]
-
-    assert [[t.tokens for t in w] for w in windows_of(turns, 25)] == [
-        [10, 10],
-        [30],
-        [5, 5],
-    ]
-    assert windows_of(turns, None) == [turns]
-    assert windows_of([], 25) == []
-    gapped = [
-        WireTurn("user", f"t{n}", tokens) for n, tokens in enumerate((0, 10, 30, 0, 5))
-    ]
-    assert [[t.tokens for t in w] for w in windows_of(gapped, 25)] == [
-        [0, 10],
-        [30, 0],
-        [5],
-    ]
-    leading = [WireTurn("user", f"t{n}", tokens) for n, tokens in enumerate((0, 30, 5))]
-    assert [[t.tokens for t in w] for w in windows_of(leading, 25)] == [[0, 30], [5]]
+    return sum(len(content_of(message).split()) for message in messages)
 
 
 def test_the_heading_checks_read_listed_headings_in_order_and_kept_heading_lines() -> (
@@ -1459,7 +1466,7 @@ def test_the_command_prints_one_line_per_source_then_the_tier_file_and_the_probl
         str(tier.path),
         "--compactors",
         "example:claude-compactor",
-        "other:gpt-compactor:25",
+        "other:gpt-compactor:45",
         "--prompts",
         str(path),
         "--work",
@@ -1701,6 +1708,11 @@ def test_a_compactor_is_read_as_name_model_and_an_optional_window() -> None:
     assert compactor("example:claude-x") == Compactor("example", "claude-x", None)
     assert compactor("example:claude-x:200000") == Compactor(
         "example", "claude-x", 200000
+    )
+    cap = window_cap("grok-4.7")
+    assert cap is not None
+    assert compactor(f"example:grok-4.7:{cap * 4}") == Compactor(
+        "example", "grok-4.7", cap
     )
     assert compactor("example:org/model:tag") == Compactor(
         "example", "org/model:tag", None

@@ -2,12 +2,17 @@
 
 Stage 1, the compactor, sends the window's turns as the chat messages, the checkpoint before
 them as the first user turn when there is one, and the style's prompt as the final user turn;
-the reply is the checkpoint's text. Stage 2, the reviewer, sends the checkpoint's text as the one
-user turn and the reviewer's prompt as the final one; the reply replaces the text. The heading
-check has two parts: stage 1's output carries every heading the style lists, in order and once
-each, and stage 2's output keeps every heading line stage 1's output carried, a listed heading's
-line or a Markdown heading, in order and as many times; both read a text through the contract's
-one heading map, heading_keys, each heading by its key, the words after the markdown decoration.
+the whole request stays within the compactor's window in the tier's tokenizer's count, the
+operator's window under the model's documented cap, counting what the route carries; a turn
+that cannot fit beside the prompt alone holds the session before any call, and one that cannot
+fit beside the prompt and the checkpoint before its pass holds before that pass, the earlier
+checkpoints kept; the reply is the checkpoint's text. Stage 2, the reviewer, sends the
+checkpoint's text as the one user turn and the reviewer's prompt as the final one; the reply
+replaces the text. The heading check has two parts: stage 1's output carries every heading the
+style lists, in order and once each, and stage 2's output keeps every heading line stage 1's
+output carried, a listed heading's line or a Markdown heading, in order and as many times; both
+read a text through the contract's one heading map, heading_keys, each heading by its key, the
+words after the markdown decoration.
 A part that fails reruns its stage once; a second failure holds the session with its reason. The
 fact-leak check reads every checkpoint's final text: a fact of the session's trajectory that the
 text states and the text's input does not is a leak, and the session is held. A held session
@@ -31,11 +36,11 @@ from thirdviewbench.contracts.continuations import (
     heading_keys,
 )
 from thirdviewbench.contracts.refusal import RefusalError, stored_detail
-from thirdviewbench.contracts.root import Style
+from thirdviewbench.contracts.root import Style, window_cap
 from thirdviewbench.contracts.store import Checkpoint, Message
 from thirdviewbench.contracts.survey.run import MessageRole
 from thirdviewbench.contracts.survey.run import ToolCall as SurveyToolCall
-from thirdviewbench.data.audit.chat import RetriedKind, summed_retries
+from thirdviewbench.data.audit.chat import RetriedKind, carried, summed_retries
 from thirdviewbench.data.audit.tokens import Counter
 from thirdviewbench.data.build.turns import part_of, seen_text, shown
 from thirdviewbench.data.survey.sources.records import rendered_call
@@ -52,27 +57,40 @@ STAGE_TWO = "stage 2"
 
 @dataclass(frozen=True)
 class Compactor(GroupedModel):
-    """A stage-1 model as --compactors names one, NAME:model[:window]: the model on its group, and the window in tokens its passes roll under, None for one pass over the whole session however long.
+    """A stage-1 model as --compactors names one, NAME:model[:window]: the model on its group, and the window in tokens each of its requests stays within, lowered to the model's documented cap (window_cap) when the table holds one.
 
     Attributes:
-        window: the most session tokens one pass takes, None for no bound.
+        window: the most tokens one stage-1 request holds, the pass's turns with the checkpoint
+            before them and the prompt in the tier's tokenizer's count: the operator's window under
+            the model's cap, the smaller when both are given, the one given else, and None for a
+            model with no cap and no window, one pass over the whole session however long.
     """
 
     window: int | None = None
 
+    def __post_init__(self) -> None:
+        """Lower the window to the model's cap, so every Compactor, parsed or built in code, carries the effective window and no reader of it looks the cap up again."""
 
-@dataclass(frozen=True)
+        cap = window_cap(self.id)
+        if cap is not None and (self.window is None or cap < self.window):
+            object.__setattr__(self, "window", cap)
+
+
+@dataclass(frozen=True, kw_only=True)
 class WireTurn:
-    """One message of the session as a call carries it: its role, its text on the wire and the stored text's tokens.
+    """One message of the session as a call carries it: its role, its text on the wire, the stored text's tokens and the wire text's.
 
     The wire text is the stored text through the boilerplate strip with each tool call on a line
-    of its own; the tokens count the stored text under the tier's tokenizer, the figure the
-    checkpoint marks and the window read.
+    of its own. The tokens count the stored text under the tier's tokenizer, the figure the
+    checkpoint marks; the wire tokens are what the request carries for the turn, the wire text's
+    count when the route carries the message and none when it drops it (carried, the route's own
+    rule), the figure the window is cut by.
     """
 
     role: MessageRole
     text: str
     tokens: int
+    wire_tokens: int
 
 
 @dataclass(frozen=True)
@@ -163,71 +181,99 @@ def shown_calls(message: Message) -> list[str]:
 
 
 def turns_of(messages: Sequence[Message], counter: Counter) -> list[WireTurn]:
-    """The session's messages as turns: each text through the boilerplate strip with its calls on lines of their own, and each turn's tokens counted over the stored text, as the tier's session count counts them.
+    """The session's messages as turns: each text through the boilerplate strip with its calls on lines of their own, each turn's tokens counted over the stored text, as the tier's session count counts them, and its wire tokens over the wire text.
 
     The text a model reads is the stripped one; the tokens are the stored session's, the text and
     each call counted apart, so a checkpoint's marks are positions in the stored session and a
-    whole session's last checkpoint ends at the session's own token count. A turn the strip
-    empties keeps its place with no words.
+    whole session's last checkpoint ends at the session's own token count; the wire tokens are the
+    request's, through carried_tokens, so the window is cut by what is posted. A turn the strip
+    empties keeps its place with no words, and costs the window nothing.
     """
 
     texts = [shown(part_of(message)) for message in messages]
     calls = [shown_calls(message) for message in messages]
-    counts = counter([*texts, *(call for shown in calls for call in shown)])
+    wires = [
+        "\n".join([seen_text(message), *shown])
+        for message, shown in zip(messages, calls, strict=True)
+    ]
+    stored = counter([*texts, *(call for shown in calls for call in shown)])
+    on_wire = counter(wires)
 
     turns = []
     position = len(texts)
     for index, message in enumerate(messages):
         width = len(calls[index])
-        tokens = counts[index] + sum(counts[position : position + width])
+        tokens = stored[index] + sum(stored[position : position + width])
         position += width
         turns.append(
             WireTurn(
-                message.role,
-                "\n".join([seen_text(message), *calls[index]]),
-                tokens,
+                role=message.role,
+                text=wires[index],
+                tokens=tokens,
+                wire_tokens=carried_tokens(message.role, wires[index], on_wire[index]),
             )
         )
 
     return turns
 
 
-def windows_of(turns: Sequence[WireTurn], window: int | None) -> list[list[WireTurn]]:
-    """The turns cut into the passes: every turn in one window under no bound, else each window the longest run of turns whose tokens together stay within the bound.
+def window_end(
+    turns: Sequence[WireTurn], *, start: int, window: int, fixed: int
+) -> int:
+    """Where the pass opening at `start` ends, the index after its last turn: the longest run from `start` whose wire tokens with `fixed`, the request's other tokens, stay within the window; `start` itself when the first turn cannot fit.
 
-    A turn longer than the bound stands alone, and no window opens for a turn of no tokens, which
-    stays in the window before it or opens the first, so every window advances the token mark.
+    The fixed tokens are the prompt's and the checkpoint's before the pass, so the bound is the
+    posted request's. A turn of no wire tokens always fits, so it stays with the turns before it
+    and every pass that posts advances the token mark.
     """
 
-    if window is None:
-        return [list(turns)]
-
-    cut: list[list[WireTurn]] = []
+    room = window - fixed
+    end = start
     held = 0
-    for turn in turns:
-        if cut and held and turn.tokens and held + turn.tokens > window:
-            cut.append([turn])
-            held = turn.tokens
-            continue
+    while end < len(turns) and held + turns[end].wire_tokens <= room:
+        held += turns[end].wire_tokens
+        end += 1
 
-        if not cut:
-            cut.append([])
-        cut[-1].append(turn)
-        held += turn.tokens
-
-    return cut
+    return end
 
 
-def message_of(turn: WireTurn) -> ChatCompletionMessageParam:
+def first_over(turns: Sequence[WireTurn], *, window: int, fixed: int) -> int | None:
+    """The index of the first turn whose wire tokens with `fixed` exceed the window, None when every turn fits beside it."""
+
+    for index, turn in enumerate(turns):
+        if fixed + turn.wire_tokens > window:
+            return index
+
+    return None
+
+
+def over_window(turns: Sequence[WireTurn], index: int, window: int, fixed: int) -> str:
+    """The hold's reason for the turn at `index` that cannot fit beside the request's fixed part: fixed words with the turn's position, from one, the window and the overrun in tokens."""
+
+    over = fixed + turns[index].wire_tokens - window
+
+    return f"turn {index + 1} alone exceeds the window {window} by {over} tokens with the fixed part"
+
+
+def message_of(role: MessageRole, *, text: str) -> ChatCompletionMessageParam:
     """A turn as the chat route takes it: a system turn as the system, an assistant turn as the assistant with its calls in its text, a user turn and a tool result both as the user, since a tool message needs a call id no compaction has."""
 
-    if turn.role == "system":
-        return ChatCompletionSystemMessageParam(role="system", content=turn.text)
+    if role == "system":
+        return ChatCompletionSystemMessageParam(role="system", content=text)
 
-    if turn.role == "assistant":
-        return ChatCompletionAssistantMessageParam(role="assistant", content=turn.text)
+    if role == "assistant":
+        return ChatCompletionAssistantMessageParam(role="assistant", content=text)
 
-    return ChatCompletionUserMessageParam(role="user", content=turn.text)
+    return ChatCompletionUserMessageParam(role="user", content=text)
+
+
+def carried_tokens(role: MessageRole, text: str, tokens: int) -> int:
+    """The tokens a request carries for a message of `role` and `text`: `tokens` when the route carries the message, by the route's own rule (carried), none when it drops it, so a text of no words costs the window nothing."""
+
+    if carried(message_of(role, text=text)):
+        return tokens
+
+    return 0
 
 
 def compaction_messages(
@@ -238,7 +284,7 @@ def compaction_messages(
     messages: list[ChatCompletionMessageParam] = []
     if previous is not None:
         messages.append(ChatCompletionUserMessageParam(role="user", content=previous))
-    messages.extend(message_of(turn) for turn in turns)
+    messages.extend(message_of(turn.role, text=turn.text) for turn in turns)
     messages.append(ChatCompletionUserMessageParam(role="user", content=prompt))
 
     return messages
@@ -471,20 +517,51 @@ async def continued(
     facts: Sequence[str],
     ask: Ask,
 ) -> Continued | Unfit:
-    """The session continued under its plan: one checkpoint per window, each compacted and reviewed under the heading check's two parts, and every checkpoint held to the fact-leak check against the session through its turn.
+    """The session continued under its plan: one checkpoint per pass, its request within the window, compacted and reviewed under the heading check's two parts, every checkpoint held to the fact-leak check against the session through its turn.
 
-    The first fault holds the session: a stage answered nothing, faulted twice, a checkpoint fell
-    outside its contract, or a fact leaked; the checkpoints made before it ride with the reason.
+    The first fault holds the session: a turn that cannot fit beside the prompt alone, found
+    before any call; a turn that cannot fit beside the prompt and the checkpoint before its pass,
+    found before that pass, the earlier checkpoints kept; a stage that answered nothing or
+    faulted twice; a checkpoint outside its contract; a fact leaked. The checkpoints made before
+    the fault ride with the reason. Every count is of what the route carries.
     """
 
     turns = turns_of(messages, counter)
+    (prompt_count,) = counter([plan.prompt.prompt])
+    prompt_tokens = carried_tokens("user", plan.prompt.prompt, prompt_count)
+    window = plan.compactor.window
+    if window is not None:
+        over = first_over(turns, window=window, fixed=prompt_tokens)
+        if over is not None:
+            return Unfit(
+                over_window(turns, over, window, prompt_tokens), [], None, 0, {}
+            )
+
     checkpoints: list[Checkpoint] = []
     tally = CallTally()
     previous: str | None = None
     covered = 0
-    for number, window in enumerate(windows_of(turns, plan.compactor.window), 1):
-        covered += len(window)
-        made = await window_text(number, window, previous, plan, ask, tally)
+    number = 0
+    while covered < len(turns):
+        number += 1
+        fixed = prompt_tokens
+        if checkpoints:
+            before = checkpoints[-1]
+            fixed += carried_tokens("user", before.text, before.tokens)
+
+        if window is None:
+            end = len(turns)
+        else:
+            end = window_end(turns, start=covered, window=window, fixed=fixed)
+            if end == covered:
+                reason = over_window(turns, covered, window, fixed)
+                return Unfit(
+                    reason, checkpoints, None, tally.calls, tally.retried_by_kind
+                )
+
+        pass_turns = turns[covered:end]
+        covered = end
+        made = await window_text(number, pass_turns, previous, plan, ask, tally)
         if isinstance(made, tuple):
             reason, rejected = made
             return Unfit(

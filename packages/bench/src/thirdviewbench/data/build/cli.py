@@ -441,7 +441,7 @@ def run_root_embed(args: argparse.Namespace) -> None:
 
 
 def compactor(text: str) -> Compactor:
-    """A compactor as NAME:model[:window]: a model as grouped_model reads one, and after its last colon a whole number, the window in tokens its passes roll under.
+    """A compactor as NAME:model[:window]: a model as grouped_model reads one, and after its last colon a whole number, the window in tokens each request stays within, which Compactor lowers to the model's documented cap.
 
     An id that ends in a colon and digits is read as windowed, so such a model names its window
     outright.
@@ -775,9 +775,15 @@ def add_root(commands: Commands) -> None:
         metavar="NAME:ID[:WINDOW]",
         help=(
             "the stage-1 models, each as NAME:model on its endpoint group, with after its last colon the "
-            "window in tokens its passes roll under, none for one pass over the whole session; a session "
-            "takes the compactor of its session model's family, claude, gpt/o1/o3/o4/codex or gemini by the "
-            "id's opening, else one dealt to it by the tier's seed, the unmatched sessions split evenly"
+            "window in tokens each posted request stays within, the pass's turns with the checkpoint before "
+            "them and the prompt in the tier's tokenizer's count; the window is capped at the model's "
+            "documented limit from the table WINDOW_CAPS in the code, so none means the cap for a model the "
+            "table holds and one pass over the whole session for a model the table lacks, which is uncapped; "
+            "a turn that cannot fit beside the prompt alone holds the session before any call, and one that "
+            "cannot fit beside the prompt and the checkpoint before its pass holds before that pass, the "
+            "earlier checkpoints kept; a session takes the compactor of its session model's family, claude, "
+            "gpt/o1/o3/o4/codex or gemini by the id's opening, else one dealt to it by the tier's seed, the "
+            "unmatched sessions split evenly"
         ),
     )
     continue_action.add_argument(

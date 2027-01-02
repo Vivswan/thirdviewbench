@@ -302,6 +302,15 @@ STYLE_TOKENS: tuple[tuple[Style, frozenset[str]], ...] = (
     ("antigravity", frozenset({"gemini"})),
 )
 
+# The documented context cap of each model the fills post to, in tokens, by the id the endpoint knows; window_cap reads it, and its docstring names each figure's source.
+WINDOW_CAPS: Mapping[str, int] = {
+    "claude-opus-5.5": 1_000_000,
+    "gemini-4-neon": 1_048_576,
+    "gpt-6.3-astra": 922_000,
+    "grok-4.7": 500_000,
+    "text-embedding-3-small": 8_192,
+}
+
 # What a source's runs are: an agent's sessions, or chats. Derived from the pillar by setting_of, carried by no record.
 Setting = Literal["agentic", "chat"]
 
@@ -402,6 +411,28 @@ def style_of(session_model: str | None) -> Style:
             return style
 
     return "opencode"
+
+
+def window_cap(model_id: str) -> int | None:
+    """The model's documented context cap in tokens from WINDOW_CAPS, by the id as the endpoint knows it, else by the id's last slash segment, a gateway's provider prefix before it; None for a model the table lacks, whose operator's window stands uncapped.
+
+    Each figure is the provider's documentation page's own, read 2027-01-02, the input limit where
+    the page gives one, else the context window:
+      Anthropic, "Claude Opus 5.5": context window 1M tokens.
+      Google, "Gemini Neon": context window, unified input and output, 1,048,576.
+      OpenAI, "GPT-6.3 Astra": maximum input tokens 922,000 of a 1,050,000 context window;
+        "Vector embeddings": text-embedding-3-small max input 8192, which no window reads today.
+      xAI, "Grok 4.7": context window 500,000 tokens.
+    The tier's tokenizer is not the provider's, so a request at the cap can still be refused, and
+    the provider's own line holds the session as before. A route that posts a token window takes
+    its cap through Compactor or this function; no other place reads the table.
+    """
+
+    cap = WINDOW_CAPS.get(model_id)
+    if cap is not None:
+        return cap
+
+    return WINDOW_CAPS.get(model_id.rpartition("/")[2])
 
 
 def setting_of(pillar: Pillar) -> Setting:
