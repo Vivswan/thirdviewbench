@@ -95,7 +95,8 @@ if (import.meta.main) {
     .option(
       "--cache <dir>",
       "the folder verbatim's cache tree sits under, its profiles and fetched binaries keyed by the " +
-        "verified version, about 950 MB once the four harnesses are fetched, the one network use " +
+        "verified version, 1.1 to 1.4 GB once the four harnesses are fetched (two readings on " +
+        "2027-01-02), the one network use " +
         "(default: thirdviewbench/harness under XDG_CACHE_HOME, else ~/.cache)",
       ROOTS.cache,
     )

@@ -145,7 +145,7 @@ NO_SKILLS: Why = "no skills folder of the harness is known to this run"
 NO_HOOK: Why = "no hook file of the harness is known to this run"
 
 # The pairs of placement and harness this run lays no file for, each with its sentence; a pair outside the table is
-# laid. Claude Code's hook is laid and verbatim refuses it under a derived request by name (build 806: a hook's output
+# laid. Claude Code's hook is laid and verbatim refuses it under a derived request by name (build 872: a hook's output
 # is added beside the prompt and the derive starts no hook outside the process), as codex and opencode refuse the
 # continuous history by name, so those cells end at the worker, whose own failure line names the library's class,
 # and the plan ends on the worker's refusal by its kind and exit code, never here.

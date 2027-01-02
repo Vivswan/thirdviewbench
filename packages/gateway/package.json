@@ -22,7 +22,7 @@
     "@streamdown/code": "2.0.2",
     "@streamdown/math": "1.1.0",
     "@streamdown/mermaid": "2.0.0",
-    "@vivswan/verbatim": "1.0.0-main.806.20270102.g41161c0",
+    "@vivswan/verbatim": "1.0.0-main.872.20270102.gf48d995",
     "ajv": "8.21.0",
     "ajv-formats": "3.0.1",
     "bun-plugin-tailwind": "0.1.2",

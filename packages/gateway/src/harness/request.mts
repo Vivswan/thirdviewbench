@@ -10,8 +10,10 @@
 // answered, and the folders it made once the run is done; the cleanup's only input is the list of
 // paths this run laid, empty until the first lay, never a reserved name, so content already under
 // the root is the caller's and stays. verbatim's cache sits under the bench's own cache
-// folder, keyed by the verified version, so a bump fetches beside the old one; the shell is bash,
-// which every harness's derive accepts. The derive runs no harness binary: it reads the stored
+// folder, keyed by the verified version, so a bump fetches beside the old one; the shell slot is
+// the library's own reading: for Antigravity bash on Linux whatever SHELL names, since build 872,
+// and for the other three the login shell as each harness reads it. The derive runs no harness
+// binary: it reads the stored
 // profile; the first need of a harness fetches its binary into the cache and builds the profile,
 // which runs the harness in verbatim's sandbox against a recorder. A failure names its place and
 // kind, an OS failure by the system's words for its errno, never the OS's own text: every call of
@@ -51,9 +53,6 @@ export interface Roots {
 /** The package verbatim's library is imported from, the exact prerelease package.json pins. */
 const PACKAGE = "@vivswan/verbatim";
 
-/** The shell every harness's derive accepts; antigravity refuses under a zsh login shell. */
-const SHELL = "/bin/bash";
-
 /** The two roots a placement file goes under, by the request's word for each. */
 const WORKSPACE = "workspace";
 const USER_HOME = "home";
@@ -74,7 +73,7 @@ const validateContext = AJV.compile<HarnessContext>(harnessContextSchema);
 /** The library as this module imports it: the four calls the derive makes and the verbatim types they take. */
 type Verbatim = typeof import("@vivswan/verbatim");
 
-/** The library once imported, after the cache and shell are set in the environment it reads. */
+/** The library once imported, after the cache root is set in the environment it reads. */
 let library: Promise<Verbatim> | undefined;
 
 /** The settled harnesses by name, each settled once per process. */
@@ -126,11 +125,10 @@ export function defaultRoots(
   };
 }
 
-/** verbatim's library, imported once after the environment it reads is set: the cache root under XDG_CACHE_HOME, the shell. */
+/** verbatim's library, imported once after the environment it reads is set: the cache root under XDG_CACHE_HOME. */
 function libraryUnder(roots: Roots): Promise<Verbatim> {
   if (library === undefined) {
     process.env.XDG_CACHE_HOME = roots.cache;
-    process.env.SHELL = SHELL;
     library = import(PACKAGE);
   }
 
