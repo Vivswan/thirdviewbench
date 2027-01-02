@@ -8,8 +8,9 @@ the draft's scripts, as the root draft helper's options put them), `draft-sessio
 with the sessions stand-in too), `embed` (the embed stand-in in place of the fill's call),
 `continue-stop:<signal>` (the continue fill's asker sending the child the named signal from
 its second call) or `run-stop:<signal>` (run's retry sleep sending it from the retrying call), `embed-thread-left`
-(the embed stand-in with a non-daemon thread left blocked for good) or `embed-asleep` (an embed
-call that marks its arrival and sleeps past every bound, for the pin of the dump below);
+(the embed stand-in with a non-daemon thread left blocked for good), `embed-child-left` (the
+same with a child process left running) or `embed-asleep` (an embed call that marks its arrival
+and sleeps past every bound, for the pin of the dump below);
 every form reads the planted code pin the conftest
 gives every command line. Then sys.argv is the program's name and the argv, and main() runs.
 
@@ -28,6 +29,7 @@ from helpers.audit import SESSIONS_STAND_IN, WORDS, WORKERS
 from helpers.code import CODE
 from helpers.continuation import stopping_asker
 from helpers.embed import asleep as embed_asleep
+from helpers.embed import child_left as embed_child_left
 from helpers.embed import stand_in as embed_stand_in
 from helpers.embed import thread_left as embed_thread_left
 from helpers.replay import stopping_calling
@@ -74,7 +76,7 @@ def draft_sessions_stand_ins() -> None:
 
 
 def embed_stand_ins(call: embedder.Embed) -> None:
-    """The fill's options with `call` in the embed call's place: the embed stand-in, the one that leaves a non-daemon thread behind, or the one that sleeps past every bound."""
+    """The fill's options with `call` in the embed call's place: the embed stand-in, the one that leaves a non-daemon thread behind, the one that leaves a child process behind, or the one that sleeps past every bound."""
 
     build_cli.Options = partial(EmbedOptions, calls=Calls(embed=call))
 
@@ -104,6 +106,7 @@ STAND_IN_SETS: dict[str, Callable[[], None]] = {
     "draft-sessions": draft_sessions_stand_ins,
     "embed": partial(embed_stand_ins, embed_stand_in),
     "embed-thread-left": partial(embed_stand_ins, embed_thread_left),
+    "embed-child-left": partial(embed_stand_ins, embed_child_left),
     "embed-asleep": partial(embed_stand_ins, embed_asleep),
 }
 

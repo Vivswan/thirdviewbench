@@ -26,8 +26,10 @@ its texts decides for the request:
   [signal <name>]         the stop signal named sent to this process from a callback of the
                 loop, before the wait, so the fill's handler raises on the loop's own stack
 thread_left() beside it is the stand-in with a non-daemon thread left blocked for good, for
-the pin of a stop's exit waiting on no thread; asleep() a call that marks its arrival and sleeps
-past every bound, for the pin of the stop tests' dump of a child still running at its bound.
+the pin of a stop's exit waiting on no thread; child_left() the stand-in with a child process
+left running, for the pin of a stop's exit leaving no child; asleep() a call that marks its
+arrival and sleeps past every bound, for the pin of the stop tests' dump of a child still
+running at its bound.
 input_tokens is the texts' word count together, attempts 1 unless a text says otherwise;
 $STAND_IN_REQUESTED_MODEL stands on every record's requested_model in place of the model asked;
 one line per request received and per record answered goes to $STAND_IN_COUNTS/traffic.jsonl.
@@ -38,6 +40,7 @@ import math
 import os
 import re
 import signal
+import subprocess
 import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
@@ -67,6 +70,9 @@ VECTOR_MARKER = re.compile(r"\[vec (?P<name>[^\]]+)\]")
 STATUS_MARKER = re.compile(r"\[embed status (?P<status>\d{3})\]")
 SIGNAL_MARKER = re.compile(r"\[signal (?P<name>SIG[A-Z]+)\]")
 STATUS_WORDS = "the route answered with an HTTP status"
+
+# The children child_left() started, held so nothing of this process ends or reaps them before its exit.
+LEFT: list[subprocess.Popen[bytes]] = []
 
 
 def unit(raw: Sequence[float]) -> list[float]:
@@ -208,6 +214,29 @@ def thread_left(
     """
 
     threading.Thread(target=threading.Event().wait, name="left-behind").start()
+
+    yield from stand_in(posting, requests, window)
+
+
+def child_left(
+    posting: Posting, requests: Iterable[EmbedRequest], window: int
+) -> Iterator[Embedding | None]:
+    """The stand-in with a child process the call leaves behind, so a stop's exit is pinned to leave no child.
+
+    A sleep started before the first request, ended and waited for by nothing of the call's,
+    its handle kept on LEFT so no reap of this process's own reaches it, its streams the null
+    device so it holds no pipe of the command's: the shape of a helper process a held call
+    started.
+    """
+
+    LEFT.append(
+        subprocess.Popen(
+            ["sleep", str(HOLD_SECONDS)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    )
 
     yield from stand_in(posting, requests, window)
 

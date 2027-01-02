@@ -21,7 +21,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import AsyncGenerator, Callable, Generator, Iterator
+from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,6 +87,9 @@ DUMP_SECONDS = 5.0
 
 # The bound the dump's own pin gives its sleeping child: past the instant its mark is written, short of the suite's patience.
 SHORT_BOUND = 0.5
+
+# How long a child a command ended may stay in /proc before it counts as left behind: the kernel's reap of an orphan, after the command's own exit, takes milliseconds.
+REAP_SECONDS = 1.0
 
 # How often a mark or an end is looked for.
 POLL_SECONDS = 0.005
@@ -337,6 +340,29 @@ def children_of(pid: int) -> list[int]:
         found = [int(word) for word in text.split()]
         if found or time.monotonic() >= deadline:
             return found
+        time.sleep(POLL_SECONDS)
+
+
+def state_of(pid: int) -> str:
+    """The process's state letter from /proc, R, S, Z and the rest, or "gone" once it is reaped."""
+
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return "gone"
+
+    return stat.rpartition(")")[2].split()[0]
+
+
+def survivors(pids: Iterable[int]) -> list[int]:
+    """The pids still running once REAP_SECONDS have passed, a zombie counting as gone: a process its parent killed stays in /proc until the parent, or init after the parent's exit, reaps it, which is the kernel's timing and no child left behind."""
+
+    asked = tuple(pids)
+    deadline = time.monotonic() + REAP_SECONDS
+    while True:
+        alive = [pid for pid in asked if state_of(pid) not in ("gone", "Z")]
+        if not alive or time.monotonic() >= deadline:
+            return alive
         time.sleep(POLL_SECONDS)
 
 
@@ -1120,7 +1146,7 @@ def test_root_check_under_an_interrupt_while_git_answers_ends_on_one_line(
         child.send_signal(signal.SIGINT)
         code, stdout, err = ended(child)
 
-    alive = [pid for pid in (asked, *descendants) if Path(f"/proc/{pid}").exists()]
+    alive = survivors((asked, *descendants))
     assert (code, err.splitlines(), stdout) == (130, ["root check: interrupted"], "")
     assert (report.exists(), alive) == (False, [])
 
@@ -1272,6 +1298,44 @@ def test_a_stop_while_root_embeds_call_holds_ends_the_run_though_the_call_left_a
 
     assert (got, err.splitlines(), stdout) == (code, ["root embed: interrupted"], "")
     assert store.read_bytes() == before
+
+
+@pytest.mark.parametrize(("signum", "code"), STOP_EXITS, ids=STOP_IDS)
+def test_a_stop_while_root_embeds_call_holds_ends_the_run_and_the_child_the_call_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signum: signal.Signals, code: int
+) -> None:
+    """A stop while root embed's call holds must end the run on "root embed: interrupted" with the signal's exit and leave no child of the run behind, though the call started one and ends it by nothing of its own.
+
+    The stop's exit ends every child still alive. The embed stand-in starts a sleep before it
+    holds the request, the shape of a helper process a held call started: a stop that lands
+    inside Popen's own start leaves such a child to no arm of subprocess.run, and CI read one
+    alive after the notice. The planted child is killed by pid on every path out, the bound's
+    included, so a red leaves nothing.
+    """
+
+    counts = tmp_path / "counts"
+    counts.mkdir()
+    monkeypatch.setenv("STAND_IN_COUNTS", str(counts))
+    argv, store = embed_fill(tmp_path)
+    before = store.read_bytes()
+
+    with running("embed-child-left", argv) as child:
+        awaited(counts / "arrived")
+        left = children_of(child.pid)
+        try:
+            child.send_signal(signum)
+            got, stdout, err = ended(child)
+            assert (got, err.splitlines(), stdout, left != []) == (
+                code,
+                ["root embed: interrupted"],
+                "",
+                True,
+            )
+            assert (store.read_bytes() == before, survivors(left)) == (True, [])
+        finally:
+            for pid in left:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
 
 
 def test_a_child_still_running_at_its_bound_fails_its_pin_on_every_threads_stack(

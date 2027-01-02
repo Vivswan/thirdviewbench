@@ -68,7 +68,8 @@ def main() -> None:
     every finally block of the run run first, every worker process still alive terminated, since
     a worker leads a session of its own that a terminal's interrupt never reaches, and the
     process ended through exit_at_once after the notice, so a thread, a transport or a pool the
-    abandoned calls left behind is joined by nothing. That arm ends the process itself, so under
+    abandoned calls left behind is joined by nothing and a child they left is sent SIGTERM, not
+    orphaned. That arm ends the process itself, so under
     the tests it is reached in a child alone. A command with a printer of its own, root
     continue, which holds every line it prints to the needles and the configured credentials,
     sets it on its namespace as `said`, and the interruption notice passes it too, so a

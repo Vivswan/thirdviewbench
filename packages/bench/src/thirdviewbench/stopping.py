@@ -8,23 +8,28 @@ it: the first SIGINT ends new starts and lets the units in flight end, and the b
 raises the same error; a second SIGINT, or SIGTERM, tells the run to abandon the units in flight
 and raises it at once. A run on an asyncio loop goes through run_stoppable(), asyncio.run's
 shape, which on a stop cancels and retrieves every task the unwound loop left, the main task's
-exception read, so the exit logs no task's traceback. exit_at_once() runs the exit hooks,
-flushes the streams and ends the process through os._exit. Whatever the abandoned calls left
-behind, a thread, a client's transport, a library's pool, is joined by nothing between the
-notice and the exit.
+exception read, so the exit logs no task's traceback. exit_at_once() sends SIGTERM to every
+child the kernel lists for the process, runs the exit hooks, flushes the streams and ends the
+process through os._exit. Whatever the abandoned calls left behind, a thread, a client's
+transport, a library's pool, is joined by nothing between the notice and the exit, and a child
+process they left is ended, not orphaned.
 
 The guarantee the three give together: every stop, under either signal, landing in any phase of
-the loop or in any held call, ends the run within the bound. The landings, each pinned: the
-loop idle in its selector's wait; a callback the loop runs; a task's step; a call's first step,
-before the window's run awaited it; one of several calls gathered under a run's main coroutine;
-a held call awaiting its route, or sleeping on a thread under a retry; and the call's own thread
-or transport left behind at the exit. The mechanism has three parts. The handler raises a
-KeyboardInterrupt, which the loop re-raises from its own stack instead of logging it. The tasks
-left are cancelled and retrieved, here or at the window's end. The at-once arm of the command
-module ends the process waiting on no thread. Outside the guarantee: a command that catches
-KeyboardInterrupt, replaces the handler, blocks in its own cleanup, leaves an executor's sleep
-no stop wakes, registers an exit hook that blocks, or leaves a multiprocessing child running,
-which the exit hooks join.
+the loop or in any held call, ends the run within the bound and leaves no child of its own. The
+landings, each pinned: the loop idle in its selector's wait; a callback the loop runs; a task's
+step; a call's first step, before the window's run awaited it; one of several calls gathered
+under a run's main coroutine; a held call awaiting its route, or sleeping on a thread under a
+retry; the call's own thread or transport left behind at the exit; and a child process the call
+started and nothing of its own ended, a stop landing inside Popen's own start among the ways.
+The mechanism has three parts. The handler raises a KeyboardInterrupt, which the loop re-raises
+from its own stack instead of logging it. The tasks left are cancelled and retrieved, here or
+at the window's end. The at-once arm of the command module ends the process waiting on no
+thread, its listed children sent SIGTERM first. A child is inside it when it is a direct child
+of the process that answers SIGTERM; a child that ignores the signal, a grandchild, and a kernel
+without the per-thread children file stay outside. Outside the guarantee too: a command that
+catches KeyboardInterrupt, replaces the handler, blocks in its own cleanup, leaves an executor's
+sleep no stop wakes, registers an exit hook that blocks, or leaves a multiprocessing child
+running, which the exit hooks join.
 """
 
 import asyncio
@@ -43,6 +48,7 @@ from collections.abc import (
     Mapping,
 )
 from contextlib import contextmanager
+from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn
 
@@ -170,9 +176,12 @@ def run_stoppable[T](main: Coroutine[Any, Any, T]) -> T:
     of the guarantee, with the window runner's retrieval and the command module's arm: a stop
     under either signal, landing in any phase of this loop (its selector's wait, a callback, a
     task's step, a gathered call's first step) or in any held call (awaiting its route, sleeping
-    on a thread under a retry), ends the run within the bound. The loop re-raises the stop as a
-    KeyboardInterrupt. Whatever it left is retrieved here. The exit at once waits on no thread
-    the call left behind. Outside the guarantee: a catch of KeyboardInterrupt, a handler
+    on a thread under a retry), ends the run within the bound and leaves no child of its own.
+    The loop re-raises the stop as a KeyboardInterrupt. Whatever it left is retrieved here. The
+    exit at once waits on no thread the call left behind and sends SIGTERM to every child still
+    alive, a direct child that answers it the one the guarantee covers. Outside the guarantee: a
+    child that ignores SIGTERM, a grandchild, a kernel without the children file, a catch of
+    KeyboardInterrupt, a handler
     replaced, a cleanup that blocks, an executor's sleep no stop wakes, an exit hook that
     blocks, a multiprocessing child left running.
 
@@ -194,19 +203,42 @@ def run_stoppable[T](main: Coroutine[Any, Any, T]) -> T:
             raise
 
 
+def listed_children() -> list[int]:
+    """The child pids /proc's per-thread children files list for this process, whichever thread started each, a child exited and not yet reaped among them; none where the kernel offers no such file."""
+
+    found: list[int] = []
+    try:
+        tasks = list(Path("/proc/self/task").iterdir())
+    except OSError:
+        return found
+
+    for task in tasks:
+        with contextlib.suppress(OSError):
+            found.extend(int(word) for word in (task / "children").read_text().split())
+
+    return found
+
+
 def exit_at_once(code: int) -> NoReturn:
-    """The process's end with `code` and no wait on any thread, as multiprocessing ends a forked child: the exit hooks run, the two standard streams are flushed, and os._exit ends the process.
+    """The process's end with `code`, waiting on no thread and leaving no child: SIGTERM to every child the kernel lists, then the exit hooks, the two standard streams flushed, and os._exit, as multiprocessing ends a forked child.
 
     The interpreter's own exit first joins every non-daemon thread and every executor thread,
     then runs the module teardown and the C level's destructors, where a library joins its
     workers; a call a stop abandoned can leave any of those behind, a client's transport, a
     retry's sleep on a thread, a pool's workers, and one join holds the exit past the notice for
-    good. The exit hooks still run, since multiprocessing unlinks a pool's semaphores and
-    logging flushes its handlers there; a hook that blocks would hold this exit too. Called in a
-    process that is ending for good, never in one that goes on: a test of the at-once arm runs
-    the command in a child, since this end would take the test runner with it.
+    good. A child a call started and nothing of the call's ended, as when the stop lands inside
+    Popen's own start before subprocess.run's arms are in force, is sent SIGTERM and not waited
+    for: the kernel reparents and reaps whatever is left once this process is gone, and a child
+    already exited and still listed takes the signal without harm. The exit hooks still run,
+    since multiprocessing unlinks a pool's semaphores and logging flushes its handlers there; a
+    hook that blocks would hold this exit too. Called in a process that is ending for good,
+    never in one that goes on: a test of the at-once arm runs the command in a child, since
+    this end would take the test runner with it.
     """
 
+    for pid in listed_children():
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGTERM)
     # atexit's own runner of its registry, as multiprocessing/popen_fork.py ends a forked child before os._exit.
     atexit._run_exitfuncs()
     for stream in (sys.stdout, sys.stderr):
