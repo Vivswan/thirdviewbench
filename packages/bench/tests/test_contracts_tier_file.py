@@ -46,9 +46,8 @@ def test_a_tier_files_continuation_spec_names_every_style_once_or_is_left_out() 
     One style missing and one outside the closed set are refused at their place by kind, and a
     tier.yaml without the key dumps without it, so the hash and a rewrite see the file as written.
 
-    What would drift silently: root check reads a continuation row's prompt_sha256 against the
-    tier.yaml's entry for the row's style, and a tier.yaml that lacked a style would hold no entry
-    to read.
+    What would drift silently: root continue holds a style's rows current by tier.yaml's entry
+    for that style, and a tier.yaml that lacked a style would hold no entry to read.
     """
 
     with_spec = {**TIER_FILE, "continuations": CONTINUATIONS}
@@ -380,44 +379,6 @@ def test_a_tier_file_records_its_selection_once_and_no_key_when_no_queue_chose_t
             "selection"
         ]
         == SELECTION
-    )
-
-
-def test_a_tier_file_names_one_queues_artifact_across_its_fact_and_its_selection() -> (
-    None
-):
-    """The queues fact, which the first input that says it brings, and the selection's digest, which the selection step brings, name one artifact: equal digests pass, either alone passes, and two apart are refused at the selection's queues.
-
-    What would drift silently: a tier.yaml built from two individually valid inputs carrying two
-    artifacts' digests under a description that says they name one.
-    """
-
-    digest = SELECTION["queues"]
-    agreeing = TierFile.model_validate(
-        {**TIER_FILE, "queues_sha256": digest, "selection": SELECTION}
-    )
-    fact_alone = TierFile.model_validate({**TIER_FILE, "queues_sha256": digest})
-    selection_alone = TierFile.model_validate({**TIER_FILE, "selection": SELECTION})
-
-    assert agreeing.selection is not None and selection_alone.selection is not None
-    assert (agreeing.queues_sha256, agreeing.selection.queues) == (digest, digest)
-    assert (fact_alone.queues_sha256, fact_alone.selection) == (digest, None)
-    assert (selection_alone.queues_sha256, selection_alone.selection.queues) == (
-        None,
-        digest,
-    )
-    with pytest.raises(RefusalError) as refusal:
-        TierFile.model_validate(
-            {**TIER_FILE, "queues_sha256": "8" * 64, "selection": SELECTION}
-        )
-
-    # A rule of tier.yaml itself: pydantic's location is the record's, the renderer says the place.
-    refused = refusal.value.error
-    assert refused is not None
-    first = refused.errors()[0]
-    assert (first["loc"], first["msg"]) == (
-        (),
-        "Value error, names another queues artifact than the tier's queues_sha256",
     )
 
 

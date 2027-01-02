@@ -1246,7 +1246,7 @@ def records_read(options: Options, before: Prepared, whole: Reader) -> Done:
 
     return existing(
         options.out,
-        tier_facts_of(options, None if before.queues is None else before.queues.digest),
+        tier_facts_of(options),
         before.picks,
         whole,
         one_source_of(options),

@@ -496,10 +496,10 @@ def settings_of(
 
 
 def drafting_of(options: Options) -> Drafting | None:
-    """The tier's drafting record, from the flags: the drafters on their groups at the one effort, the scorers in order, the pilot scorers, the embedder and the two cutoffs; None under --sessions-only, which drafts nothing.
+    """The tier's drafting record, from the flags: the drafters by id at the one effort, the scorers in order, the pilot scorers, the embedder and the two cutoffs; None under --sessions-only, which drafts nothing.
 
-    Each drafter names its group beside its id, so two groups serving one id stay two entries;
-    the scorers and the embedder are named by the id alone, the group being the report's.
+    Every model is named by its id alone, the endpoint group being the report's: two groups
+    serving one drafter id are one entry of the record, as the tier publishes no group name.
     """
 
     models = options.models()
@@ -515,7 +515,7 @@ def drafting_of(options: Options) -> Drafting | None:
     )
 
 
-def tier_facts_of(options: Options, queues: str | None = None) -> TierFacts:
+def tier_facts_of(options: Options) -> TierFacts:
     """The tier facts every record carries, from the flags, its drafting record among them, and two cuts.
 
     The reference cut is what the record's messages are stored under, which root build holds
@@ -529,5 +529,4 @@ def tier_facts_of(options: Options, queues: str | None = None) -> TierFacts:
         tool_output_truncation=truncation.REFERENCE,
         drafted_truncation=options.truncation,
         drafting=drafting_of(options),
-        queues_sha256=queues,
     )

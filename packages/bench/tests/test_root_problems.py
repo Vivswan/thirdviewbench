@@ -33,6 +33,7 @@ from helpers.root import (
     TRAJECTORY,
     TRAJECTORY_PLACE,
     Mutation,
+    Prepare,
     apply,
     embedding,
     message,
@@ -53,7 +54,7 @@ from helpers.root import (
     write_table,
 )
 
-from thirdviewbench.contracts.root import PROFILE_NAME, SOURCE_NAME
+from thirdviewbench.contracts.root import PROFILE_NAME, SOURCE_NAME, ContinuationSpec
 from thirdviewbench.contracts.store import (
     Author,
     ContinuationRow,
@@ -61,7 +62,8 @@ from thirdviewbench.contracts.store import (
     SessionRow,
     TaskRow,
 )
-from thirdviewbench.data.store import TASKS_TABLE
+from thirdviewbench.data.build.continuations.continuations import spec_metadata
+from thirdviewbench.data.store import CONTINUATIONS_TABLE, TASKS_TABLE, write_rows
 from thirdviewbench.readers.strict_yaml import loaded_yaml
 
 # tier.yaml as the scratch tier holds it, which the cases that change it start from.
@@ -151,6 +153,25 @@ OTHER_SOURCE_FILES = {
     f"{OTHER_SOURCE}/source.yaml": SOURCE_YAML,
     f"{OTHER_SOURCE}/LICENSE.md": b"# License\n",
 }
+
+
+assert SPEC is not None
+# The committed spec under another reviewer prompt: a spec tier.yaml does not pin.
+OTHER_SPEC = SPEC.model_copy(update={"reviewer_prompt_sha256": "0" * 64})
+
+
+def continuations_under(spec: ContinuationSpec | None) -> Prepare:
+    """The public tier's continuations file rewritten with its row under `spec` in the table's metadata, or carrying no spec at all."""
+
+    def prepare(root: Path) -> None:
+        write_rows(
+            root / CONTINUATIONS,
+            CONTINUATIONS_TABLE,
+            [CONTINUATION],
+            metadata=None if spec is None else spec_metadata(spec),
+        )
+
+    return prepare
 
 
 def query_author(author: Author) -> TaskRow:
@@ -302,7 +323,6 @@ UNSTORED = [
             with_trajectory(TRAJECTORY.model_copy(update={"session_sha256": "a" * 64})),
             [
                 f"trajectories: {TASKS_LISTING}: row 1: session_sha256 names a session its source lacks",
-                f"continuations: {CONTINUATIONS_FILE}: row 1: facts_sha256 is not the hash over its trajectory's facts",
             ],
         ),
         (
@@ -334,16 +354,7 @@ UNSTORED = [
             ],
         ),
         (
-            with_continuations(
-                [
-                    CONTINUATION.model_copy(
-                        update={
-                            "style": "codex",
-                            "prompt_sha256": SPEC.prompts["codex"].sha256,
-                        }
-                    )
-                ]
-            ),
+            with_continuations([CONTINUATION.model_copy(update={"style": "codex"})]),
             [
                 f"continuations: {CONTINUATIONS_FILE}: row 1: style is not the one its session model picks"
             ],
@@ -362,31 +373,26 @@ UNSTORED = [
             ],
         ),
         (
-            with_continuations(
-                [CONTINUATION.model_copy(update={"prompt_sha256": "0" * 63 + "1"})]
-            ),
-            [
-                f"continuations: {CONTINUATIONS_FILE}: row 1: prompt_sha256 is not the tier file's for its style"
-            ],
-        ),
-        (
+            # The second checkpoint states the trajectory's first fact, which the task's turns through its mark never say: the leak check reads tasks.parquet, no rebuild and no hash on the row.
             with_continuations(
                 [
                     CONTINUATION.model_copy(
-                        update={"reviewer_prompt_sha256": "0" * 63 + "1"}
+                        update={
+                            "checkpoints": [
+                                CONTINUATION.checkpoints[0],
+                                CONTINUATION.checkpoints[1].model_copy(
+                                    update={"text": "One file per line."}
+                                ),
+                            ]
+                        }
                     )
                 ]
             ),
             [
-                f"continuations: {CONTINUATIONS_FILE}: row 1: reviewer_prompt_sha256 is not the tier file's"
-            ],
-        ),
-        (
-            with_continuations(
-                [CONTINUATION.model_copy(update={"facts_sha256": "0" * 63 + "1"})]
-            ),
-            [
-                f"continuations: {CONTINUATIONS_FILE}: row 1: facts_sha256 is not the hash over its trajectory's facts"
+                (
+                    f"continuations: {CONTINUATIONS_FILE}: row 1: checkpoint 2 states fact 1 of "
+                    f"{sum(len(query.facts) for query in TRAJECTORY.queries)}, absent from its input"
+                )
             ],
         ),
         (
@@ -407,6 +413,16 @@ UNSTORED = [
             {str(TIER_YAML): TIER_BYTES[: TIER_BYTES.index(b"continuations:\n")]},
             [
                 f"continuations: {CONTINUATIONS_FILE}: 1 row(s) and tier.yaml pins no continuation spec"
+            ],
+        ),
+        (
+            continuations_under(None),
+            [f"continuations: {CONTINUATIONS_FILE}: carries no spec"],
+        ),
+        (
+            continuations_under(OTHER_SPEC),
+            [
+                f"continuations: {CONTINUATIONS_FILE}: stands under a spec tier.yaml does not pin"
             ],
         ),
         (
@@ -794,7 +810,6 @@ UNSTORED = [
             with_trajectories([TRAJECTORY, TRAJECTORY]),
             [
                 f"trajectories: {TASKS_LISTING}: row 2: repeats the session of row 1",
-                f"continuations: {CONTINUATIONS_FILE}: row 1: facts_sha256 is not the hash over its trajectory's facts",
             ],
         ),
         (
@@ -913,17 +928,17 @@ UNSTORED = [
         "two rows of one source under one picked run",
         "a session stored under two sources",
         "a row under another source than its folder",
-        "a trajectory whose own session is stored nowhere, the task's continuation stale without it",
+        "a trajectory whose own session is stored nowhere",
         "a trajectory row under another source than its folder, its id under two sources",
         "a trajectory row outside the contract, the file refused whole",
         "a continuation of another style than its session model picks",
         "a continuation of the default style under a provider-prefixed Claude session model",
-        "a continuation whose prompt hash is not the tier file's",
-        "a continuation whose reviewer prompt hash is not the tier file's",
-        "a continuation whose facts hash is not its trajectory's facts' hash",
+        "a continuation whose checkpoint states a fact of the trajectory absent from its input",
         "a continuation of a session stored nowhere",
         "two continuations of one session",
         "continuations under a tier.yaml with no spec",
+        "a continuations table carrying no spec in its metadata",
+        "a continuations table under a spec tier.yaml does not pin",
         "two vector widths under one model across two files",
         "an embedding row of a session stored nowhere",
         "two vector widths under one model in one file, the reader's refusal",

@@ -297,7 +297,7 @@ def first_said[Fact](now: Fact, before: Fact) -> Fact:
 def tier_file_of(
     facts: TierFacts, existing: TierFile | None, truncation: Truncation
 ) -> TierFile:
-    """tier.yaml after the run: the one there, or a new one from the facts and the build's truncation with no calibration or embedder yet.
+    """tier.yaml after the run: the one there, or a new one from the facts and the build's truncation with no embedder yet.
 
     The facts held once said stay as the file says them, and the file takes the input's where it
     says nothing yet, which tier_file_agrees held the input to.
@@ -315,7 +315,6 @@ def tier_file_of(
         return TierFile(
             **taken,
             tool_output_truncation=truncation,
-            calibration_sha256=None,
             embedder=None,
             near_duplicate=None,
         )

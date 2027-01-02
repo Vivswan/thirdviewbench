@@ -1,12 +1,10 @@
 """The tier file gate: the profiles tier's files over their bases, and tier.yaml against the root.
 
-tier.yaml is held on four sides: its drafting against the task rows' model authors, its splits
-against the task rows, its calibration hash against calibration/, and its embedder against the
-embeddings rows.
+tier.yaml is held on three sides: its drafting against the task rows' model authors, its splits
+against the task rows, and its embedder against the embeddings rows.
 """
 
 import re
-from pathlib import Path
 
 import yaml
 from pydantic import BaseModel
@@ -28,9 +26,7 @@ from thirdviewbench.contracts.store import (
     TierFile,
 )
 from thirdviewbench.data.build.check.records import (
-    CALIBRATION,
     PROFILES,
-    PUBLIC_TIER,
     TIER_YAML,
     Outcome,
     ProfilesTier,
@@ -38,8 +34,7 @@ from thirdviewbench.data.build.check.records import (
     base_folders,
 )
 from thirdviewbench.data.build.draft.select import mean_of
-from thirdviewbench.data.build.folder.hashes import folder_hash
-from thirdviewbench.data.build.folder.listing import Listing, Relative
+from thirdviewbench.data.build.folder.listing import Relative
 from thirdviewbench.profile.resolve import (
     MISPLACED_BASE,
     listed_name,
@@ -253,31 +248,6 @@ def split_standing(
     return f"splits over {count} trajectory(ies)", []
 
 
-def calibration_standing(
-    root: Path, listing: Listing, declared: TierFile
-) -> tuple[str, list[str]]:
-    """How tier.yaml's calibration hash stands against calibration/, as a note for the covered line and the problem when the folder hashes to something else."""
-
-    if declared.calibration_sha256 is None:
-        return "no calibration hash", []
-
-    if root.resolve().name == PUBLIC_TIER or CALIBRATION not in listing.folders:
-        return "calibration not present here", []
-
-    files = [
-        relative.relative_to(CALIBRATION)
-        for relative in listing.files_matching(f"{CALIBRATION}/**")
-    ]
-    with placed_at(str(CALIBRATION)):
-        matched = folder_hash(root / CALIBRATION, files) == declared.calibration_sha256
-    if matched:
-        return "calibration matched", []
-
-    return "calibration unmatched", [
-        f"{TIER_FILE}: calibration_sha256 differs from calibration/"
-    ]
-
-
 def embedder_standing(
     declared: TierFile, rows: dict[str, int]
 ) -> tuple[str, list[str]]:
@@ -286,7 +256,7 @@ def embedder_standing(
     if declared.embedder is None:
         return "embedder none", []
 
-    count = rows.get(declared.embedder.grouped(), 0)
+    count = rows.get(declared.embedder, 0)
     if count == 0:
         return "embedder without rows", [
             f"{TIER_FILE}: the embedder has no rows in the tier's embeddings files"
@@ -303,13 +273,9 @@ def declared_of(records: dict[Relative, BaseModel]) -> TierFile | None:
 
 
 def tier_file(
-    root: Path,
-    listing: Listing,
-    records: dict[Relative, BaseModel],
-    tables: Tables,
-    rows: dict[str, int],
+    records: dict[Relative, BaseModel], *, tables: Tables, rows: dict[str, int]
 ) -> Outcome:
-    """tier.yaml against the root: its drafting by the task rows' model authors, its splits by the task rows, its calibration hash by calibration/, its embedder by the rows per model.
+    """tier.yaml against the root: its drafting by the task rows' model authors, its splits by the task rows, its embedder by the rows per model.
 
     Skipped, and said, with no tier.yaml read: one missing or refused is the layout check's
     problem, said here and not counted again.
@@ -323,12 +289,12 @@ def tier_file(
     drafting, problems = drafting_standing(tasks, declared)
     splits, split_problems = split_standing(tasks, declared)
     problems.extend(split_problems)
-    calibration, calibration_problems = calibration_standing(root, listing, declared)
-    problems.extend(calibration_problems)
     embedder, embedder_problems = embedder_standing(declared, rows)
     problems.extend(embedder_problems)
 
-    covered = f"{TIER_FILE} over trajectories {len(tasks)}, {splits}, {calibration}, {embedder}, {drafting}"
+    covered = (
+        f"{TIER_FILE} over trajectories {len(tasks)}, {splits}, {embedder}, {drafting}"
+    )
 
     return Outcome("tier", covered, problems)
 
@@ -346,10 +312,10 @@ def threshold_of(
 
 
 def embedder_of(records: dict[Relative, BaseModel]) -> str | None:
-    """The embedder tier.yaml names, as NAME:model as the rows carry it, None without the file or with one naming none."""
+    """The embedder tier.yaml names, by the id the rows carry, None without the file or with one naming none."""
 
     declared = declared_of(records)
-    if declared is not None and declared.embedder is not None:
-        return declared.embedder.grouped()
+    if declared is not None:
+        return declared.embedder
 
     return None

@@ -120,7 +120,7 @@ TRUNCATION_LINES = (
 OTHER_TIER_FILE = (
     b"seed: 9\ntokenizer: o200k_base\n"
     + TRUNCATION_LINES
-    + b"calibration_sha256: null\nembedder: null\nnear_duplicate: null\n"
+    + b"embedder: null\nnear_duplicate: null\n"
 )
 
 
@@ -338,7 +338,6 @@ def tier_file_bytes(
                 "tokenizer": tokenizer,
                 "tool_output_truncation": truncation.model_dump(),
                 "drafted_truncation": truncation.model_dump(),
-                "calibration_sha256": None,
                 "embedder": None,
                 "near_duplicate": None,
                 "drafting": drafting,

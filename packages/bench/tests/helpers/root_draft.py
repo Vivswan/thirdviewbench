@@ -180,7 +180,7 @@ def queues_of(
         "version": 1,
         "algorithm": "farthest_first",
         "cap": 1.0,
-        "embedder": str(EMBEDDER),
+        "embedder": EMBEDDER.id,
         "shortlist": "0" * 64,
         "check_reports": dict.fromkeys(
             dict.fromkeys(q["tier"] for q in queues if q["items"]), "0" * 64
@@ -638,7 +638,6 @@ STAGED_LINE: dict[str, object] = {
     "repo_sha256": None,
     "session_model": "example-model",
     "task_kind": "session",
-    "language": "en",
     "tokens": 8,
     "tool_outputs_truncated": 0,
     "tokens_dropped": 0,

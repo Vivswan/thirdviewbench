@@ -720,7 +720,6 @@ def test_every_figure_the_messages_determine_is_held_on_a_stored_row(
         "session_model",
         "domain",
         "task_kind",
-        "language",
         "messages",
     }
     assert set(DERIVED) == set(FIGURES)

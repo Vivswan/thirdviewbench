@@ -42,7 +42,6 @@ from thirdviewbench.contracts.embed import Vector
 from thirdviewbench.contracts.root import (
     Cosine,
     Count,
-    Drafter,
     GroupedId,
     GroupName,
     Hash,
@@ -1074,10 +1073,10 @@ class Report(BaseModel):
 
 def drafter_records(
     drafters: Sequence[GroupedModel], reasoning: Reasoning
-) -> list[Drafter]:
-    """The drafters as the tier's drafting record names them: each with its group's name and the one effort --reasoning names."""
+) -> list[ModelRef]:
+    """The drafters as the tier's drafting record names them: each id once, in the flags' order, at the one effort --reasoning names; the groups the ids ran on are the run's flags, named by no record of the tier."""
 
     return [
-        Drafter(id=drafter.id, reasoning=reasoning, endpoint=drafter.endpoint)
-        for drafter in drafters
+        ModelRef(id=model_id, reasoning=reasoning)
+        for model_id in dict.fromkeys(drafter.id for drafter in drafters)
     ]

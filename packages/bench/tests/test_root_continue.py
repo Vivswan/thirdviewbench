@@ -1,7 +1,7 @@
 """thirdviewbench root continue over scratch tiers under tmp_path with a stand-in asker: the plan per session, the rolling windows, the two checks with their reruns, the rows and the held sessions, the skip, tier.yaml's pin and the command's lines.
 
-What would drift silently: a row's prompt hash is what root check holds to tier.yaml, so the
-bytes stage 1 sends must be the file's prompt and the hash on the row that prompt's; a reviewer
+What would drift silently: tier.yaml's pinned spec is what the fill holds a style's rows current
+by, so the bytes stage 1 sends must be the file's prompt and the pin that prompt's hash; a reviewer
 of the compactor's own family would let a family's leak habits through; a checkpoint out of
 order, a leaked fact or a lost heading would reach the replay's first user turn unseen.
 """
@@ -13,11 +13,12 @@ import json
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
 
 import httpx2
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
 from helpers.chat_route import (
@@ -43,11 +44,14 @@ from helpers.continuation import (
     SOURCE,
     StandIn,
     answered,
+    apart_from_counts,
     asked_over,
+    by_source,
     chat_answer,
     content_of,
     declined,
     held_at,
+    in_listing_order,
     options_of,
     prompts_at,
     routed_asker,
@@ -93,11 +97,10 @@ from thirdviewbench.contracts.continuations import (
     ContinuePrompts,
     heading_key,
     heading_keys,
-    prompt_hash,
     spec_of,
 )
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.contracts.root import STYLES, window_cap
+from thirdviewbench.contracts.root import STYLES, ContinuationSpec, window_cap
 from thirdviewbench.contracts.store import (
     CONTINUATIONS_FILE,
     SESSIONS_FILE,
@@ -126,11 +129,12 @@ from thirdviewbench.data.build.continuations.continuations import (
     ContinueOptions,
     asked,
     continue_tier,
-    facts_of,
     plans_of,
 )
 from thirdviewbench.data.store import (
+    CONTINUATIONS_TABLE,
     SESSIONS_TABLE,
+    read_rows,
     write_rows,
 )
 from thirdviewbench.readers.needles import STORE_KINDS, needle_id, read_needles
@@ -139,8 +143,13 @@ from thirdviewbench.retry import Retry
 from thirdviewbench.workers import Endpoint, GroupedModel
 
 # How a line carrying the planted name or the planted email is said.
+
+
 NEEDLE_SAID = f"a line carrying the needle name {needle_id('name', PLANTED_NAME)}"
+
+
 EMAIL_SAID = f"a line carrying the needle email {needle_id('email', PLANTED_EMAIL)}"
+
 
 # The group answering on the Responses API, at the same base URL.
 RESPONSES_ENDPOINT = Endpoint(
@@ -263,8 +272,8 @@ def test_each_session_takes_the_compactor_of_its_family_and_a_reviewer_of_anothe
 
     A Gemini session and a chat one with no session model, whose families have no compactor, are
     dealt among both and reviewed by the one of the other family. Stage 1's last message is the
-    style's prompt byte for byte and the row's prompt hash is that prompt's; stage 2's last
-    message is the reviewer's prompt and the row names its hash; a one-compactor run reviews with
+    style's prompt byte for byte and tier.yaml's pin is that prompt's hash; stage 2's last
+    message is the reviewer's prompt and the pin names its hash; a one-compactor run reviews with
     the compactor itself.
     """
 
@@ -307,25 +316,20 @@ def test_each_session_takes_the_compactor_of_its_family_and_a_reviewer_of_anothe
     assert (
         rows[claude.session_sha256].compactor_model,
         rows[claude.session_sha256].reviewer_model,
-    ) == (
-        "example:claude-compactor",
-        "other:gpt-compactor",
-    )
+    ) == ("claude-compactor", "gpt-compactor")
     assert (
         rows[gpt.session_sha256].compactor_model,
         rows[gpt.session_sha256].reviewer_model,
-    ) == (
-        "other:gpt-compactor",
-        "example:claude-compactor",
-    )
+    ) == ("gpt-compactor", "claude-compactor")
     for row in (rows[gemini.session_sha256], rows[chat.session_sha256]):
         assert {row.compactor_model, row.reviewer_model} == {
-            "example:claude-compactor",
-            "other:gpt-compactor",
+            "claude-compactor",
+            "gpt-compactor",
         }
-    for row in rows.values():
-        assert row.prompt_sha256 == prompt_hash(prompt_of(row.style))
-        assert row.reviewer_prompt_sha256 == prompt_hash(reviewer_prompt())
+    # The ids alone, whatever group served them: the flag's group name reaches no row.
+    assert all(
+        ":" not in row.compactor_model + row.reviewer_model for row in rows.values()
+    )
     prompts_sent = [asked.messages[-1]["content"] for asked in stand_in.requests]
     assert sorted(prompts_sent) == sorted(
         [prompt_of(style) for style in styles.values()] + [reviewer_prompt()] * 4
@@ -350,8 +354,8 @@ def test_each_session_takes_the_compactor_of_its_family_and_a_reviewer_of_anothe
     )
     row = next(iter(rows_at(GivenFolder(Given("alone"), tmp_path / "alone")).values()))
     assert (row.compactor_model, row.reviewer_model) == (
-        "example:claude-compactor",
-        "example:claude-compactor",
+        "claude-compactor",
+        "claude-compactor",
     )
 
 
@@ -405,17 +409,11 @@ def test_a_prefixed_or_display_formed_id_reads_as_its_family_at_every_site(
     assert (
         rows[claude.session_sha256].compactor_model,
         rows[claude.session_sha256].reviewer_model,
-    ) == (
-        "example:vertex_ai/claude-opus-4-8",
-        "other:openai/gpt-5.2",
-    )
+    ) == ("vertex_ai/claude-opus-4-8", "openai/gpt-5.2")
     assert {
         rows[gemini.session_sha256].compactor_model,
         rows[gemini.session_sha256].reviewer_model,
-    } == {
-        "example:vertex_ai/claude-opus-4-8",
-        "other:openai/gpt-5.2",
-    }
+    } == {"vertex_ai/claude-opus-4-8", "openai/gpt-5.2"}
     assert (first.outcomes[0].landed, second.outcomes[0].kept) == (2, 2)
 
 
@@ -501,7 +499,7 @@ def test_a_retry_after_a_partial_fill_deals_as_the_first_run_did(
     assert (second.outcomes[0].kept, second.outcomes[0].landed) == (2, 2)
     dealt = plans_of(sessions, options, prompts, 7)
     assert {s: row.compactor_model for s, row in rows.items()} == {
-        s: str(plan.compactor) for s, plan in dealt.items()
+        s: plan.compactor.id for s, plan in dealt.items()
     }
 
 
@@ -953,18 +951,6 @@ def test_an_edit_of_the_content_on_a_heading_line_keeps_the_heading() -> None:
     )
 
 
-def test_the_facts_hash_tells_two_fact_lists_apart() -> None:
-    """Two fact lists that join to one text, one fact of two lines and two facts of a line each, hash apart, so a rerun after a split fact continues the session again."""
-
-    row = session([("user", "Look."), ("assistant", "Seen.")])
-    joined = facts_of([trajectory(row, ["a\nb"])])[row.session_sha256]
-    split = facts_of([trajectory(row, ["a", "b"])])[row.session_sha256]
-
-    assert joined.texts == ["a\nb"]
-    assert split.texts == ["a", "b"]
-    assert joined.sha256 != split.sha256
-
-
 def test_a_leaked_fact_is_one_the_text_states_and_its_input_does_not() -> None:
     """A fact in the text and not in the input, whitespace and case folded, is the leak by its position; a fact the input carries too is none, and an empty fact never matches."""
 
@@ -982,8 +968,8 @@ def test_a_leaked_fact_holds_the_session_under_work_and_a_reviewed_outcome_lands
     """A session whose summary states its trajectory's fact, absent from its turns, lands no row; one whose turns carry the fact lands; a planted outcome line the reviewer takes out leaves the checkpoint landed with the edit.
 
     The table holds the other rows, the work record carries the reason by positions, the refused
-    text and the plan's models, the command's problem line names the session by id, and the facts
-    hash rides on a row with a trajectory and is None without one.
+    text and the plan's models by id, and the command's problem line names the session by its
+    row; no row names the facts it was held against, which root check reads from tasks.parquet.
     """
 
     leaking = session(
@@ -1017,9 +1003,6 @@ def test_a_leaked_fact_holds_the_session_under_work_and_a_reviewed_outcome_lands
     rows = rows_at(tier)
 
     assert set(rows) == {quoting.session_sha256, outcome.session_sha256}
-    facts_hash = sha256(json.dumps([FACT], separators=(",", ":")).encode()).hexdigest()
-    assert rows[quoting.session_sha256].facts_sha256 == facts_hash
-    assert rows[outcome.session_sha256].facts_sha256 is None
     (point,) = rows[outcome.session_sha256].checkpoints
     assert OUTCOME not in point.text
     assert point.text.startswith("Summary: Fix the pager. [outcome]")
@@ -1029,7 +1012,7 @@ def test_a_leaked_fact_holds_the_session_under_work_and_a_reviewed_outcome_lands
         "checkpoint 1 states fact 1 of 1, absent from its input",
         [],
         "claude-code",
-        "example:claude-compactor",
+        "claude-compactor",
     )
     assert held.rejected is not None
     assert FACT in held.rejected
@@ -1085,7 +1068,9 @@ def test_a_heading_fault_reruns_its_stage_once_and_a_second_holds_the_session(
 
     A second failure, or a request the route answered nothing to, holds the session with the
     stage, the checkpoint and the position in its reason, and the refused text in its record; a
-    run that held its only session pins nothing in tier.yaml.
+    run that held its only session still pins tier.yaml, its source reconciled and no table
+    written, since the pin follows every table saying the spec and an absent table says nothing
+    against it.
     """
 
     row = session(
@@ -1112,17 +1097,17 @@ def test_a_heading_fault_reruns_its_stage_once_and_a_second_holds_the_session(
     declared = TierFile.model_validate(
         yaml.safe_load((tier.path / TIER_FILE).read_bytes())
     )
-    assert (declared.continuations, filled.pinned) == (None, False)
+    assert (declared.continuations, filled.pinned) == (spec_of(prompts), True)
     assert (held.rejected is None) == ("fail" in marker)
     assert filled.outcomes[0].problems == [
         f"{SOURCE}/{table_row([row], row)}: {reason}"
     ]
 
 
-def test_a_second_run_keeps_current_rows_and_a_changed_prompts_file_regenerates_them(
+def test_a_second_run_keeps_current_rows_and_a_changed_prompts_file_regenerates_its_style_alone(
     tmp_path: Path,
 ) -> None:
-    """A rerun under the same file makes no call and keeps every row; an edited prompts file regenerates every row under the new hash.
+    """A rerun under the same file makes no call and keeps every row; an edited prompts file regenerates the rows of the style whose prompt changed and keeps the other style's, the rows standing under tier.yaml's spec and never under a hash of their own.
 
     A row whose session left the table is dropped, and tier.yaml's spec follows the file each
     time while its other fields stay as written.
@@ -1159,24 +1144,364 @@ def test_a_second_run_keeps_current_rows_and_a_changed_prompts_file_regenerates_
 
     edited = prompts_text().replace(ASKS["codex"], f"{ASKS['codex']} Keep it short.")
     changed, changed_path = prompts_at(tmp_path / "prompts-2.yaml", edited)
-    write_rows(tier.path / "sources" / SOURCE / SESSIONS_FILE, SESSIONS_TABLE, [second])
+    kept_before = rows_at(tier)[first.session_sha256]
     third = StandIn(changed)
     filled = continue_tier(options_of(tier, changed_path, third, tmp_path / "work"))
     rows = rows_at(tier)
 
+    # The codex style alone regenerates, two requests for the gpt session; the claude session's row stands as it was.
     assert (
         filled.pinned,
         len(third.requests),
         filled.outcomes[0].kept,
         filled.outcomes[0].landed,
-    ) == (True, 2, 0, 1)
-    assert set(rows) == {second.session_sha256}
-    assert rows[second.session_sha256].prompt_sha256 == prompt_hash(
-        changed.styles["codex"].prompt
-    )
+    ) == (True, 2, 1, 1)
+    assert set(rows) == {first.session_sha256, second.session_sha256}
+    assert rows[first.session_sha256] == kept_before
+    assert {asked.model.id for asked in third.requests} <= {GPT.id, CLAUDE.id}
     assert TierFile.model_validate(
         yaml.safe_load(declared.read_bytes())
     ).continuations == spec_of(changed)
+
+    write_rows(tier.path / "sources" / SOURCE / SESSIONS_FILE, SESSIONS_TABLE, [second])
+    fourth = StandIn(changed)
+    filled = continue_tier(options_of(tier, changed_path, fourth, tmp_path / "work"))
+
+    assert (fourth.requests, set(rows_at(tier))) == ([], {second.session_sha256})
+
+
+def table_of(tier: GivenFolder, source: str) -> Path:
+    """The source's continuations table under the tier."""
+
+    return tier.path / "sources" / source / CONTINUATIONS_FILE
+
+
+def restamped(table: Path, spec: ContinuationSpec) -> None:
+    """The table rewritten with its rows as they are and `spec` in its metadata: the state an interrupted upgrade leaves a rewritten source in."""
+
+    write_rows(
+        table,
+        CONTINUATIONS_TABLE,
+        read_rows(table, CONTINUATIONS_TABLE),
+        metadata=fill.spec_metadata(spec),
+    )
+
+
+def two_source_tier(root: Path) -> GivenFolder:
+    """A scratch tier of one claude session per source, the public source's and the other's."""
+
+    first = session(
+        [("user", "Fix the pager."), ("assistant", "Fixed.")], "claude-opus-4-5"
+    )
+    second = session(
+        [("user", "Fix the reader."), ("assistant", "Fixed.")],
+        "claude-opus-4-5",
+        OTHER_SOURCE,
+        "session-0002",
+    )
+
+    return tier_at(root, [first, second])
+
+
+def changed_prompts(tmp_path: Path) -> tuple[ContinuePrompts, Path]:
+    """The prompts file with the claude-code prompt edited, so that style's rows go stale alone."""
+
+    edited = prompts_text().replace(
+        ASKS["claude-code"], f"{ASKS['claude-code']} Keep it short."
+    )
+
+    return prompts_at(tmp_path / "prompts-2.yaml", edited)
+
+
+def specs_of(tier: GivenFolder) -> dict[str, ContinuationSpec | None]:
+    """What each source's continuations table says it stands under, by the source, since the listing's order is the names' POSIX sort and no pin fixes it."""
+
+    return {
+        name: fill.spec_under(table_of(tier, name)) for name in (SOURCE, OTHER_SOURCE)
+    }
+
+
+def records_outside_reports(folder: Path) -> list[Path]:
+    """Every JSON file under the folder that is not a run's report: what a work folder holds beside the reports, nothing here."""
+
+    return [
+        path for path in folder.rglob("*.json") if not path.name.startswith("continue-")
+    ]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [b"not a parquet file", None],
+    ids=[
+        "a sessions table that is no Parquet file",
+        "a sessions table of another shape",
+    ],
+)
+def test_a_source_the_reader_refused_holds_the_pin_while_each_rewritten_table_says_its_own_spec(
+    tmp_path: Path, broken: bytes | None
+) -> None:
+    """Under changed prompts, a run that skips a source whose sessions table the reader refused regenerates the others and pins no spec, so the skipped source's old rows never pass as current under prompts they were not written under.
+
+    Each table says in its own metadata which spec its rows stand under, the rewritten one the
+    new spec and the skipped source's the pinned one, until a run reads every source, pays for
+    the skipped one alone and pins; no record outside the tables says anything about it.
+
+    What would drift silently: a completed source advancing the tier-wide pin while another was
+    skipped, the skipped source's rows then reading as current at the rerun with no call made.
+    """
+
+    tier = two_source_tier(tmp_path / "public")
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    assert continue_tier(options_of(tier, path, StandIn(prompts), work)).pinned
+    declared = tier.path / TIER_FILE
+    pinned_before = declared.read_bytes()
+    changed, changed_path = changed_prompts(tmp_path)
+    table = tier.path / "sources" / OTHER_SOURCE / SESSIONS_FILE
+    sound = table.read_bytes()
+    if broken is None:
+        pq.write_table(pa.table({"other": [1]}), table)
+    else:
+        table.write_bytes(broken)
+
+    skipping = StandIn(changed)
+    filled = continue_tier(options_of(tier, changed_path, skipping, work))
+
+    assert {o.source: (o.landed, o.records is None) for o in filled.outcomes} == {
+        OTHER_SOURCE: (0, True),
+        SOURCE: (1, False),
+    }
+    assert (filled.pinned, len(skipping.requests)) == (False, 2)
+    assert declared.read_bytes() == pinned_before
+    assert specs_of(tier) == {SOURCE: spec_of(changed), OTHER_SOURCE: spec_of(prompts)}
+    assert records_outside_reports(work) == []
+
+    table.write_bytes(sound)
+    restored = StandIn(changed)
+    filled = continue_tier(options_of(tier, changed_path, restored, work))
+
+    assert by_source(filled.outcomes, "kept", "landed") == {
+        OTHER_SOURCE: (0, 1),
+        SOURCE: (1, 0),
+    }
+    assert (filled.pinned, len(restored.requests)) == (True, 2)
+    assert TierFile.model_validate(
+        yaml.safe_load(declared.read_bytes())
+    ).continuations == spec_of(changed)
+    assert specs_of(tier) == dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(changed))
+
+
+def test_an_interrupted_upgrade_leaves_each_rewritten_table_saying_its_spec_and_a_rerun_reads_it_there(
+    tmp_path: Path,
+) -> None:
+    """Each continuations table carries the spec its rows were written under in its own file metadata, so a rerun after an interrupted upgrade reads there which sources were rewritten, keeps them with no call, regenerates the rest and pins tier.yaml last.
+
+    What would drift silently: a rerun after an interruption comparing every source with
+    tier.yaml's old spec would regenerate, and pay for, the sources the interrupted run had
+    already rewritten.
+    """
+
+    tier = two_source_tier(tmp_path / "public")
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    continue_tier(options_of(tier, path, StandIn(prompts), work))
+    changed, changed_path = changed_prompts(tmp_path)
+    declared = tier.path / TIER_FILE
+    pinned_before = declared.read_bytes()
+    # The interrupted upgrade: the other source's table rewritten under the new prompts, tier.yaml not yet pinned.
+    restamped(table_of(tier, OTHER_SOURCE), spec_of(changed))
+    assert specs_of(tier) == {SOURCE: spec_of(prompts), OTHER_SOURCE: spec_of(changed)}
+
+    resumed = StandIn(changed)
+    filled = continue_tier(options_of(tier, changed_path, resumed, work))
+
+    # The public source regenerates under the new prompts; the other keeps its rows by its table's own word, no call made for it.
+    assert by_source(filled.outcomes, "kept", "landed") == {
+        OTHER_SOURCE: (1, 0),
+        SOURCE: (0, 1),
+    }
+    assert len(resumed.requests) == 2
+    assert filled.pinned and declared.read_bytes() != pinned_before
+    assert TierFile.model_validate(
+        yaml.safe_load(declared.read_bytes())
+    ).continuations == spec_of(changed)
+    assert specs_of(tier) == dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(changed))
+
+
+@pytest.mark.parametrize(
+    ("under_changed", "expected", "pins"),
+    [
+        (False, {OTHER_SOURCE: (0, 1), SOURCE: (1, 0)}, False),
+        (True, {OTHER_SOURCE: (1, 0), SOURCE: (0, 1)}, True),
+    ],
+    ids=["under the old pin", "under the new prompts"],
+)
+def test_a_rerun_from_another_work_folder_reads_what_each_table_says_of_itself(
+    tmp_path: Path,
+    under_changed: bool,
+    expected: dict[str, tuple[int, int]],
+    pins: bool,
+) -> None:
+    """After an interrupted upgrade, a rerun given another --work reads each table's own spec: under the old pin the rewritten source regenerates, under the new prompts it is kept with no call, and no work folder holds anything of it.
+
+    What would drift silently: a rewritten table passing as standing under the pin once a
+    record outside it, keyed by the tier's name and the source, is out of reach.
+    """
+
+    tier = two_source_tier(tmp_path / "public")
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    continue_tier(options_of(tier, path, StandIn(prompts), tmp_path / "work"))
+    changed, changed_path = changed_prompts(tmp_path)
+    restamped(table_of(tier, OTHER_SOURCE), spec_of(changed))
+    used, used_path = (changed, changed_path) if under_changed else (prompts, path)
+    stand_in = StandIn(used)
+
+    filled = continue_tier(options_of(tier, used_path, stand_in, tmp_path / "work-2"))
+
+    assert by_source(filled.outcomes, "kept", "landed") == expected
+    assert (len(stand_in.requests), filled.pinned) == (2, pins)
+    assert specs_of(tier) == dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(used))
+    assert records_outside_reports(tmp_path) == []
+
+
+def test_two_tiers_of_one_name_over_one_work_folder_share_nothing_of_their_specs(
+    tmp_path: Path,
+) -> None:
+    """Two scratch tiers both named public, the first mid-upgrade, filled over one work folder: the second pays for its own sessions and pins its own tier.yaml, the first's tables untouched, since each table alone says what it stands under.
+
+    What would drift silently: a record under the work folder, keyed by the tier's name and the
+    source, standing for another tier's table.
+    """
+
+    work = tmp_path / "work"
+    first = two_source_tier(tmp_path / "a" / "public")
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    continue_tier(options_of(first, path, StandIn(prompts), work))
+    changed, changed_path = changed_prompts(tmp_path)
+    restamped(table_of(first, OTHER_SOURCE), spec_of(changed))
+    before = [table_of(first, name).read_bytes() for name in (SOURCE, OTHER_SOURCE)]
+    second = two_source_tier(tmp_path / "b" / "public")
+    stand_in = StandIn(changed)
+
+    filled = continue_tier(options_of(second, changed_path, stand_in, work))
+
+    assert by_source(filled.outcomes, "kept", "landed") == {
+        OTHER_SOURCE: (0, 1),
+        SOURCE: (0, 1),
+    }
+    assert (len(stand_in.requests), filled.pinned) == (4, True)
+    assert [
+        table_of(first, name).read_bytes() for name in (SOURCE, OTHER_SOURCE)
+    ] == before
+    assert specs_of(first) == {SOURCE: spec_of(prompts), OTHER_SOURCE: spec_of(changed)}
+    assert specs_of(second) == dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(changed))
+    assert records_outside_reports(work) == []
+
+
+def test_after_a_fill_every_table_that_exists_says_the_run_s_spec_an_emptied_source_s_included(
+    tmp_path: Path,
+) -> None:
+    """After a fill under a spec every continuations table that exists says that spec, the rows it holds or none: a source emptied between two fills keeps an empty table under the spec, which an upgrade restamps with the new spec as it pins it.
+
+    What would drift silently: an empty table left under the old spec while the other source
+    advanced the pin, root check then naming it as standing under a spec tier.yaml does not pin.
+    """
+
+    tier = two_source_tier(tmp_path / "public")
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    assert continue_tier(options_of(tier, path, StandIn(prompts), work)).pinned
+    write_rows(tier.path / "sources" / OTHER_SOURCE / SESSIONS_FILE, SESSIONS_TABLE, [])
+
+    emptied = continue_tier(options_of(tier, path, StandIn(prompts), work))
+
+    assert by_source(emptied.outcomes, "kept", "landed") == {
+        OTHER_SOURCE: (0, 0),
+        SOURCE: (1, 0),
+    }
+    assert (rows_at(tier, OTHER_SOURCE), specs_of(tier)) == (
+        {},
+        dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(prompts)),
+    )
+
+    changed, changed_path = changed_prompts(tmp_path)
+    upgraded = continue_tier(options_of(tier, changed_path, StandIn(changed), work))
+    again = continue_tier(options_of(tier, changed_path, StandIn(changed), work))
+
+    assert by_source(upgraded.outcomes, "kept", "landed") == {
+        OTHER_SOURCE: (0, 0),
+        SOURCE: (0, 1),
+    }
+    assert (upgraded.pinned, again.pinned) == (True, False)
+    assert (rows_at(tier, OTHER_SOURCE), specs_of(tier)) == (
+        {},
+        dict.fromkeys((SOURCE, OTHER_SOURCE), spec_of(changed)),
+    )
+
+
+def test_a_single_source_emptied_then_upgraded_pins_the_spec_its_empty_table_says(
+    tmp_path: Path,
+) -> None:
+    """tier.yaml pins a spec exactly when every table says it, a table of no rows counting as saying it: a tier of one source, filled, emptied and filled again under A, then run under B, ends with an empty table and tier.yaml both saying B after one run.
+
+    What would drift silently: the pin withheld for a run that landed no row while the empty
+    table took the new spec, root check red after two successful runs with no source to advance
+    the pin.
+    """
+
+    only = session(
+        [("user", "Fix the pager."), ("assistant", "Fixed.")], "claude-opus-4-5"
+    )
+    tier = tier_at(tmp_path / "public", [only])
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    assert continue_tier(options_of(tier, path, StandIn(prompts), work)).pinned
+    write_rows(tier.path / "sources" / SOURCE / SESSIONS_FILE, SESSIONS_TABLE, [])
+    emptied = continue_tier(options_of(tier, path, StandIn(prompts), work))
+    changed, changed_path = changed_prompts(tmp_path)
+    declared = tier.path / TIER_FILE
+
+    upgraded = continue_tier(options_of(tier, changed_path, StandIn(changed), work))
+    again = continue_tier(options_of(tier, changed_path, StandIn(changed), work))
+
+    assert (emptied.pinned, upgraded.pinned, again.pinned) == (False, True, False)
+    assert rows_at(tier) == {}
+    assert fill.spec_under(table_of(tier, SOURCE)) == spec_of(changed)
+    assert TierFile.model_validate(
+        yaml.safe_load(declared.read_bytes())
+    ).continuations == spec_of(changed)
+
+
+def test_a_source_whose_one_session_is_held_on_every_run_never_gets_a_table(
+    tmp_path: Path,
+) -> None:
+    """An absent table stays absent: a source whose one session the stages hold on every run, under the first prompts and through an upgrade, has no continuations table written, empty or otherwise, while the other source's table says each run's spec."""
+
+    first = session(
+        [("user", "Fix the pager."), ("assistant", "Fixed.")], "claude-opus-4-5"
+    )
+    failing = session(
+        [("user", "Fix the reader. [fail]"), ("assistant", "Fixed.")],
+        "claude-opus-4-5",
+        OTHER_SOURCE,
+        "session-0002",
+    )
+    tier = tier_at(tmp_path / "public", [first, failing])
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    changed, changed_path = changed_prompts(tmp_path)
+
+    filled = continue_tier(options_of(tier, path, StandIn(prompts), work))
+    upgraded = continue_tier(options_of(tier, changed_path, StandIn(changed), work))
+
+    for each in (filled, upgraded):
+        assert by_source(each.outcomes, "held", "landed") == {
+            OTHER_SOURCE: (1, 0),
+            SOURCE: (0, 1),
+        }
+        assert each.pinned
+    assert not table_of(tier, OTHER_SOURCE).exists()
+    assert fill.spec_under(table_of(tier, SOURCE)) == spec_of(changed)
 
 
 def test_two_rows_of_one_hash_under_two_source_ids_are_held_by_their_own_rows(
@@ -1252,28 +1577,37 @@ def test_the_command_prints_one_line_per_source_then_the_tier_file_and_the_probl
     code, out, err = run(line, capsys)
 
     assert code == 1
-    assert out == [
-        f"{OTHER_SOURCE}: 0 session(s), 0 kept, 0 landed, 0 held, 0 call(s)",
-        f"{SOURCE}: 2 session(s), 0 kept, 1 landed, 1 held, 3 call(s)",
-        "tier.yaml: continuations pinned",
+    # A source with no sessions file is a source the run did not read, so the pin waits like it does for a refused table.
+    unread = f"{OTHER_SOURCE}: 0 session(s), 0 kept, 0 landed, 0 held, 0 call(s)"
+    problems = in_listing_order(
+        {
+            OTHER_SOURCE: f"{OTHER_SOURCE}: no sessions file",
+            SOURCE: f"{SOURCE}/{table_row(sessions, failing)}: stage 1, checkpoint 1: {FAILED}",
+        }
+    )
+    assert apart_from_counts(out) == [
+        *in_listing_order(
+            {
+                OTHER_SOURCE: unread,
+                SOURCE: f"{SOURCE}: 2 session(s), 0 kept, 1 landed, 1 held, 3 call(s)",
+            }
+        ),
+        "tier.yaml: continuations unchanged",
     ]
-    assert err == [
-        f"{OTHER_SOURCE}: no sessions file",
-        f"{SOURCE}/{table_row(sessions, failing)}: stage 1, checkpoint 1: {FAILED}",
-        f"2 problem(s) under {tier.path}",
-    ]
+    assert err == [*problems, f"2 problem(s) under {tier.path}"]
 
     code, out, err = run(line, capsys)
     assert code == 1
-    assert out[1:] == [
-        f"{SOURCE}: 2 session(s), 1 kept, 0 landed, 1 held, 1 call(s)",
+    assert apart_from_counts(out) == [
+        *in_listing_order(
+            {
+                OTHER_SOURCE: unread,
+                SOURCE: f"{SOURCE}: 2 session(s), 1 kept, 0 landed, 1 held, 1 call(s)",
+            }
+        ),
         "tier.yaml: continuations unchanged",
     ]
-    assert err == [
-        f"{OTHER_SOURCE}: no sessions file",
-        f"{SOURCE}/{table_row(sessions, failing)}: stage 1, checkpoint 1: {FAILED}",
-        f"2 problem(s) under {tier.path}",
-    ]
+    assert err == [*problems, f"2 problem(s) under {tier.path}"]
 
 
 def test_the_line_ends_with_the_retried_calls_by_kind_in_the_flags_order_and_the_fill_carries_the_mapping(
@@ -1318,7 +1652,7 @@ def test_the_line_ends_with_the_retried_calls_by_kind_in_the_flags_order_and_the
     calls = len(refused) + len(scripts)
     by_kind = {kind: refused.count(kind) for kind in ("429", "5xx", "connection")}
     assert (code, err) == (0, [])
-    assert out == [
+    assert apart_from_counts(out) == [
         (
             f"{SOURCE}: {len(sessions)} session(s), 0 kept, {len(sessions)} landed, "
             f"0 held, {calls} call(s), {len(refused)} retried (429 {by_kind['429']}, "
@@ -1363,12 +1697,12 @@ def test_a_held_sessions_spent_retries_count_in_the_mapping_and_the_call_that_fa
         "stage 1, checkpoint 1: the route failed the request after "
         f"{len(refusals)} call(s): status 503"
     )
-    assert out == [
+    assert apart_from_counts(out) == [
         (
             f"{SOURCE}: 1 session(s), 0 kept, 0 landed, 1 held, {len(refusals)} call(s), "
             f"{len(retried)} retried (5xx {retried.count('5xx')})"
         ),
-        "tier.yaml: continuations unchanged",
+        "tier.yaml: continuations pinned",
     ]
     assert (code, err) == (
         1,
@@ -1568,7 +1902,10 @@ def test_the_real_ask_posts_the_messages_and_reads_the_reply_or_its_lack(
     assert second == fill.NoAnswer(
         "the route failed the request after 1 call(s): status 503", 1, {}
     )
-    assert third == fill.NoAnswer(f"{NO_TEXT} (stop stop; blocks: none)", 1, {})
+    # The empty reply is answered and counted: a post of the report, no checkpoint.
+    assert third == fill.NoAnswer(
+        f"{NO_TEXT} (stop stop; blocks: none)", 1, {}, input_tokens=3, answered=True
+    )
     assert body_of(route.sent[0])["messages"] == [dict(m) for m in messages]
     assert body_of(route.sent[0])["model"] == "stand-in-model"
 
@@ -1798,14 +2135,29 @@ def test_a_reply_with_no_text_says_its_stop_word_and_the_block_kinds_it_held(
     tools, capped, refused, unnamed = asked_over(route, 4)
     (function_call,) = asked_over(responses, endpoint=RESPONSES_ENDPOINT)
 
+    # Each is a reply the provider returned and counted, so each is an answered post with its prompt count, the checkpoint alone withheld.
     assert tools == fill.NoAnswer(
-        f"{NO_TEXT} (stop tool_calls; blocks: tool calls 3)", 1, {}
+        f"{NO_TEXT} (stop tool_calls; blocks: tool calls 3)",
+        1,
+        {},
+        input_tokens=3,
+        answered=True,
     )
-    assert capped == fill.NoAnswer(f"{NO_TEXT} (stop length; blocks: none)", 1, {})
-    assert refused == fill.NoAnswer(f"{NO_TEXT} (stop stop; blocks: refusal)", 1, {})
-    assert unnamed == fill.NoAnswer(f"{NO_TEXT} (no stop word; blocks: none)", 1, {})
+    assert capped == fill.NoAnswer(
+        f"{NO_TEXT} (stop length; blocks: none)", 1, {}, input_tokens=3, answered=True
+    )
+    assert refused == fill.NoAnswer(
+        f"{NO_TEXT} (stop stop; blocks: refusal)", 1, {}, input_tokens=3, answered=True
+    )
+    assert unnamed == fill.NoAnswer(
+        f"{NO_TEXT} (no stop word; blocks: none)", 1, {}, input_tokens=3, answered=True
+    )
     assert function_call == fill.NoAnswer(
-        f"{NO_TEXT} (stop completed; blocks: tool calls 1)", 1, {}
+        f"{NO_TEXT} (stop completed; blocks: tool calls 1)",
+        1,
+        {},
+        input_tokens=3,
+        answered=True,
     )
 
 
@@ -1944,7 +2296,7 @@ def test_a_held_record_and_the_problem_line_carry_the_routes_first_line(
     for value in (PLANTED_NAME, PLANTED_EMAIL, spaced, tabbed, "wrote it"):
         assert value not in records
         assert value not in printed
-    assert (filled.outcomes[0].held, filled.pinned) == (11, False)
+    assert (filled.outcomes[0].held, filled.pinned) == (11, True)
 
 
 def test_the_fills_stop_handler_sets_the_stop_before_the_conventions_raise() -> None:

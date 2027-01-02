@@ -64,8 +64,8 @@ SESSIONS_TABLES = f"{SOURCE_FOLDERS}/{SESSIONS_FILE}"
 TASKS_TABLES = f"{SOURCE_FOLDERS}/{TASKS_FILE}"
 
 
-# The survey's three facts of a session by the row's field names, held by the record's own values as the session model is.
-SURVEY_FIELDS = ("domain", "task_kind", "language")
+# The survey's facts of a session the row keeps, by the row's field names, held by the record's own values as the session model is.
+SURVEY_FIELDS = ("domain", "task_kind")
 
 
 # The derived fields whose figure is a stored value, the record's own dropped counts summed: a mismatch names the field alone, as it does a boolean, so a planted count reaches no line.
@@ -138,7 +138,6 @@ class Known:
     session_model: str | None
     domain: str | None
     task_kind: str
-    language: str
     derived: Derived
 
 
@@ -226,7 +225,6 @@ def known_of_row(row: SessionRow) -> Known:
         session_model=row.session_model,
         domain=row.domain,
         task_kind=row.task_kind,
-        language=row.language,
         derived=derived_in(row),
     )
 

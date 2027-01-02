@@ -76,7 +76,7 @@ SECOND = session_row(
 # One tier.yaml the contract accepts, which each refusal case below changes in one place.
 TIER = {
     **TIER_DOCUMENT,
-    "embedder": {"endpoint": "example", "model": "example-embedder"},
+    "embedder": "example-embedder",
     "near_duplicate": 0.9,
 }
 
@@ -250,7 +250,7 @@ def retired_input_row(public: Path) -> None:
 def other_embedder(public: Path) -> None:
     """The tier file naming an embedder no file has rows for."""
 
-    tier_file_at(public, "example:other-embedder", 0.9)
+    tier_file_at(public, "other-embedder", 0.9)
 
 
 def unnamed_embedder(public: Path) -> None:
@@ -403,7 +403,7 @@ TASK_AT = f"{SOURCE}/embeddings.parquet row 1"
             ],
         ),
         (
-            personal_rows({REWORDED.session_sha256: AXES[0]}, "example:other-embedder"),
+            personal_rows({REWORDED.session_sha256: AXES[0]}, "other-embedder"),
             [],
             UNCHECKED_UNDER.format(reason="no rows there"),
             TIER_LINE,

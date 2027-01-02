@@ -54,6 +54,7 @@ from thirdviewbench.client import (
 )
 from thirdviewbench.contracts.continuations import (
     ContinuePrompts,
+    ContinueReport,
     HeldContinuation,
 )
 from thirdviewbench.contracts.refusal import Given
@@ -136,8 +137,6 @@ def test_a_text_carrying_a_configured_credential_is_held_at_the_row_the_record_a
         up_to_tokens=30,
         text=f"Summary: the key is {KEY_VARIABLE}.",
         tokens=6,
-        posted_tokens=40,
-        provider_tokens=None,
     )
     cut = fill.clean_record(
         record.model_copy(update={"checkpoints": [point], "rejected": f"x {TOKEN} y"}),
@@ -265,7 +264,14 @@ def test_a_credential_the_route_echoes_never_leaves_in_a_line_and_a_needle_stop_
         for record in sorted((work / tier.path.name).rglob("*.json"))
     )
     printed = "\n".join(filled.outcomes[0].problems)
-    assert records.count("session_sha256") == 7
+    report = ContinueReport.model_validate_json(
+        (work / tier.path.name / filled.report).read_bytes()
+    )
+    # The three replies the route returned with no text are posts of the report, the provider's count on each; the failed statuses are none.
+    assert [(post.session_sha256, post.provider) for post in report.posts] == [
+        (row.session_sha256, 3) for row in (fourth, fifth, seventh)
+    ]
+    assert records.count("session_sha256") == len(sessions) + len(report.posts)
     for value in (TOKEN, KEY_VARIABLE, PLANTED_HANDLE, "is the key"):
         assert value not in records
         assert value not in printed
@@ -351,7 +357,13 @@ def test_the_credential_set_is_the_key_the_two_names_and_the_listed_headers_whol
     assert named == fill.NoAnswer(
         f"{FAILED_AFTER_ONE}: status 400: {CREDENTIAL_SAID}", 1, {}
     )
-    assert stopped == fill.NoAnswer(f"{NO_TEXT} (stop tool_calls; blocks: none)", 1, {})
+    assert stopped == fill.NoAnswer(
+        f"{NO_TEXT} (stop tool_calls; blocks: none)",
+        1,
+        {},
+        input_tokens=3,
+        answered=True,
+    )
     assert fill.clean_line("row 1: one line", None, frozenset({"line"})) is None
     assert (
         withheld(
@@ -415,15 +427,13 @@ def test_a_header_value_is_a_credential_by_its_header_name_never_by_its_shape(
         up_to_tokens=30,
         text=f"Summary: sent {value}.",
         tokens=6,
-        posted_tokens=40,
-        provider_tokens=None,
     )
     held = HeldContinuation(
         source=row.source,
         session_sha256=row.session_sha256,
         style="claude-code",
-        compactor_model=f"{CLAUDE.endpoint}:{CLAUDE.id}",
-        reviewer_model=f"{CLAUDE.endpoint}:{CLAUDE.id}",
+        compactor_model=CLAUDE.id,
+        reviewer_model=CLAUDE.id,
         reason="stage 1, checkpoint 1: the check refused the text",
         checkpoints=[point],
         rejected=f"Draft: sent {value}.",
@@ -478,7 +488,7 @@ def test_a_line_no_replacement_clears_is_not_printed_and_the_maker_text_is_empty
         [
             str(tier.path),
             "--compactors",
-            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            str(CLAUDE),
             "--prompts",
             str(prompts),
             "--work",
@@ -522,7 +532,7 @@ def test_a_needle_file_refusal_is_held_to_the_credentials_read_before_it(
         [
             str(tier.path),
             "--compactors",
-            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            str(CLAUDE),
             "--prompts",
             str(prompts),
             "--work",
@@ -558,7 +568,7 @@ def test_a_needle_file_that_is_absent_is_refused_through_the_checked_printer(
     argv = [
         str(tier.path),
         "--compactors",
-        f"{CLAUDE.endpoint}:{CLAUDE.id}",
+        str(CLAUDE),
         "--prompts",
         str(prompts),
         "--work",
@@ -625,7 +635,7 @@ def test_the_interruption_notice_passes_the_commands_printer(
             "continue",
             str(tier.path),
             "--compactors",
-            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            str(CLAUDE),
             "--prompts",
             str(prompts),
             "--work",

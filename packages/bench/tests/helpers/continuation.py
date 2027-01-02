@@ -36,11 +36,12 @@ import os
 import re
 import signal
 import threading
-from collections.abc import AsyncGenerator, Collection, Mapping, Sequence
+from collections.abc import AsyncGenerator, Collection, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
+from typing import Protocol
 
 import httpx2
 import pytest
@@ -71,6 +72,7 @@ from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.cli import build_parser
 from thirdviewbench.client import client_of
 from thirdviewbench.contracts.continuations import (
+    NONE_REPORTED,
     ContinuePrompts,
     HeldContinuation,
 )
@@ -107,6 +109,7 @@ from thirdviewbench.data.build.continuations.continuations import (
     ContinueOptions,
     asked,
 )
+from thirdviewbench.data.build.continuations.count_ratios import RATIO_LINE
 from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
@@ -236,7 +239,7 @@ class StandIn:
         if "[key]" in text:
             lines.append(KEY_LINE)
 
-        reported = None if "[no usage]" in text else REPORTED_TOKENS
+        reported = NONE_REPORTED if "[no usage]" in text else REPORTED_TOKENS
 
         return Answer("\n".join(lines) + "\n", 1, {}, input_tokens=reported)
 
@@ -415,7 +418,6 @@ def session(
             "session_model": session_model,
             "domain": None,
             "task_kind": "session",
-            "language": "en",
             "tokens": sum(turn.tokens for turn in turns_of(messages, counter)),
             "turns": len(messages),
             "human_turns": sum(each.kind == "human" for each in messages),
@@ -642,3 +644,37 @@ def asked_over(
     assert all(isinstance(answer, fill.NoAnswer) for answer in answers)
 
     return [answer for answer in answers if isinstance(answer, fill.NoAnswer)]
+
+
+def apart_from_counts(out: list[str]) -> list[str]:
+    """The command's stdout less the count ratio lines and the report's line, which test_root_continue_counts pins: the source lines and tier.yaml's, what the pins here read."""
+
+    return [
+        line
+        for line in out
+        if not line.startswith((f"{RATIO_LINE}:", "report: continue-"))
+    ]
+
+
+class Sourced(Protocol):
+    """An outcome of a fill over one source, by the source's name."""
+
+    @property
+    def source(self) -> str: ...
+
+
+def in_listing_order(lines: Mapping[str, str]) -> list[str]:
+    """The lines by source as a command prints them, in the listing's order, the names' POSIX sort, which no pin fixes."""
+
+    return [lines[name] for name in sorted(lines)]
+
+
+def by_source(
+    outcomes: Iterable[Sourced], *fields: str
+) -> dict[str, tuple[object, ...]]:
+    """Each source's outcome by the fields named, keyed by the source: the listing's order is the names' POSIX sort, which no pin fixes."""
+
+    return {
+        outcome.source: tuple(getattr(outcome, field) for field in fields)
+        for outcome in outcomes
+    }

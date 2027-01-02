@@ -220,7 +220,6 @@ def test_the_written_tier_holds_the_builds_own_rows_and_the_report_names_its_fil
         "session_model": None,
         "domain": None,
         "task_kind": "chat",
-        "language": "en",
         "tokens": 136,
         "tool_outputs_truncated": 0,
         "tokens_dropped": 0,
@@ -297,14 +296,12 @@ def test_the_written_tier_holds_the_builds_own_rows_and_the_report_names_its_fil
         declared.drafted_truncation,
     ) == (7, "o200k_base", REFERENCE, REFERENCE)
     assert (
-        declared.calibration_sha256,
         declared.embedder,
         declared.near_duplicate,
         declared.continuations,
         declared.splits,
         declared.selection,
-        declared.queues_sha256,
-    ) == (None, None, None, None, {}, None, None)
+    ) == (None, None, None, {}, None)
     assert files["tier.yaml"] == tier_file_bytes()
 
     source = Source.model_validate(yaml.safe_load(files[f"sources/{CHAT}/source.yaml"]))
@@ -349,10 +346,9 @@ def test_a_research_session_carries_its_domain_to_its_row(
     assert out[2].startswith("source 3 of 3: 1 session(s) written")
     root = tmp_path / "data" / "public"
     (row,) = sessions_of(root, RESEARCH["name"])
-    assert (row.domain, row.task_kind, row.language, row.session_model) == (
+    assert (row.domain, row.task_kind, row.session_model) == (
         "physics",
         "session",
-        "en",
         "example-model",
     )
     assert [row.domain for row in sessions_of(root, AGENT)] == [None, None, None]

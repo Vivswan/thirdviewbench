@@ -161,7 +161,6 @@ def row_of(record: BuildRecord, counter: Counter, truncation: Truncation) -> Ses
             "session_model": record.session_model,
             "domain": record.domain,
             "task_kind": record.task_kind,
-            "language": record.language,
             **asdict(derived_of(messages, counter)),
             "messages": lean,
         },

@@ -183,10 +183,16 @@ class Outcome:
 
 @dataclass(frozen=True)
 class Facts:
-    """One session as the gates read its row, the messages dropped once the contract held the row to them: the source folder the file sits under, the row's position in it, from one, and its fields."""
+    """One session as the gates read its row, the messages dropped once the contract held the row to them.
+
+    The source folder the file sits under, the row's position in it, from one, where the store
+    fetches the row back by, its row group and offset from zero, and its fields.
+    """
 
     folder: Listed
     number: int
+    group: int
+    offset: int
     source: str
     session_sha256: SessionId
     source_id: str

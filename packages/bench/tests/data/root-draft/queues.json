@@ -2,7 +2,7 @@
   "version": 1,
   "algorithm": "farthest_first",
   "cap": 1.0,
-  "embedder": "example:embedder-model",
+  "embedder": "embedder-model",
   "shortlist": "0000000000000000000000000000000000000000000000000000000000000000",
   "check_reports": {
     "personal": "0000000000000000000000000000000000000000000000000000000000000000"

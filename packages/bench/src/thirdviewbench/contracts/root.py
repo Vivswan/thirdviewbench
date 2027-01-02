@@ -240,12 +240,8 @@ GroupName = Annotated[str, Field(pattern=rf"^{GROUP_NAME}$"), TEXT_RULE]
 MODEL_ID = r"[^\s\x00-\x1f\x7f]+"
 ModelId = Annotated[str, Field(pattern=rf"^{MODEL_ID}$"), TEXT_RULE]
 
-# A model under its group as the embeddings rows carry it, NAME:model: the group's name, a colon and the id, which may hold colons of its own.
+# A model under its group as a run's and a score's records carry it, NAME:model: the group's name, a colon and the id, which may hold colons of its own. The store's tables carry the ModelId alone, the group being the flag's.
 GroupedId = Annotated[str, Field(pattern=rf"^{GROUP_NAME}:{MODEL_ID}$"), TEXT_RULE]
-
-# The marker a grouped embeddings store carries in its Parquet schema metadata: the rows' model is NAME:model. A store without it is refused.
-EMBEDDINGS_FORM_KEY = b"thirdviewbench.model"
-EMBEDDINGS_FORM = b"NAME:model"
 
 
 # A count, strict as the tier's seed is: lax mode reads true and "2" as integers while the schema says integer.
@@ -325,7 +321,7 @@ class Cap(Contract):
 
     A row's ratio is the largest measured among posts at or above a tenth of its limit, the
     floor, where the cap binds; the largest ratio overall and the largest provider count seen
-    are root check's line to print.
+    are root continue's closing line to print.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -352,8 +348,8 @@ class Cap(Contract):
         """The tier count from which a post's ratio may set the row's, a tenth of the limit, where the cap binds.
 
         A row's ratio is the largest measured among posts at or above a tenth of its limit; a post
-        below the floor reaches the limit only at a ratio above 10, which root check's largest
-        provider count shows.
+        below the floor reaches the limit only at a ratio above 10, which root continue's
+        largest provider count shows.
         """
 
         return self.limit // 10
@@ -465,7 +461,6 @@ class TierReason(Reason):
     )
     NULL_REQUIRED = "is null: give it a value"
     EMBEDDER_ALONE = "comes with the near-duplicate cosine, or neither comes"
-    QUEUES_APART = "names another queues artifact than the tier's queues_sha256"
     SPLIT_AGAIN = "names a trajectory again"
     SPLIT_SHARED = "names a trajectory another split names"
     PUBLIC_UNLISTED_LICENSE = "is public under a license outside the allow list"
@@ -495,7 +490,11 @@ def style_of(session_model: str | None) -> Style:
 
 
 def cap_key(model_id: str) -> str | None:
-    """The WINDOW_CAPS key the model matches: the id as the endpoint knows it, else its last slash segment, which a gateway's provider prefix sits before; None for a model the table lacks."""
+    """The WINDOW_CAPS key the model matches: the id as the endpoint knows it, else its last slash segment, which a gateway's provider prefix sits before; None for a model the table lacks.
+
+    The slash segment is part of the route's own id, never an endpoint group's name: a stored
+    model id carries no group, so no colon is partitioned off here.
+    """
 
     if model_id in WINDOW_CAPS:
         return model_id
@@ -541,11 +540,11 @@ def window_cap(model_id: str) -> int | None:
     1.78; claude's Latin-script text 1.38 to 1.84 against the row's 2.14 on Kannada or Bengali
     text), so a lower figure is a new measurement on the row, never a guess, and a larger
     measurement at or above the floor tomorrow changes that row's figure and source alone; the
-    largest ratio overall and the largest provider count seen are root check's continuations line
+    largest ratio overall and the largest provider count seen are root continue's closing line
     to print beside each row's figure, red on a floored ratio over the row's or a count over the
     limit on a post the window admits. A model with no measurement is capped at its limit alone,
     and the provider's own refusal holds the session as before. A route that posts a token window
-    takes its cap through Compactor or this function, and root check's continuations line reads
+    takes its cap through Compactor or this function, and root continue's closing line reads
     each row through cap_key; no other place reads the table.
     """
 
@@ -885,7 +884,7 @@ type QueryKind = Literal["normal", "full_detail"]
 
 
 class ModelRef(Contract):
-    """One model with the reasoning effort it ran under: a drafter in the record, and the shape a model author adds its kind to."""
+    """One model with the reasoning effort it ran under: a drafter in the drafting record, and the shape a model author adds its kind to."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -904,14 +903,6 @@ class Model(ModelRef):
         # Ajv reads patternProperties as a shape for matching keys and lets any other key through, so the map is closed.
         json_schema_extra={"additionalProperties": False},
         description="Per scorer, by its id as its provider names it, the score that kept the text; never empty.",
-    )
-
-
-class Drafter(ModelRef):
-    """A drafter in the drafting record: the model with its effort and the endpoint group its calls went through, so two groups serving one id stay two entries."""
-
-    endpoint: GroupName = Field(
-        description="The endpoint group the drafter's calls went through, by the name --endpoint gave it, never its URL or key."
     )
 
 
@@ -955,12 +946,16 @@ class Thresholds(Contract):
 
 
 class Drafting(Contract):
-    """How a tier's model-drafted queries and facts were drafted, once per tier: the drafters, the models that scored each candidate against the session, the embedding model that de-duplicated them top down, and the cutoffs."""
+    """How a tier's model-drafted queries and facts were drafted, once per tier: the drafters, the models that scored each candidate against the session, the embedding model that de-duplicated them top down, and the cutoffs.
+
+    The endpoint group a call went through is the run's flag, named in no record here: a
+    published tier carries what the benchmark reads, not the operator's group names.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    drafters: Annotated[list[Drafter], Strict(), Field(min_length=1)] = Field(
-        description="The models that wrote candidates, in order, each on the endpoint group its calls went through."
+    drafters: Annotated[list[ModelRef], Strict(), Field(min_length=1)] = Field(
+        description="The models that wrote candidates, in order, each with its effort, once however many groups served its id."
     )
     scorers: Annotated[list[ModelId], Strict(), Field(min_length=1)] = Field(
         description="The scoring models' ids, in order, the keys a model author's scores carry."
@@ -1122,26 +1117,8 @@ class Truncation(Contract):
         )
 
 
-class Embedder(Contract):
-    """The embedding model a tier's near-duplicate check ran under: the endpoint group its rows were filled through, by name, and the id the route was asked, the two fields the rows carry as NAME:model."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    endpoint: GroupName = Field(
-        description="The endpoint group, by the name --endpoint gave it, never its URL or key."
-    )
-    model: ModelId = Field(
-        description="The embedding model's id, as the route names it."
-    )
-
-    def grouped(self) -> str:
-        """The embedder as the rows carry it, NAME:model."""
-
-        return f"{self.endpoint}:{self.model}"
-
-
 class CompactionPrompt(Contract):
-    """One style's compaction prompt as tier.yaml pins it: the harness product and version the prompt was edited from, and the sha256 of the edited text, which every continuation row of the style names as its prompt_sha256."""
+    """One style's compaction prompt as tier.yaml pins it: the harness product and version the prompt was edited from, and the sha256 of the edited text, the one record of what the style's continuations were written under."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1152,7 +1129,7 @@ class CompactionPrompt(Contract):
         description="The product's version the prompt was taken from, as the product spells it."
     )
     sha256: Hash = Field(
-        description="The sha256 of the edited prompt's text, what a continuation row of the style names as its prompt_sha256."
+        description="The sha256 of the edited prompt's text, which root continue holds the style's rows current by."
     )
 
 
@@ -1168,7 +1145,7 @@ class ContinuationSpec(Contract):
         description="Per style, the compaction prompt the continuations of that style were written under; every style of the closed set has its entry.",
     )
     reviewer_prompt_sha256: Hash = Field(
-        description="The sha256 of the reviewer prompt's text, the second stage every continuation passed, one for every style, which every continuation row names as its reviewer_prompt_sha256."
+        description="The sha256 of the reviewer prompt's text, the second stage every continuation passed, one for every style."
     )
 
 

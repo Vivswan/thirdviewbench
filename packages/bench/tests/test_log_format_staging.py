@@ -41,6 +41,7 @@ from thirdviewbench.data.build.draft.staging import (
     NO_PATTERNS,
     NO_SCRUB_LIST,
     NO_SOURCES,
+    UNKNOWN_LANGUAGE,
 )
 from thirdviewbench.readers.adapters import ADAPTERS, NO_STOP_REASONS, Adapter
 from thirdviewbench.readers.relay_patterns import read_patterns
@@ -101,10 +102,11 @@ def test_the_draft_reads_every_staged_session_under_its_stored_id_with_the_model
             assert drafted.session_model == row.session_model
             assert drafted.source == expected[drafted.source_id].source
             assert [lean_message(m) for m in drafted.messages] == row.messages
+            # The tier stores no language, so a staged run carries the survey's word for one it does not know.
             assert (drafted.domain, drafted.task_kind, drafted.language) == (
                 row.domain,
                 row.task_kind,
-                row.language,
+                UNKNOWN_LANGUAGE,
             )
     assert written["chat-0001"].session_model is None
 

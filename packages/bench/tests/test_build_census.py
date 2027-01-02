@@ -56,7 +56,7 @@ def test_the_census_reads_the_build_package_with_its_command_module() -> None:
 def test_the_taint_reads_the_contracts_fields_by_type_and_the_listing_as_the_operators_tree() -> (
     None
 ):
-    """A known record's field is read by its own type, a figure and a Literal clean, a str text, a tier file's embedder a record; the listing's own path and name are clean; an unknown root's attribute is text when any record has such a str field."""
+    """A known record's field is read by its own type, a figure and a Literal clean, a str text, a tier file's embedder text; the listing's own path and name are clean; an unknown root's attribute is text when any record has such a str field."""
 
     named = shared_names(models())
     rows = [models()[(f"{contracts.__name__}.store", "EmbeddingRow")]]
@@ -66,10 +66,7 @@ def test_the_taint_reads_the_contracts_fields_by_type_and_the_listing_as_the_ope
     assert [field_shape(row, "session_sha256") for row in rows] == [None]
     assert field_shape(problem, "name") is None
     assert field_shape(problem, "detail") is None
-    assert field_shape(named["TierFile"], "embedder") == (
-        "model",
-        named["Embedder"],
-    )
+    assert field_shape(named["TierFile"], "embedder") == TEXT
     assert field_shape(named["Kept"], "source") == TEXT
     assert field_shape(named["Kept"], "session_sha256") is None
     assert field_shape(named["Tier"], "declared") == ("model", named["TierFile"])

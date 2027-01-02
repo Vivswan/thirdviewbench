@@ -1,1 +1,1 @@
-"""The continue command: each session without a current row continued through the two stages, and one session's rolling windows compacted."""
+"""The continue command: each session without a current row continued through the two stages, one session's rolling windows compacted, and the count ratios, the provider's prompt counts over the tier's, reported per compactor."""

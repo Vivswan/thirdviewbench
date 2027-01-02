@@ -1,10 +1,21 @@
 """The fill of a tier's continuations files: per source, each session without a current row is continued through the two stages and continuations.parquet is rewritten whole; tier.yaml then pins the spec.
 
-A row is current when stale_fields names none of its fields, the one reading root check's
-continuations gate holds every row to as well: its style the session model's, its two prompt
-hashes the given file's and its facts hash the trajectory's. The row's session is the hash of the
-messages it summarises, so a row over other messages is another session's by construction and no
-field is read for it. Every other session is continued again, under the compactor of its family
+A row is current when stale_fields names none of its fields: its style the session model's, and
+its style's prompt and the reviewer prompt, as tier.yaml's continuation spec pins them, the given
+file's, compared per style so a changed prompt regenerates that style's rows alone; root check
+holds every row to the style the same way and reads the facts itself. The row's session is the
+hash of the messages it summarises, so a row over other messages is another session's by
+construction and no field is read for it. Each continuations table carries the spec its rows
+were written under in its own Parquet file metadata, so wherever the table is read it says what
+it stands under: an upgrade of the prompts rewrites the sources one by one and pins tier.yaml
+last, a rerun after an interruption reads each table's own spec, root check says when a table
+stands under a spec tier.yaml does not pin or carries none, and no record outside the table
+says anything about it. After a fill under a spec every continuations table of a reconciled
+source that exists says that spec, the rows it holds or none, a skipped source's table keeps
+the spec it had, and an absent table stays absent while the source has no row to write;
+tier.yaml pins a spec exactly when every table says it, a table of no rows counting as saying
+it, so a run that reconciled every source pins and a run that reconciled none, nothing read
+and nothing written, or skipped one, pins nothing. Every other session is continued again, under the compactor of its family
 among --compactors, else one dealt to it by the tier's seed, and under a reviewer of another
 family among --reviewers, else the compactor itself. A session the stages hold back lands no row:
 its reason and what was made go under the work folder as <work>/<tier>/<source>/<session>.json,
@@ -20,7 +31,11 @@ included, a source the run did not read left alone; and they gate the command's 
 printed through the same check. The guarantee is the boundary's: no held record, no row and no
 printed line carries a configured credential or a needle of the run's file, because the one
 writer, the one row maker and the one printer check every string with met(), whatever produced
-the text; how a text was made is no part of it. A credential is matched as written, case and
+the text; how a text was made is no part of it. The run's report, every compaction post's two
+counts as <work>/<tier>/continue-<UTC stamp>.json, goes through the same writer, and the
+command's closing lines read the count ratios off it against the cap table, with a ratio at or
+above a row's floor over the table's figure, or a provider count over the limit on a post the
+window admits, a problem line. A credential is matched as written, case and
 all, as a key is; a text that hides one inside a control sequence or in a decomposed Unicode
 form is a construction no ordinary run produces and is outside this check, recorded. Under no
 needles the fill reads for the credentials alone. tier.yaml gains the continuation spec the
@@ -32,9 +47,10 @@ import hashlib
 import os
 import re
 import threading
-from collections.abc import AsyncGenerator, Callable, Iterable, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import KW_ONLY, dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 from typing import NoReturn
@@ -48,7 +64,9 @@ from thirdviewbench.arguments import GivenFolder, placed_at
 from thirdviewbench.client import client_of
 from thirdviewbench.contracts.continuations import (
     ContinuePrompts,
+    ContinueReport,
     HeldContinuation,
+    MeasuredPost,
     spec_of,
 )
 from thirdviewbench.contracts.location import located
@@ -61,6 +79,7 @@ from thirdviewbench.contracts.root import (
 )
 from thirdviewbench.contracts.store import (
     CONTINUATIONS_FILE,
+    CONTINUATIONS_SPEC_KEY,
     SESSIONS_FILE,
     TASKS_FILE,
     TIER_FILE,
@@ -75,13 +94,16 @@ from thirdviewbench.data.audit.call.chat import (
     Failed,
     Held,
     Posting,
+    Reply,
     Request,
     RetriedKind,
     UnusableReplyError,
+    counted,
     failed_words,
+    loaded,
     no_text_words,
     posted,
-    reply_of,
+    reply_read,
     summed_retries,
 )
 from thirdviewbench.data.audit.call.retry import Clock
@@ -93,10 +115,12 @@ from thirdviewbench.data.build.continuations.compaction import (
     Compactor,
     Continued,
     NoAnswer,
+    PostCounts,
     SessionPlan,
     Unfit,
     continued,
 )
+from thirdviewbench.data.build.continuations.count_ratios import count_lines
 from thirdviewbench.data.build.folder.documents import (
     UnwritableError,
     stored_refusal,
@@ -110,14 +134,15 @@ from thirdviewbench.data.store import (
     TASKS_TABLE,
     StoreError,
     Table,
+    opened,
     read_rows,
     write_rows,
 )
 from thirdviewbench.pack.leaks import strings_in
-from thirdviewbench.readers.json_text import dumps
+from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.needles import Needles, met
 from thirdviewbench.readers.question_sets import SetSource
-from thirdviewbench.readers.strict_yaml import parsed
+from thirdviewbench.readers.strict_yaml import parsed, validated
 from thirdviewbench.readers.unread import is_folder_at, is_there
 from thirdviewbench.retry import Retry
 from thirdviewbench.stopping import (
@@ -126,7 +151,7 @@ from thirdviewbench.stopping import (
     raise_stopped,
     run_stoppable,
 )
-from thirdviewbench.workers import Endpoints, GroupedModel, refuse_ungrouped
+from thirdviewbench.workers import Api, Endpoints, GroupedModel, refuse_ungrouped
 
 # Sessions continued at once when --parallel names none: each session's calls go one after another, so this many run side by side.
 DEFAULT_PARALLEL = 4
@@ -136,9 +161,14 @@ PART_SUFFIX = ".part"
 
 # How a field of a continuation row that does not stand for its session is said, by the field and the kind, never a value: root check's line after the row's place, and the fill's reason to continue the session again.
 STALE_STYLE = "style is not the one its session model picks"
-STALE_PROMPT = "prompt_sha256 is not the tier file's for its style"
-STALE_REVIEWER_PROMPT = "reviewer_prompt_sha256 is not the tier file's"
-STALE_FACTS = "facts_sha256 is not the hash over its trajectory's facts"
+STALE_SPEC = "style's prompt or the reviewer prompt is not the one its rows stand under"
+
+# How a continuations table stands with no spec in its file metadata, or under one tier.yaml does not pin, by the file and the kind: the fill refuses the first and leaves the source alone, root check says both.
+NO_SPEC_CARRIED = "carries no spec"
+UNPINNED_SPEC = "stands under a spec tier.yaml does not pin"
+
+# How the run's report is named under the tier's work folder: the run's UTC start to the microsecond, so two runs opened within one second write two files.
+REPORT_STAMP = "%Y%m%dT%H%M%S.%fZ"
 
 # How a string that carries something is said after its place, then met()'s words for what it carries: the needle's kind and id, or the endpoint's credential, never the value.
 CARRIES = "carries"
@@ -170,7 +200,11 @@ async def asked(
     failure or hold the route answered, each make no answer; the reading's own faults past its
     refusals read as a reply outside its shape, since their text can quote the reply. A failed
     status says what the route said and a reply with no text its stop word and block kinds, in
-    the posting seam's words.
+    the posting seam's words. Every reply the route returned is answered, whatever the reading
+    makes of it, and carries the prompt count counted() reads from the body loaded once, before
+    any judgment of its shape, under the report's Count contract or absent by kind, so the run's
+    report keeps the post the checkpoint is withheld for and no usage block aborts a fill; a
+    failure or hold carries none.
 
     Raises:
         RunStoppedError: the run stopped before the first call or during a wait.
@@ -192,26 +226,51 @@ async def asked(
         )
 
     try:
-        reply = reply_of(
-            outcome.reply,
-            posting.endpoint.api,
-            needles=posting.needles,
-            credentials=credentials,
-        )
+        body = loaded(outcome.reply)
     except UnusableReplyError as unusable:
-        return NoAnswer(unusable.words, outcome.attempts, outcome.retried_by_kind)
-    except (RefusalError, *READING_FAULTS):
-        return NoAnswer(OUTSIDE_SHAPE, outcome.attempts, outcome.retried_by_kind)
+        return NoAnswer(
+            unusable.words, outcome.attempts, outcome.retried_by_kind, answered=True
+        )
 
-    if reply.text == "":
-        return NoAnswer(no_text_words(reply), outcome.attempts, outcome.retried_by_kind)
+    # The report's reading of the provider's count, off the body loaded once and before any judgment of the reply's shape, so every reply the route returned is a post of the report; the reply reader reads the usage field again for its own Reply record.
+    count = counted(body, posting.endpoint.api)
+    read = reply_or_why(
+        body, posting.endpoint.api, needles=posting.needles, credentials=credentials
+    )
+    if isinstance(read, str):
+        return NoAnswer(
+            read,
+            outcome.attempts,
+            outcome.retried_by_kind,
+            input_tokens=count,
+            answered=True,
+        )
 
     return Answer(
-        reply.text,
-        outcome.attempts,
-        outcome.retried_by_kind,
-        input_tokens=reply.input_tokens,
+        read.text, outcome.attempts, outcome.retried_by_kind, input_tokens=count
     )
+
+
+def reply_or_why(
+    body: object, api: Api, *, needles: Needles | None, credentials: frozenset[str]
+) -> Reply | str:
+    """The reply read off the loaded body with a text in it, else why there is none in fixed words: the reading's refusal by kind, a reply outside its shape, or the reply with no text by its stop word and block kinds.
+
+    The reading's own faults past its refusals read as a reply outside its shape, since their
+    text can quote the reply.
+    """
+
+    try:
+        reply = reply_read(body, api, needles=needles, credentials=credentials)
+    except UnusableReplyError as unusable:
+        return unusable.words
+    except (RefusalError, *READING_FAULTS):
+        return OUTSIDE_SHAPE
+
+    if reply.text == "":
+        return no_text_words(reply)
+
+    return reply
 
 
 @asynccontextmanager
@@ -325,14 +384,21 @@ class RowPlace:
         return f"source {self.position} row {self.number}"
 
 
+# One source's tables as the fill reads them: the session rows, the trajectories, the continuation rows and the spec their table carries, None for no table.
+type TablesRead = tuple[
+    list[SessionRow], list[TaskRow], list[ContinuationRow], ContinuationSpec | None
+]
+
+
 @dataclass(frozen=True)
 class SourceFill:
-    """One source's fill: its sessions, the rows kept as current, the rows landed now, the sessions held back, the landed rows the re-judge held, the calls made, the retried ones by kind, the problems met, and the records its work folder is to hold.
+    """One source's fill: its sessions, the rows kept as current, the rows landed now, the sessions held back, the landed rows the re-judge held, the calls made, the retried ones by kind, the problems met, and what the work folder is to hold.
 
     A problem names the source, the session's row or the table's row. The records are the last
     holds of the hashes absent from the rows written, by hash with the row they are said at,
     None for a source the run did not read (no sessions file, a table the reader refused), whose
-    records the settlement leaves alone.
+    records the settlement leaves alone. Every compaction post's counts ride at the row the
+    post was made for.
     """
 
     source: Listed
@@ -345,18 +411,7 @@ class SourceFill:
     retried_by_kind: dict[RetriedKind, int]
     problems: list[str]
     records: dict[str, tuple[RowPlace, HeldContinuation]] | None
-
-
-@dataclass(frozen=True)
-class Facts:
-    """The facts a session's continuation is held against: the texts of every fact of the trajectories whose own session it is, in their order, and the hash a row names them by, None for a session with no trajectory."""
-
-    texts: list[str]
-    sha256: str | None
-
-
-# The facts of a session with no trajectory: no text, and None for the hash its row names.
-NO_FACTS = Facts([], None)
+    posts: list[tuple[RowPlace, MeasuredPost]] = field(default_factory=list)
 
 
 def dealt[Choice](
@@ -445,64 +500,61 @@ def plans_of(
     }
 
 
-def facts_of(trajectories: Sequence[TaskRow]) -> dict[str, Facts]:
-    """Per session, the facts of the trajectories whose own session it is, in file order, and their hash: sha256 over the canonical JSON list of the texts, so no two lists hash alike."""
+def facts_of(trajectories: Sequence[TaskRow]) -> dict[str, list[str]]:
+    """Per session, the texts of every fact of the trajectories whose own session it is, in file order: what the leak check holds a checkpoint against, here at the fill and in root check alike."""
 
     texts: dict[str, list[str]] = {}
     for row in trajectories:
         held = texts.setdefault(row.session_sha256, [])
         held.extend(fact.text for query in row.queries for fact in query.facts)
 
-    return {
-        session: Facts(
-            found,
-            hashlib.sha256(
-                dumps(found, ensure_ascii=False, separators=(",", ":")).encode()
-            ).hexdigest(),
-        )
-        for session, found in texts.items()
-    }
+    return texts
+
+
+def current_styles(
+    held: ContinuationSpec | None, spec: ContinuationSpec
+) -> frozenset[Style]:
+    """The styles whose rows stand under the run's prompts: each whose prompt hash in `held`, the spec the rows were written under, is the run's, while the reviewer prompt's hash is too; none when the rows stand under no spec."""
+
+    if held is None or held.reviewer_prompt_sha256 != spec.reviewer_prompt_sha256:
+        return frozenset()
+
+    return frozenset(
+        style
+        for style, prompt in spec.prompts.items()
+        if held.prompts[style].sha256 == prompt.sha256
+    )
 
 
 def stale_fields(
     row: ContinuationRow,
+    *,
     session_model: str | None,
-    spec: ContinuationSpec | None,
-    facts: Facts | None,
+    current: Collection[Style] | None,
 ) -> list[str]:
-    """Each field of the row that does not stand for its session, by the field and the kind, never a value; empty for a current row, the one reading the fill's skip and root check's continuations gate share.
+    """Each field of the row that does not stand for its session, by the field and the kind, never a value; empty for a current row.
 
-    The style against the one its session model picks, the two prompt hashes against the spec's for
-    the row's style, and the facts hash against the hash of the trajectory's facts. A spec or
-    facts given as None hold their hashes to nothing. The row's session is the hash of the
-    messages it summarises, so a row over other messages cannot exist by construction and no
-    field is read for it.
+    The style against the one its session model picks, and the style against `current`, the
+    styles whose rows stand under the run's prompts by current_styles, which root check, with no
+    prompts file to compare, gives as None to hold the style to nothing. The row's session is
+    the hash of the messages it summarises, so a row over other messages cannot exist by
+    construction and no field is read for it.
     """
 
     stale = []
     if row.style != style_of(session_model):
         stale.append(STALE_STYLE)
 
-    if spec is not None and row.prompt_sha256 != spec.prompts[row.style].sha256:
-        stale.append(STALE_PROMPT)
-
-    if spec is not None and row.reviewer_prompt_sha256 != spec.reviewer_prompt_sha256:
-        stale.append(STALE_REVIEWER_PROMPT)
-
-    if facts is not None and row.facts_sha256 != facts.sha256:
-        stale.append(STALE_FACTS)
+    if current is not None and row.style not in current:
+        stale.append(STALE_SPEC)
 
     return stale
 
 
 def row_of(
-    session: SessionRow,
-    plan: SessionPlan,
-    spec: ContinuationSpec,
-    facts: Facts,
-    made: Continued,
+    session: SessionRow, *, plan: SessionPlan, made: Continued
 ) -> ContinuationRow:
-    """The row a continued session lands: its identity, its plan's models and prompt hashes from the spec, the facts' hash and its checkpoints.
+    """The row a continued session lands: its identity, its plan's models by their ids and its checkpoints.
 
     Raises:
         RefusalError: the checkpoints together are outside the row's contract.
@@ -512,11 +564,8 @@ def row_of(
         source=session.source,
         session_sha256=session.session_sha256,
         style=plan.style,
-        compactor_model=str(plan.compactor),
-        prompt_sha256=spec.prompts[plan.style].sha256,
-        reviewer_model=str(plan.reviewer),
-        reviewer_prompt_sha256=spec.reviewer_prompt_sha256,
-        facts_sha256=facts.sha256,
+        compactor_model=plan.compactor.id,
+        reviewer_model=plan.reviewer.id,
         checkpoints=made.checkpoints,
     )
 
@@ -548,9 +597,8 @@ def carried_hold(
 
 def row_or_unfit(
     session: SessionRow,
+    *,
     plan: SessionPlan,
-    spec: ContinuationSpec,
-    facts: Facts,
     made: Continued,
     needles: Needles | None,
     credentials: frozenset[str],
@@ -562,7 +610,7 @@ def row_or_unfit(
     """
 
     try:
-        row = row_of(session, plan, spec, facts, made)
+        row = row_of(session, plan=plan, made=made)
     except RefusalError as refusal:
         return Unfit(
             stored_detail(refusal),
@@ -570,26 +618,29 @@ def row_or_unfit(
             None,
             made.calls,
             made.retried_by_kind,
+            made.posts,
         )
 
     held = carried_hold(row, needles, credentials)
     if held is None:
         return row
 
-    return replace(held, calls=made.calls, retried_by_kind=made.retried_by_kind)
+    return replace(
+        held, calls=made.calls, retried_by_kind=made.retried_by_kind, posts=made.posts
+    )
 
 
 def held_record(
     session: SessionRow, plan: SessionPlan, unfit: Unfit
 ) -> HeldContinuation:
-    """The work folder's record of a held session: its identity, its plan's models, the reason, the checkpoints made and the text the check refused."""
+    """The work folder's record of a held session: its identity, its plan's models by id, the reason, the checkpoints made and the text the check refused."""
 
     return HeldContinuation(
         source=session.source,
         session_sha256=session.session_sha256,
         style=plan.style,
-        compactor_model=str(plan.compactor),
-        reviewer_model=str(plan.reviewer),
+        compactor_model=plan.compactor.id,
+        reviewer_model=plan.reviewer.id,
         reason=unfit.reason,
         checkpoints=unfit.checkpoints,
         rejected=unfit.rejected,
@@ -807,7 +858,7 @@ def rows_of[Row: BaseModel](
 async def each_continued(
     pending: Sequence[SessionRow],
     plans: dict[str, SessionPlan],
-    facts: dict[str, Facts],
+    facts: dict[str, list[str]],
     counter: Callable[[Sequence[str]], list[int]],
     ask: Ask,
     parallel: int,
@@ -822,35 +873,122 @@ async def each_continued(
                 session.messages,
                 plans[session.session_sha256],
                 counter,
-                facts.get(session.session_sha256, Facts([], None)).texts,
+                facts.get(session.session_sha256, []),
                 ask,
             )
 
     return list(await asyncio.gather(*(one(session) for session in pending)))
 
 
+def spec_under(path: Path) -> ContinuationSpec | None:
+    """The continuation spec the table at `path` carries in its file metadata under CONTINUATIONS_SPEC_KEY, the one statement of what its rows stand under; None when it carries none.
+
+    Raises:
+        StoreError: no Parquet file the reader takes, or a spec the loader or its contract refuses, by the key and the kind.
+        OSError: the file cannot be opened or read, with its errno, for the caller's placing.
+    """
+
+    with opened(path) as reader:
+        text = reader.metadata().get(CONTINUATIONS_SPEC_KEY)
+
+    if text is None:
+        return None
+
+    try:
+        with placed_at(f"metadata {CONTINUATIONS_SPEC_KEY}"):
+            return validated(loaded_json(text.encode("utf-8")), ContinuationSpec)
+    except JsonLineError as error:
+        refuse(StoreError(f"metadata {CONTINUATIONS_SPEC_KEY}: {error}"))
+    except RefusalError as error:
+        refuse(StoreError(f"metadata {CONTINUATIONS_SPEC_KEY}: {stored_detail(error)}"))
+
+
+def spec_stood(path: Path, problems: list[str], place: str) -> ContinuationSpec | None:
+    """The spec the continuations table at `path` stands under, for the fill and root check alike: None for no table; None with the problem noted at `place` when the table carries no spec or its spec is refused.
+
+    Raises:
+        OSError: the file cannot be opened or read, said at `place`.
+    """
+
+    if not is_there(path):
+        return None
+
+    try:
+        with placed_at(place):
+            stood = spec_under(path)
+    except StoreError as error:
+        problems.append(f"{place}: {error}")
+        return None
+
+    if stood is None:
+        problems.append(f"{place}: {NO_SPEC_CARRIED}")
+
+    return stood
+
+
+def spec_metadata(spec: ContinuationSpec) -> dict[str, str]:
+    """The file metadata a continuations table is written with: the run's spec as JSON under its key, its strings passed through met() at the run's head by spec_checked."""
+
+    return {CONTINUATIONS_SPEC_KEY: spec.model_dump_json()}
+
+
+def spec_checked(
+    spec: ContinuationSpec, needles: Needles | None, credentials: frozenset[str]
+) -> None:
+    """The run's spec held to the configured credentials and the needles before any write, since its strings, the prompts file's products and versions, go into tier.yaml and every table's metadata: a hit refuses the run with every table as it was.
+
+    Raises:
+        ValueError: a string of the spec carries a credential or a needle, said by the file's role, met()'s words and the field's place, never the value.
+    """
+
+    document = spec.model_dump(mode="json")
+    for loc, text in strings_in(document):
+        hit = met(text, needles, credentials)
+        if hit is not None:
+            where = located(loc, document, ContinuationSpec, None).line
+            raise ValueError(
+                f"the prompts file's spec {CARRIES} {hit.words} at {where}"
+            )
+
+
+@dataclass(frozen=True)
+class RunFacts:
+    """What every source of one run is filled under: the tier's root, its folder under the work folder, the run's spec from the prompts file, the tier's seed and its counter."""
+
+    root: Path
+    work: Path
+    spec: ContinuationSpec
+    seed: int
+    counter: Callable[[Sequence[str]], list[int]]
+
+
 async def filled(
     source: Relative,
     *,
     position: int,
-    root: Path,
+    under: RunFacts,
     options: ContinueOptions,
-    spec: ContinuationSpec,
-    seed: int,
-    counter: Callable[[Sequence[str]], list[int]],
     ask: Ask,
 ) -> SourceFill:
     """One source's fill: every landed row re-judged against the needles and the credentials, the sessions without a current row continued, and the file rewritten whole when the rows to write differ from the rows read.
 
-    The rows to write are the current rows and the new ones, one per session hash in the
-    sessions' order; they differ when one landed, one left for a needle, one lost its session or
-    went stale, never by their count. The records are the last holds of the hashes absent from
-    the rows written, whether a hash was attempted, re-judged or kept; continue_tier settles the
-    tier's work folder to them once every source is in. A source with no sessions file is one
-    problem; a table the reader refuses is one problem and the source is left alone, its records
-    with it. The source folder's lock is held from the reads to the write. `position` is the
-    source's place in the tier's listing, counted from one, which a refusal of a held record's
-    own identity names the source by.
+    A row is current when its style is its session model's and that style's rows stand under
+    the run's prompts: the spec they were written under, which the table carries in its own
+    file metadata, agrees with the run's on the style's prompt and the reviewer prompt; a table
+    carrying no spec is refused by place and kind and its source left alone. The rows to write are the current rows
+    and the new ones, one per session hash in the sessions' order; they differ when one landed,
+    one left for a needle, one lost its session or went stale, never by their count. The records
+    are the last holds of the hashes absent from the rows written, whether a hash was attempted,
+    re-judged or kept; continue_tier settles the tier's work folder to them once every source is
+    in. The table is rewritten with the run's spec in its metadata when the rows to write
+    differ or when it stood under another spec, rows or none, so after a fill every table of a
+    reconciled source that exists says the run's spec, a skipped source's table keeps the spec
+    it had, and an absent table stays absent while the source has no row to write. A source
+    with no sessions file is one problem;
+    a table the reader refuses is one problem and the source is left alone, its records with it.
+    The source folder's lock is held from the reads to the write. `position` is the source's
+    place in the tier's listing, counted from one, which a refusal of a held record's own
+    identity names the source by.
 
     Raises:
         OSError: the source folder cannot be opened, or a table cannot be read or written.
@@ -858,7 +996,9 @@ async def filled(
     """
 
     name = Listed(source.name)
-    folder = root / source
+    folder = under.root / source
+    spec = under.spec
+    counter = under.counter
     problems: list[str] = []
     with locked(folder, str(source)):
         if not is_there(folder / SESSIONS_FILE):
@@ -866,23 +1006,14 @@ async def filled(
                 name, 0, 0, 0, 0, 0, 0, {}, [f"{name}: no sessions file"], None
             )
 
-        sessions = rows_of(
-            folder / SESSIONS_FILE, SESSIONS_TABLE, problems, f"{name}/{SESSIONS_FILE}"
-        )
-        trajectories = rows_of(
-            folder / TASKS_FILE, TASKS_TABLE, problems, f"{name}/{TASKS_FILE}"
-        )
-        rows = rows_of(
-            folder / CONTINUATIONS_FILE,
-            CONTINUATIONS_TABLE,
-            problems,
-            f"{name}/{CONTINUATIONS_FILE}",
-        )
-        if sessions is None or trajectories is None or rows is None:
+        read = tables_read(folder, name, problems)
+        if read is None:
             return SourceFill(name, 0, 0, 0, 0, 0, 0, {}, problems, None)
 
+        sessions, trajectories, rows, stood = read
+        current_under = current_styles(stood, spec)
         facts = facts_of(trajectories)
-        plans = plans_of(sessions, options, options.prompts.texts, seed)
+        plans = plans_of(sessions, options, options.prompts.texts, under.seed)
         left = rejudged(
             name,
             sessions=sessions,
@@ -899,9 +1030,8 @@ async def filled(
             and session.session_sha256 not in left
             and not stale_fields(
                 by_session[session.session_sha256],
-                session.session_model,
-                spec,
-                facts.get(session.session_sha256, NO_FACTS),
+                session_model=session.session_model,
+                current=current_under,
             )
         }
         # Each row keeps the row number the table gave it at the read, so a held line names the file's own row however the rows are filtered or repeated.
@@ -923,48 +1053,45 @@ async def filled(
         # Each attempt's outcome by the session's hash: the table and the work folder are settled from these maps below, never per attempt.
         landed: dict[str, ContinuationRow] = {}
         holds: dict[str, tuple[RowPlace, HeldContinuation]] = {}
+        posts: list[tuple[RowPlace, MeasuredPost]] = []
         held = 0
         calls = 0
         retried = summed_retries(outcome.retried_by_kind for outcome in made)
         for (number, session), outcome in zip(pending, made, strict=True):
             calls += outcome.calls
             at = RowPlace(name, position, number)
+            plan = plans[session.session_sha256]
+            posts.extend(
+                (at, measured_post(session, plan, counts)) for counts in outcome.posts
+            )
             row = None
             if isinstance(outcome, Continued):
                 row = row_or_unfit(
                     session,
-                    plans[session.session_sha256],
-                    spec,
-                    facts.get(session.session_sha256, NO_FACTS),
-                    outcome,
-                    options.needles,
-                    options.credentials,
+                    plan=plan,
+                    made=outcome,
+                    needles=options.needles,
+                    credentials=options.credentials,
                 )
             unfit = outcome if isinstance(outcome, Unfit) else row
             if isinstance(unfit, Unfit):
                 held += 1
                 problems.append(f"{at.by_name()}: {unfit.reason}")
-                holds[session.session_sha256] = (
-                    at,
-                    held_record(session, plans[session.session_sha256], unfit),
-                )
+                holds[session.session_sha256] = (at, held_record(session, plan, unfit))
                 continue
 
             assert isinstance(row, ContinuationRow)
             landed[session.session_sha256] = row
 
-        # One row per session hash, in the sessions' order: a hash the table repeats under two source ids has one continuation, as root check holds the file to.
-        kept: dict[str, ContinuationRow] = {}
-        for session in sessions:
-            row = current.get(session.session_sha256) or landed.get(
-                session.session_sha256
-            )
-            if row is not None:
-                kept.setdefault(session.session_sha256, row)
-        written = list(kept.values())
-        if written != rows:
+        written = rows_to_write(sessions, current, landed)
+        if written != rows or (stood is not None and stood != spec):
             with placed_at(f"{name}/{CONTINUATIONS_FILE}"):
-                write_rows(folder / CONTINUATIONS_FILE, CONTINUATIONS_TABLE, written)
+                write_rows(
+                    folder / CONTINUATIONS_FILE,
+                    CONTINUATIONS_TABLE,
+                    written,
+                    metadata=spec_metadata(spec),
+                )
 
         in_rows = {row.session_sha256 for row in written}
         wanted = {
@@ -982,7 +1109,101 @@ async def filled(
         retried,
         problems,
         wanted,
+        posts,
     )
+
+
+def rows_to_write(
+    sessions: Sequence[SessionRow],
+    current: dict[str, ContinuationRow],
+    landed: dict[str, ContinuationRow],
+) -> list[ContinuationRow]:
+    """The rows the table is to hold: one per session hash, the current row or the one landed now, in the sessions' order; a hash the table repeats under two source ids has one continuation, as root check holds the file to."""
+
+    kept: dict[str, ContinuationRow] = {}
+    for session in sessions:
+        row = current.get(session.session_sha256) or landed.get(session.session_sha256)
+        if row is not None:
+            kept.setdefault(session.session_sha256, row)
+
+    return list(kept.values())
+
+
+def tables_read(folder: Path, name: Listed, problems: list[str]) -> TablesRead | None:
+    """The source's three tables read under the lock: the sessions, the trajectories and the continuation rows with the spec their table carries; None, said at the file, when the reader refused a table or the continuations table carries no spec.
+
+    Raises:
+        OSError: a table cannot be read, said at the file.
+    """
+
+    sessions = rows_of(
+        folder / SESSIONS_FILE, SESSIONS_TABLE, problems, f"{name}/{SESSIONS_FILE}"
+    )
+    trajectories = rows_of(
+        folder / TASKS_FILE, TASKS_TABLE, problems, f"{name}/{TASKS_FILE}"
+    )
+    place = f"{name}/{CONTINUATIONS_FILE}"
+    rows = rows_of(folder / CONTINUATIONS_FILE, CONTINUATIONS_TABLE, problems, place)
+    if sessions is None or trajectories is None or rows is None:
+        return None
+
+    stood = spec_stood(folder / CONTINUATIONS_FILE, problems, place)
+    if stood is None and is_there(folder / CONTINUATIONS_FILE):
+        return None
+
+    return sessions, trajectories, rows, stood
+
+
+def measured_post(
+    session: SessionRow, plan: SessionPlan, counts: PostCounts
+) -> MeasuredPost:
+    """One compaction reply as the run's report keeps it: the plan's compactor by its id, the session, the checkpoint the post was for and its two counts."""
+
+    return MeasuredPost(
+        compactor=plan.compactor.id,
+        source=session.source,
+        session_sha256=session.session_sha256,
+        checkpoint=counts.checkpoint,
+        posted=counts.posted,
+        provider=counts.provider,
+    )
+
+
+def report_written(
+    work: Path,
+    report: ContinueReport,
+    *,
+    started: datetime,
+    needles: Needles | None,
+    credentials: frozenset[str],
+    given: Given,
+) -> str:
+    """The run's report written under the tier's work folder as continue-<UTC stamp>.json, the stamp the run's own `started`, every string of it held to the configured credentials and the needles as a held record's are; the file's name.
+
+    The strings are the compactors' ids, the operator's own flags, the sources' names and the
+    sessions' ids, so a hit is the needle file or the credentials contradicting the run's own
+    names, refused by the field's place and met()'s words, never the value.
+
+    Raises:
+        ValueError: a string of the report carries a credential or a needle.
+        OSError: the report cannot be written, said at the work folder as the operator gave it.
+    """
+
+    document = report.model_dump(mode="json")
+    for loc, text in strings_in(document):
+        hit = met(text, needles, credentials)
+        if hit is not None:
+            where = located(loc, document, ContinueReport, None).line
+            raise ValueError(f"the run's report {CARRIES} {hit.words} at {where}")
+
+    name = f"continue-{started.strftime(REPORT_STAMP)}.json"
+    with placed_at(f"the tier's work folder under {given}"):
+        work.mkdir(parents=True, exist_ok=True)
+        (work / name).write_text(
+            report.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+
+    return name
 
 
 def stopping(stop: threading.Event) -> Callable[[int, FrameType | None], NoReturn]:
@@ -1036,13 +1257,7 @@ def pinned(root: Path, declared: TierFile, spec: ContinuationSpec) -> bool:
 
 
 async def filled_all(
-    sources: Sequence[Relative],
-    *,
-    root: Path,
-    options: ContinueOptions,
-    spec: ContinuationSpec,
-    seed: int,
-    counter: Callable[[Sequence[str]], list[int]],
+    sources: Sequence[Relative], *, under: RunFacts, options: ContinueOptions
 ) -> list[SourceFill]:
     """Every source filled in order through one asker, opened for the run and closed with it."""
 
@@ -1056,14 +1271,7 @@ async def filled_all(
     ) as ask:
         return [
             await filled(
-                source,
-                position=position,
-                root=root,
-                options=options,
-                spec=spec,
-                seed=seed,
-                counter=counter,
-                ask=ask,
+                source, position=position, under=under, options=options, ask=ask
             )
             for position, source in enumerate(sources, 1)
         ]
@@ -1071,22 +1279,35 @@ async def filled_all(
 
 @dataclass(frozen=True)
 class TierFill:
-    """What a run of the fill did: each source's outcome, and whether the spec was written into tier.yaml now."""
+    """What a run of the fill did: each source's outcome, whether the spec was written into tier.yaml now, the closing lines and the report.
+
+    The count ratio lines the run's posts measured per compactor, the problem lines the cap
+    rows earned, and the report file's name under the tier's work folder.
+    """
 
     outcomes: list[SourceFill]
     pinned: bool
+    ratios: list[str]
+    problems: list[str]
+    report: str
 
 
 def continue_tier(options: ContinueOptions) -> TierFill:
-    """Fill every source's continuations file under the tier, in source order, settle the tier's work folder to the held records, and pin the prompts file's spec in tier.yaml.
+    """Fill every source's continuations file under the tier, in source order, settle the tier's work folder to the held records, write the run's report there, and pin the prompts file's spec in tier.yaml.
 
     A stop signal during the fill sets the options' stop before the convention's raise, so the
     exit waits on no sleeping retry; the source in flight is left as it was and the work folder
-    unsettled until a run completes. tier.yaml is pinned only once a table holds a row, so a run
-    that held every session pins nothing.
+    unsettled until a run completes. tier.yaml pins the run's spec exactly when every table says
+    it, a table of no rows counting as saying it: a run that reconciled every source pins, one
+    that held every session included, while a run that reconciled no source (nothing read,
+    nothing written) or skipped a source whose sessions table the reader refused pins nothing,
+    so that source's rows never pass as current under a spec they were not written under; until
+    the pin each rewritten table says in its own metadata which spec it stands under. The report
+    holds every compaction reply's two counts, and the count ratio lines and the cap rows'
+    problem lines are read off it.
 
     Raises:
-        ValueError: tier.yaml is refused, a group's flags cannot be posted under, a held record's identity carries a configured credential or a needle of the run's file, or tier.yaml with the spec would not read back.
+        ValueError: tier.yaml is refused, a group's flags cannot be posted under, the prompts file's spec, a held record's identity or the report carries a credential or a needle, or tier.yaml with the spec would not read back.
         OSError: the tier cannot be listed, or a file cannot be read or written.
     """
 
@@ -1094,22 +1315,15 @@ def continue_tier(options: ContinueOptions) -> TierFill:
     with placed_at(f"under {options.root.given}"):
         listing = listing_of(root)
 
+    started = datetime.now(UTC)
     declared = tier_file_read(root)
-    counter = counter_for(declared.tokenizer)
     spec = spec_of(options.prompts.texts)
+    spec_checked(spec, options.needles, options.credentials)
     work = options.work.path / root.name
+    under = RunFacts(root, work, spec, declared.seed, counter_for(declared.tokenizer))
     sources = listing.folders_matching(SOURCE_FOLDERS)
     with handling(dict.fromkeys(STOP_SIGNALS, stopping(options.stop))):
-        outcomes = run_stoppable(
-            filled_all(
-                sources,
-                root=root,
-                options=options,
-                spec=spec,
-                seed=declared.seed,
-                counter=counter,
-            )
-        )
+        outcomes = run_stoppable(filled_all(sources, under=under, options=options))
 
     work_settled(
         work,
@@ -1119,7 +1333,24 @@ def continue_tier(options: ContinueOptions) -> TierFill:
         options.work.given,
         options.credentials,
     )
-    if not any(outcome.kept + outcome.landed for outcome in outcomes):
-        return TierFill(outcomes, False)
+    placed = [post for outcome in outcomes for post in outcome.posts]
+    report = ContinueReport(
+        started=started.isoformat(), posts=[post for _, post in placed]
+    )
+    name = report_written(
+        work,
+        report,
+        started=started,
+        needles=options.needles,
+        credentials=options.credentials,
+        given=options.work.given,
+    )
+    ratios, problems = count_lines(
+        [(f"{at.by_name()}: checkpoint {post.checkpoint}", post) for at, post in placed]
+    )
+    # tier.yaml pins the run's spec exactly when every table says it: a run that reconciled every source pins, a run that reconciled none or skipped one pins nothing.
+    reconciled = [outcome.records is not None for outcome in outcomes]
+    if not reconciled or not all(reconciled):
+        return TierFill(outcomes, False, ratios, problems, name)
 
-    return TierFill(outcomes, pinned(root, declared, spec))
+    return TierFill(outcomes, pinned(root, declared, spec), ratios, problems, name)

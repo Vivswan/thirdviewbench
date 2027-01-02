@@ -1851,18 +1851,6 @@
         "startColumn": 12,
         "endColumn": 31,
         "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 18,
-        "endColumn": 30,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 27,
-        "endColumn": 54,
-        "lineCount": 1
       }
     ],
     "tests/helpers/root_draft.py": [
@@ -5862,12 +5850,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 16,
         "endColumn": 34,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 45,
-        "endColumn": 57,
         "lineCount": 1
       }
     ],

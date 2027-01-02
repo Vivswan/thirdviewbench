@@ -136,7 +136,7 @@ def plan(options: Options) -> Report:
     )
 
     return run.report(
-        Tallied(tier_facts_of(options, run.settings.queues), before.needles),
+        Tallied(tier_facts_of(options), before.needles),
         Cost(models={}),
         options.clock.now() - begun,
         lines,
@@ -649,7 +649,7 @@ def draft(options: Options) -> Report:
         lambda kind: unread_report(before, options.clock.now() - begun, kind),
     )
     run = started(options, before, done, dry_run=False)
-    tallied = Tallied(tier_facts_of(options, run.settings.queues), before.needles)
+    tallied = Tallied(tier_facts_of(options), before.needles)
     lines = read_or_refused(
         options,
         lambda whole: counted_lines(options.out, whole),

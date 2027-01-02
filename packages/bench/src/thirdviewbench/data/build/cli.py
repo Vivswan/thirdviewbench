@@ -545,10 +545,18 @@ def pointed_needles() -> Needles | None:
 
 
 def run_root_continue(args: argparse.Namespace) -> None:
-    """Fill the continuations file of every source under args.root through the two stages, and print the run: one line per source on stdout, tier.yaml's line last, one line per problem on stderr with the count last, exit 1 on any.
+    """Fill the continuations file of every source under args.root through the two stages, and print the run.
+
+    One line per source on stdout, then per compactor the count ratio its posts measured
+    against the cap table, the report's name under the work folder, and tier.yaml's line last;
+    one line per problem on stderr with the count last, exit 1 on any.
 
     A source's line carries its retried calls by kind and the landed rows the re-judge held,
-    each clause only when its count is above zero. The configured credentials are read once
+    each clause only when its count is above zero. A count ratio line names, per compactor the
+    cap table holds, the largest ratio at or above a tenth of the row's limit beside the table's
+    figure, the largest overall and the largest provider count seen; a ratio over the table's,
+    or a count over the limit on a post the window admits, is a problem line at the session's
+    row. The configured credentials are read once
     here, from the groups' flags and this process's environment, for the asker's clients and
     for the check every record and every printed line pass. The one printer: every line this
     command prints, a source's, the tier file's, a problem, the count and a refusal's, passes
@@ -620,10 +628,16 @@ def run_root_continue(args: argparse.Namespace) -> None:
             f"{retried_clause(outcome.retried_by_kind)}"
             f"{rejudged_clause(outcome.rejudged)}"
         )
+    for line in filled.ratios:
+        out(line)
+    out(f"report: {filled.report} under {options.work.given}")
     pinned = "pinned" if filled.pinned else "unchanged"
     out(f"{TIER_FILE}: continuations {pinned}")
 
-    problems = [problem for outcome in filled.outcomes for problem in outcome.problems]
+    problems = [
+        *(problem for outcome in filled.outcomes for problem in outcome.problems),
+        *filled.problems,
+    ]
     end_on_problems(problems, f"under {args.root.given}", said=printed)
 
 
@@ -701,12 +715,9 @@ def add_root(commands: Commands) -> None:
         help=(
             "the tier against the layout and its contracts, git's ignore rules, the tiers beside "
             "it, its embeddings files, and its tier.yaml, under the phase its files put it in: "
-            "sessions until a pointer is there, then trajectories; the continuations line names, "
-            "per compactor, the largest count ratio its posts at or above a tenth of the cap's "
-            "limit measured, the provider's prompt count over the tier's, beside the cap table's "
-            "figure, then the largest ratio overall and the largest provider count seen; a ratio "
-            "over the table's, or a count over the limit on a post the window admits, is a problem "
-            "line"
+            "sessions until a pointer is there, then trajectories; the continuations line holds "
+            "each row to its session's style and each checkpoint to its trajectory's facts, a "
+            "fact stated and absent from the checkpoint's input a problem line"
         ),
     )
     check_action.add_argument(
@@ -903,7 +914,7 @@ def add_root(commands: Commands) -> None:
         help=(
             "the prompts file: per style its compaction prompt edited to ask for no final outcome, with the "
             "product, its version, the provenance, the original's hash and the headings, and the reviewer's "
-            "prompt; every row names its prompts by the sha256 of their texts and tier.yaml pins the same"
+            "prompt; tier.yaml pins the prompts by the sha256 of their texts, which every row stands under"
         ),
     )
     continue_action.add_argument(
@@ -911,8 +922,9 @@ def add_root(commands: Commands) -> None:
         type=given_output_folder,
         metavar="DIR",
         help=(
-            "where a held session's record goes, as <tier>/<source>/<session>.json, where git ignores "
-            f"(default: {WORK_UNDER_MAIN} under the main checkout)"
+            "where a held session's record goes, as <tier>/<source>/<session>.json, beside the run's "
+            f"report, <tier>/continue-<UTC stamp>.json, where git ignores (default: {WORK_UNDER_MAIN} "
+            "under the main checkout)"
         ),
     )
     continue_action.add_argument(

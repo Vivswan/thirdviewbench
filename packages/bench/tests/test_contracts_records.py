@@ -39,7 +39,6 @@ from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.root import (
     DATE_TIME_FORM,
-    Embedder,
     FormReason,
     ModelRef,
     Profile,
@@ -1063,9 +1062,6 @@ def test_a_replies_opening_is_the_class_of_its_first_character_after_whitespace(
     ("record", "fields", "where"),
     [
         (ModelRef, {"id": "a model", "reasoning": "medium"}, ("id",)),
-        (Embedder, {"endpoint": "example", "model": "tab\there"}, ("model",)),
-        (Embedder, {"endpoint": "example", "model": ""}, ("model",)),
-        (Embedder, {"endpoint": "not a group", "model": "m"}, ("endpoint",)),
         (
             EmbedRequest,
             {"id": "e", "texts": ["t"], "model": "Example Model (Max)"},
@@ -1113,9 +1109,6 @@ def test_a_replies_opening_is_the_class_of_its_first_character_after_whitespace(
     ],
     ids=[
         "a drafter id with a space",
-        "an embedder id with a tab",
-        "an empty embedder id",
-        "an embedder group outside the name's shape",
         "an embed request's model with spaces",
         "an embedding's requested model with a tab",
         "a draft request's model with spaces",
@@ -1125,10 +1118,9 @@ def test_a_replies_opening_is_the_class_of_its_first_character_after_whitespace(
 def test_a_model_id_or_a_group_outside_its_shape_is_refused_by_place(
     record: type[BaseModel], fields: dict[str, object], where: tuple[str, ...]
 ) -> None:
-    """A model id that reached a line carried whatever the record held: the contracts hold a drafter's, a scorer's and an embedder's id, and the model a request posts and its record echoes, to no whitespace or control character.
+    """A model id that reached a line carried whatever the record held: the contracts hold a drafter's id, and the model a request posts and its record echoes, to no whitespace or control character.
 
-    A group is held to its name's shape, and each is refused by its place, the refused value
-    out of the line.
+    Each is refused by its place, the refused value out of the line.
     """
 
     with pytest.raises(RefusalError) as refusal:

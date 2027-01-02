@@ -147,17 +147,11 @@ def check(tier: GivenFolder, near_duplicate: float | None = None) -> Checked:
         ),
         sessions(records, tables),
         trajectories(tables),
-        continuations(listing, records, tables),
+        continuations(listing, records, tables, root=root),
         ignored(tier, listing, listed_profiles),
         beside,
         paired,
-        tier_file(
-            root,
-            listing,
-            records,
-            tables,
-            rows_per_model(stores),
-        ),
+        tier_file(records, tables=tables, rows=rows_per_model(stores)),
     ]
 
     public = root.resolve().name == PUBLIC_TIER

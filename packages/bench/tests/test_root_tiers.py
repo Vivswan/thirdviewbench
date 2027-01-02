@@ -80,7 +80,7 @@ PRIVATE_CLEAN = [
     "ignored: skipped, {root} is outside a git work tree, the profiles tier absent",
     "overlap: 1 session(s) against partner, public",
     "embeddings: skipped, no embeddings file under sources/",
-    "tier: tier.yaml over trajectories 1, splits none, calibration matched, embedder none, drafting none",
+    "tier: tier.yaml over trajectories 1, splits none, embedder none, drafting none",
 ]
 
 
@@ -94,7 +94,7 @@ PERSONAL_CLEAN = [
     "ignored: skipped, {root} is outside a git work tree, the profiles tier absent",
     "overlap: 1 session(s) against partner, public",
     "embeddings: skipped, no embeddings file under sources/",
-    "tier: tier.yaml over trajectories 1, splits none, no calibration hash, embedder none, drafting none",
+    "tier: tier.yaml over trajectories 1, splits none, embedder none, drafting none",
 ]
 
 
@@ -261,46 +261,6 @@ def test_the_committed_personal_tier_passes_with_its_calibration(
         0,
         [line.format(root=root) for line in PERSONAL_CLEAN],
         [],
-    )
-
-
-@pytest.mark.parametrize(
-    ("mutation", "code", "err"),
-    [
-        ({}, 0, []),
-        (
-            {"calibration/labels.jsonl": b'{"id": 1, "label": "kept"}\n'},
-            1,
-            [
-                "tier: tier.yaml: calibration_sha256 differs from calibration/",
-                "1 problem(s) under {root}",
-            ],
-        ),
-    ],
-    ids=["the recorded folder", "a folder with a changed file"],
-)
-def test_in_the_private_tier_the_calibration_hash_is_compared(
-    mutation: Mutation,
-    code: int,
-    err: list[str],
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The public tier.yaml records the hash of the calibration folder, which another tier holds. There the folder is compared to it, matched as recorded and unmatched once a file changes."""
-
-    root = private_tier(scratch_tiers(tmp_path))
-    apply(root, mutation)
-
-    expected = [line.format(root=root) for line in PRIVATE_CLEAN]
-    if code != 0:
-        expected[8] = expected[8].replace(
-            "calibration matched", "calibration unmatched"
-        )
-
-    assert run([str(root)], capsys) == (
-        code,
-        expected,
-        [line.format(root=root) for line in err],
     )
 
 
@@ -849,7 +809,7 @@ def test_a_tiers_drafting_stands_ahead_of_any_trajectory_row(
 
     assert out[0] == "phase: sessions, no tasks file under sources/ yet"
     assert out[-1] == (
-        "tier: tier.yaml over trajectories 0, splits none, calibration not present here, "
+        "tier: tier.yaml over trajectories 0, splits none, "
         "embedder none, drafting ahead of any trajectory"
     )
     assert code == 1

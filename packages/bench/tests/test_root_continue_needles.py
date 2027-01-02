@@ -4,7 +4,7 @@ The pins cover the held record's cut, the rewrite by the rows changing, one row 
 session hash, and the settlement over the whole tier. What would drift silently: a checkpoint text carrying a needle reaching the table or a work
 record; a re-judged row staying in the table; a record contradicting the table surviving a rerun;
 a second writer of the table landing rows the gate never read. The scratch tiers, the stand-in
-asker and the planted needles are helpers/continuation.py's.
+asker and the planted needles are helpers/continuation.py's and the other helpers'.
 """
 
 import ast
@@ -23,6 +23,7 @@ from helpers.continuation import (
     PLANTED_NAME,
     SOURCE,
     StandIn,
+    apart_from_counts,
     held_at,
     options_of,
     prompts_at,
@@ -32,15 +33,17 @@ from helpers.continuation import (
     table_row,
     tier_at,
 )
+from helpers.continue_prompts import prompts_text
+from helpers.contracts import place_among
 from helpers.endpoint import ENDPOINT_ARGV
 from helpers.pack_store import NEEDLES as PLANTED
 from helpers.pack_store import needle_file
 
 import thirdviewbench
 from thirdviewbench.arguments import NEEDLE_FILE, GivenFolder
-from thirdviewbench.contracts.continuations import HeldContinuation
+from thirdviewbench.contracts.continuations import HeldContinuation, spec_of
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.contracts.store import CONTINUATIONS_FILE, SESSIONS_FILE
+from thirdviewbench.contracts.store import CONTINUATIONS_FILE, SESSIONS_FILE, TIER_FILE
 from thirdviewbench.data.build.continuations import continuations as fill
 from thirdviewbench.data.build.continuations.compaction import Compactor
 from thirdviewbench.data.build.continuations.continuations import (
@@ -64,6 +67,12 @@ GATE_NEEDLES = {**PLANTED, "path": PLANTED_PATH}
 
 # The rolling claude compactor's window in words: the claude-code prompt is 22 words and a checkpoint over a nine-word turn 19, so a pass of 29 turn words fits the first request and a ten-word turn after it rolls into the second.
 CLAUDE_WINDOW = 55
+
+
+def held_records(work: Path, tier: GivenFolder) -> list[Path]:
+    """The held records under the tier's work folder, each named by its session's hash under its source folder, never the run's report above them."""
+
+    return sorted((work / tier.path.name).glob("*/*.json"))
 
 
 def carried(kind: str, value: str, place: str = "checkpoints.0.text") -> str:
@@ -150,7 +159,7 @@ def test_a_row_string_carrying_a_needle_holds_the_session_and_no_file_gates_noth
     ) == (1, 2, 0, 8)
     records = "".join(
         record.read_text(encoding="utf-8")
-        for record in sorted((work / tier.path.name).rglob("*.json"))
+        for record in sorted(held_records(work, tier))
     )
     printed = "\n".join(filled.outcomes[0].problems)
     assert records.count("session_sha256") == 2
@@ -253,14 +262,60 @@ def test_a_held_records_texts_are_cut_at_the_writer_and_an_identity_hit_refuses_
     assert rows_at(other) == {}
 
 
+def test_a_prompts_file_whose_product_carries_a_needle_is_refused_before_any_table_or_record_is_written(
+    tmp_path: Path,
+) -> None:
+    """A prompts file whose product carries a planted needle: refused by the file's role, the field and the needle's kind, the value in no line, before any source is opened, so its table, tier.yaml and the work folder stay as they were.
+
+    What would drift silently: the check run per source once its table was replaced, so a
+    refused run would leave a regenerated table under the old pin and no record of the spec
+    it came from.
+    """
+
+    row = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    tier = tier_at(tmp_path / "public", [row])
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    work = tmp_path / "work"
+    assert continue_tier(options_of(tier, path, StandIn(prompts), work)).pinned
+    table = tier.path / "sources" / SOURCE / CONTINUATIONS_FILE
+    declared = tier.path / TIER_FILE
+    before = (table.read_bytes(), declared.read_bytes(), sorted(work.rglob("*")))
+    named = prompts_text().replace(
+        'product: "Example claude-code"', f'product: "{PLANTED_NAME} Harness"'
+    )
+    assert named != prompts_text()
+    planted, planted_path = prompts_at(tmp_path / "prompts-2.yaml", named)
+    assert spec_of(planted) != spec_of(prompts)
+    needles = read_needles(needle_file(tmp_path, GATE_NEEDLES), STORE_KINDS)
+    stand_in = StandIn(planted)
+
+    with pytest.raises(ValueError) as refused:
+        continue_tier(
+            replace(options_of(tier, planted_path, stand_in, work), needles=needles)
+        )
+
+    assert str(refused.value) == (
+        "the prompts file's spec carries the needle name "
+        f"{needle_id('name', PLANTED_NAME)} at prompts "
+        f"{place_among(planted.styles, 'claude-code')}, product"
+    )
+    assert PLANTED_NAME not in str(refused.value)
+    assert (
+        table.read_bytes(),
+        declared.read_bytes(),
+        sorted(work.rglob("*")),
+    ) == before
+    assert stand_in.requests == []
+
+
 def test_a_source_named_by_a_needle_is_refused_by_its_position_never_its_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A source whose folder and stored source are the planted handle: the row's hold at `source` makes a record whose identity carries the needle, and the refusal places the row by the source's position and number, never by the name it reports.
 
-    Two sources, the clean one first in the listing and the named one second: the command ends
-    on one stderr line, `source 2 row 1` and the field, with no source line and no problem line,
-    the clean source's row landed and no work folder made. What would drift silently: a place by
+    Two sources, the named one placed by the names' POSIX sort: the command ends on one stderr
+    line, `source N row 1` with N the named source's position in that sort, and the field, with
+    no source line and no problem line, the clean source's row landed and no work folder made. What would drift silently: a place by
     the listed name, which prints the needle the refusal reports at source.
     """
 
@@ -298,9 +353,11 @@ def test_a_source_named_by_a_needle_is_refused_by_its_position_never_its_name(
     code, out, err = run(line, capsys)
 
     assert (code, out) == (1, [])
+    # The named source's position is its place in the listing, the names' POSIX sort.
+    position = sorted((SOURCE, PLANTED_HANDLE)).index(PLANTED_HANDLE) + 1
     assert err == [
         (
-            "root continue: source 2 row 1: the held record carries the needle handle "
+            f"root continue: source {position} row 1: the held record carries the needle handle "
             f"{needle_id('handle', PLANTED_HANDLE)} at source"
         )
     ]
@@ -375,7 +432,7 @@ def test_a_rerun_rejudges_every_landed_row_and_a_row_carrying_a_needle_leaves_th
     before = rows_at(tier)
 
     assert code == 1
-    assert out == [
+    assert apart_from_counts(out) == [
         f"{SOURCE}: 4 session(s), 0 kept, 3 landed, 1 held, 8 call(s)",
         "tier.yaml: continuations pinned",
     ]
@@ -403,14 +460,16 @@ def test_a_rerun_rejudges_every_landed_row_and_a_row_carrying_a_needle_leaves_th
             ]
         }
     )
-    write_rows(table, CONTINUATIONS_TABLE, rows)
+    write_rows(
+        table, CONTINUATIONS_TABLE, rows, metadata=fill.spec_metadata(spec_of(prompts))
+    )
     monkeypatch.setenv(NEEDLE_FILE, str(needle_file(tmp_path, GATE_NEEDLES)))
 
     code, out, err = run(line, capsys)
     after = rows_at(tier)
 
     assert code == 1
-    assert out == [
+    assert apart_from_counts(out) == [
         (
             f"{SOURCE}: 4 session(s), 1 kept, 1 landed, 2 held, 6 call(s), "
             "2 landed row(s) re-judged and held"
@@ -444,7 +503,7 @@ def test_a_rerun_rejudges_every_landed_row_and_a_row_carrying_a_needle_leaves_th
     )
     records = "".join(
         record.read_text(encoding="utf-8")
-        for record in sorted((work / tier.path.name).rglob("*.json"))
+        for record in sorted(held_records(work, tier))
     )
     assert records.count("session_sha256") == 2
     for value in (PLANTED_NAME, PLANTED_EMAIL):
@@ -560,7 +619,7 @@ def test_two_sessions_of_one_hash_settle_to_one_row_and_no_record_in_either_orde
     assert PLANTED_HOST not in "".join(
         point["text"] for row in read_back for point in row["checkpoints"]
     )
-    assert sorted((work / tier.path.name).rglob("*.json")) == []
+    assert sorted(held_records(work, tier)) == []
     assert filled.outcomes[0].problems == [
         f"{SOURCE}/{table_row(sessions, held_session)}: {carried('host', PLANTED_HOST)}"
     ]
@@ -583,7 +642,7 @@ def test_two_sessions_of_one_hash_settle_to_one_row_and_no_record_in_either_orde
         again.outcomes[0].calls,
         again.outcomes[0].problems,
     ) == (1, 0, 0, 0, [])
-    assert sorted((work / tier.path.name).rglob("*.json")) == []
+    assert sorted(held_records(work, tier)) == []
 
 
 def test_a_rerun_removes_every_record_of_a_hash_the_table_holds_or_no_session_holds(
@@ -626,8 +685,8 @@ def test_a_rerun_removes_every_record_of_a_hash_the_table_holds_or_no_session_ho
             source=SOURCE,
             session_sha256=digest,
             style="claude-code",
-            compactor_model=str(CLAUDE),
-            reviewer_model=str(CLAUDE),
+            compactor_model=CLAUDE.id,
+            reviewer_model=CLAUDE.id,
             reason="stage 1, checkpoint 1: the output lacks heading 1 of 3 in order, twice",
             checkpoints=[],
             rejected=rejected,
@@ -950,7 +1009,7 @@ def test_a_source_that_leaves_the_tier_loses_its_records_in_either_listing_order
     )
 
     assert pq.read_table(table).to_pylist() == before
-    assert sorted((work / tier.path.name).rglob("*.json")) == []
+    assert sorted(held_records(work, tier)) == []
     assert [str(outcome.source) for outcome in again.outcomes] == [staying]
     assert (
         again.outcomes[0].kept,
@@ -1027,15 +1086,14 @@ def test_a_source_whose_table_refuses_keeps_its_records(tmp_path: Path) -> None:
     again = continue_tier(options_of(tier, path, StandIn(prompts), work))
 
     assert held_at(work, tier, faulting) == held
-    assert [
-        (str(outcome.source), outcome.kept, outcome.calls, outcome.problems)
+    assert {
+        str(outcome.source): (outcome.kept, outcome.calls, outcome.problems)
         for outcome in again.outcomes
-    ] == [
-        (
-            OTHER_SOURCE,
+    } == {
+        OTHER_SOURCE: (
             0,
             0,
             [f"{OTHER_SOURCE}/{SESSIONS_FILE}: not a Parquet file the reader takes"],
         ),
-        (SOURCE, 1, 0, []),
-    ]
+        SOURCE: (1, 0, []),
+    }

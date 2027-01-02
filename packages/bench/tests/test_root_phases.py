@@ -73,7 +73,7 @@ SESSIONS_PHASE = [
     "ignored: skipped, {root} is outside a git work tree, the profiles tier outside a git work tree",
     "overlap: skipped, no tier beside {root}",
     "{embeddings}",
-    "tier: tier.yaml over trajectories 0, splits none, calibration not present here, embedder none, drafting none",
+    "tier: tier.yaml over trajectories 0, splits none, embedder none, drafting none",
 ]
 
 # What a case does to the built tier before the check.
@@ -245,45 +245,6 @@ def test_a_tier_yaml_takes_its_splits_once_said_and_holds_the_next_input_to_them
             "tier.yaml says otherwise than the records' tier facts under the folder",
         )
     ]
-
-
-def test_a_tier_yaml_whose_queues_fact_and_selection_name_two_artifacts_is_refused_in_the_contracts_words_in_both_orders(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A queues fact and a selection naming two artifacts are refused in the contract's own words, whichever input brings which.
-
-    What would drift silently: the writer said every tier.yaml refusal as a split naming a
-    trajectory the input does not carry, so this pair, with no split at all, was diagnosed as
-    a split. The second input is refused by position with the refused field and the contract's
-    words, no digest in it, and tier.yaml stays as the first input wrote it.
-    """
-
-    detail = (
-        "selection.queues: names another queues artifact than the tier's queues_sha256"
-    )
-    with_fact = sessions_only()
-    for record in with_fact:
-        record["tier"]["queues_sha256"] = "8" * 64
-
-    for order, (first, second) in {
-        "selection first": (with_selection(), with_fact),
-        "fact first": (with_fact, with_selection()),
-    }.items():
-        root = tmp_path / order.replace(" ", "-")
-        root.mkdir()
-        tier_file = root / "data" / "public" / "tier.yaml"
-        code, _, err, _ = build(root, input_file(root, first), capsys)
-        assert (code, err) == (0, []), order
-        written = tier_file.read_bytes()
-
-        code, _, _, report = build(root, input_file(root, second), capsys)
-
-        assert code == 1, order
-        assert [
-            (problem.line, problem.name, problem.detail) for problem in report.problems
-        ] == [(1, "tier_disagrees", detail)], order
-        assert b"7" * 64 not in detail.encode() and b"8" * 64 not in detail.encode()
-        assert tier_file.read_bytes() == written, order
 
 
 def test_a_tier_yaml_before_the_trajectory_input_keeps_an_earlier_inputs_drafting_and_selection_and_refuses_others(

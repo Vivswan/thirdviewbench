@@ -1348,35 +1348,6 @@ def test_a_resume_keys_a_done_session_by_source_and_source_id_so_two_sources_sha
     assert (one.sessions, one.done, two.sessions, two.done) == (2, 0, 2, 2)
 
 
-def test_a_records_file_drafted_under_another_queues_artifact_is_refused_before_any_call(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A records file whose lines carry another artifact's hash than --queues names is refused at the start by the file's name, the line and the tier field, even beside a report that agrees with the flag, so no file holds lines under two artifacts."""
-
-    out = tmp_path / "records.jsonl"
-    other = tmp_path / "other.jsonl"
-    scripted(tmp_path, monkeypatch, {})
-    paths, sessions = four_sessions(tmp_path, out)
-    (tmp_path / "first").mkdir()
-    (tmp_path / "second").mkdir()
-    first = queues_of(tmp_path / "first", [(*BUCKET, 1, sessions[:1])])
-    second = queues_of(tmp_path / "second", [(*BUCKET, 1, sessions[1:2])])
-    draft(options(out, paths=paths, queues=first))
-    draft(options(other, paths=paths, queues=second))
-    shutil.copy(
-        other.with_suffix(REPORT_SUFFIX),
-        out.with_suffix(REPORT_SUFFIX),
-    )
-
-    with pytest.raises(ValueError) as refusal:
-        draft(options(out, paths=paths, queues=second))
-
-    assert str(refusal.value) == (
-        f"{out.name}: line 1 was drafted under other tier facts than the flags name, "
-        "queues_sha256: a new --out"
-    )
-
-
 @pytest.mark.parametrize(
     ("staging", "queue_tier", "problem"),
     [

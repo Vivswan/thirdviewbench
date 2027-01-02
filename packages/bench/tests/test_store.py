@@ -56,6 +56,7 @@ from thirdviewbench.data.store import (
     Table,
     column_values,
     fetch_row,
+    opened,
     read_rows,
     row_groups,
     schema_of,
@@ -146,7 +147,6 @@ def session_row(messages: list[Message], **facts: object) -> SessionRow:
             "session_model": "example-model",
             "domain": None,
             "task_kind": "session",
-            "language": "en",
             "tokens": 48,
             "turns": len(messages),
             "human_turns": sum(1 for message in messages if message.kind == "human"),
@@ -169,37 +169,25 @@ CHECKPOINTS = [
         up_to_tokens=30,
         text="The user asked for a listing.",
         tokens=6,
-        posted_tokens=40,
-        provider_tokens=52,
     ),
     Checkpoint(
         up_to_turn=4,
         up_to_tokens=48,
         text="The listing came back.",
         tokens=5,
-        posted_tokens=50,
-        provider_tokens=None,
     ),
 ]
 
 # A second checkpoint's fields past the marks, which the order pins move.
-LATER = {
-    "text": "b",
-    "tokens": 1,
-    "posted_tokens": 40,
-    "provider_tokens": None,
-}
+LATER = {"text": "b", "tokens": 1}
 
 
 CONTINUATION = ContinuationRow(
     source=SOURCE,
     session_sha256=SESSION.session_sha256,
     style="codex",
-    compactor_model="example:compactor-model",
-    prompt_sha256="d" * 64,
-    reviewer_model="example:reviewer-model",
-    reviewer_prompt_sha256="e" * 64,
-    facts_sha256=None,
+    compactor_model="compactor-model",
+    reviewer_model="reviewer-model",
     checkpoints=CHECKPOINTS,
 )
 
@@ -237,7 +225,7 @@ EMBEDDINGS = [
         source=SOURCE,
         session_sha256=SESSION.session_sha256,
         input_sha256="f" * 64,
-        embed_model="example:embed-model",
+        embed_model="embed-model",
         input="human_and_assistant_turns",
         cut=False,
         tokens=12,
@@ -247,7 +235,7 @@ EMBEDDINGS = [
         source=SOURCE,
         session_sha256=SESSION.session_sha256,
         input_sha256="f" * 64,
-        embed_model="example:other-model",
+        embed_model="other-model",
         input="human_and_assistant_turns_without_shared_lines",
         cut=True,
         tokens=None,
@@ -1256,3 +1244,25 @@ def test_a_failed_write_leaves_neither_the_file_nor_the_part(
         write_rows(path, SESSIONS_TABLE, [SESSION])
     assert list(tmp_path.iterdir()) == []
     assert not path.with_name(path.name + PART_SUFFIX).exists()
+
+
+def test_a_table_carries_the_metadata_it_was_written_with_and_none_by_default(
+    tmp_path: Path,
+) -> None:
+    """write_rows puts the given key-value metadata on the file, what a table says of itself beside its rows, read back by key through the store's reader, the Arrow schema's own entry left out; a table written with none carries none.
+
+    The rows read the same either way.
+    """
+
+    said = tmp_path / "said.parquet"
+    plain = tmp_path / "plain.parquet"
+    write_rows(
+        said, CONTINUATIONS_TABLE, [CONTINUATION], metadata={"note": "hand-written"}
+    )
+    write_rows(plain, CONTINUATIONS_TABLE, [CONTINUATION])
+
+    with opened(said) as reader:
+        assert reader.metadata() == {"note": "hand-written"}
+    with opened(plain) as reader:
+        assert reader.metadata() == {}
+    assert read_rows(said, CONTINUATIONS_TABLE) == read_rows(plain, CONTINUATIONS_TABLE)

@@ -34,7 +34,6 @@ def known_of(item: Kept) -> Known:
         session_model=row.session_model,
         domain=row.domain,
         task_kind=row.task_kind,
-        language=row.language,
         derived=derived_in(row),
     )
 
@@ -248,7 +247,7 @@ def placement_problem(
 
 
 def survey_fact_apart(stored: Known, mine: Known) -> str | None:
-    """The first of the survey's three facts the stored row holds otherwise than the record, by the row's field name; None when all three agree."""
+    """The first of the survey's facts the row keeps that the stored row holds otherwise than the record, by the row's field name; None when they agree."""
 
     for name in SURVEY_FIELDS:
         if getattr(stored, name) != getattr(mine, name):

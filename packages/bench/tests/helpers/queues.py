@@ -33,7 +33,7 @@ from thirdviewbench.data.survey.sources.records import Origin
 from thirdviewbench.data.survey.sources.registry import DOMAIN_WEIGHTS
 
 # The embedding model every hand-written vector is filed under.
-MODEL = "fast:example-embedding"
+MODEL = "example-embedding"
 
 # The example sources as private-tier sources: the helpers' hand-made adapters under another registry's origin.
 PRIVATE_DIR = Origin("example-dir", None)
@@ -72,7 +72,6 @@ def staged_row(
         raw_session_sha256=raw_session_sha256,
         domain=domain,
         task_kind="example",
-        language="python",
     )
 
 

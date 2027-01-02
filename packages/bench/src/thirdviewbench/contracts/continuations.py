@@ -4,10 +4,10 @@ The file holds, per style of the closed set, the harness's own compaction prompt
 place to ask for no final outcome, with its provenance (the product, its version, where the
 text was read from and the sha256 of the untouched original) and the headings the prompt fixes
 in its output, and one reviewer prompt for every style. The file is given by --prompts and
-read by path through the shared loader of the question sets. A continuation row names a
-prompt by prompt_hash over its text as loaded, utf-8 with its one trailing newline, and the
-tier.yaml pins the same hash per style beside the product and its version, so root check holds
-a row to the tier file. HeldContinuation is the record of a session root continue held back,
+read by path through the shared loader of the question sets. tier.yaml pins, per style,
+prompt_hash over the prompt's text as loaded, utf-8 with its one trailing newline, beside the
+product and its version, and each continuations table carries the spec it was written under in
+its own metadata, so root check holds a table to the tier file. HeldContinuation is the record of a session root continue held back,
 kept under the work folder beside the table.
 """
 
@@ -15,7 +15,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 from string import Formatter
-from typing import Annotated, ClassVar, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -35,15 +35,17 @@ from thirdviewbench.contracts.root import (
     STYLES,
     CompactionPrompt,
     ContinuationSpec,
-    GroupedId,
+    Count,
     Hash,
     Line,
+    ModelId,
     NonEmpty,
     SessionId,
     SourceName,
     Style,
+    Timestamp,
 )
-from thirdviewbench.contracts.store import Checkpoint
+from thirdviewbench.contracts.store import Checkpoint, Positive
 
 # A line break as CommonMark reads one, CRLF, CR or LF: the one line table the prompt's heading rule, the compactor's heading checks and the parser's token maps share; str.splitlines would count a form feed or a line separator too and shift the maps.
 LINE_BREAK = re.compile(r"\r\n|\r|\n")
@@ -118,7 +120,7 @@ PromptText = Annotated[NonEmpty, AfterValidator(prompt_text)]
 
 
 def prompt_hash(text: str) -> str:
-    """The sha256 hex of a prompt's text in utf-8, as loaded: what a row's prompt_sha256 and reviewer_prompt_sha256 and the tier file's per-style sha256 name."""
+    """The sha256 hex of a prompt's text in utf-8, as loaded: what tier.yaml's continuation spec pins per style and for the reviewer, which root continue holds a style's rows current by."""
 
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -283,7 +285,7 @@ class ReviewerPrompt(Contract):
 
 
 class ContinuePrompts(SetContract):
-    """The prompts file: every style's compaction prompt with its provenance and headings, and the reviewer's prompt. Every row and tier.yaml name its prompts by the hashes of their texts, and git names the file."""
+    """The prompts file: every style's compaction prompt with its provenance and headings, and the reviewer's prompt. tier.yaml pins the prompts by the hashes of their texts, the rows stand under that pin, and git names the file."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -332,8 +334,8 @@ class HeldContinuation(Contract):
     source: SourceName = Field(description="The source's folder name.")
     session_sha256: SessionId = Field(description="The session's id.")
     style: Style = Field(description="The style the session model picked.")
-    compactor_model: GroupedId = Field(description="The compactor, as NAME:model.")
-    reviewer_model: GroupedId = Field(description="The reviewer, as NAME:model.")
+    compactor_model: ModelId = Field(description="The compactor, by its id.")
+    reviewer_model: ModelId = Field(description="The reviewer, by its id.")
     reason: Text = Field(
         description="Why the session was held: the stage, the checkpoint and the position in the fill's own words, plus the provider's first line, scrubbed and cut, or the reply's stop word for a held route call; never a text of the session."
     )
@@ -342,4 +344,60 @@ class HeldContinuation(Contract):
     )
     rejected: Text | None = Field(
         description="The text the check refused, a stage's second output or a leaking checkpoint; None when the route answered nothing, and when the text carries a configured credential or a needle of the run's file, which no record quotes."
+    )
+
+
+# Why a post of the report carries no provider count, by kind: the reply's usage block reported none, or reported a count outside Count's contract (a bool, a string, a fraction, a negative or an object), which unreports the post and aborts nothing.
+type CountAbsence = Literal["no count reported", "a count outside the schema"]
+NONE_REPORTED: CountAbsence = "no count reported"
+OUTSIDE_COUNT: CountAbsence = "a count outside the schema"
+
+
+class UsageCount(Contract):
+    """The prompt count a reply's usage block reported, held to the report's Count contract at the boundary through the house's validation, so whatever the contract refuses, by type or by bound, is refused there and never a hand-coded subset of it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: Count = Field(description="The count as the usage block reported it.")
+
+
+class MeasuredPost(Contract):
+    """One compaction post of a root continue run, as the run's report keeps it.
+
+    The compactor by its id, the session the post was for, the checkpoint the post was for (a
+    rejected or retried reply has a post too), and its two counts: the request's under the
+    tier's tokenizer and the provider's reported prompt count.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    compactor: ModelId = Field(description="The compactor, by its id.")
+    source: SourceName = Field(description="The session's source folder.")
+    session_sha256: SessionId = Field(description="The session's id.")
+    checkpoint: Positive = Field(
+        description="The checkpoint the post was for, counted from one in the session; a rejected or retried reply has a post too."
+    )
+    posted: Positive = Field(
+        description="The request's tokens as posted, the checkpoint before it, the pass's turns and the prompt under the tier's tokenizer: the figure the window cut the pass by."
+    )
+    provider: Count | CountAbsence = Field(
+        description="The provider's prompt count of the same request, off its reply's usage block under the report's Count contract; else why there is none, by kind."
+    )
+
+
+class ContinueReport(Contract):
+    """What one root continue run measured, the build's own telemetry: every compaction post's two counts, which no table carries and the benchmark never reads.
+
+    Written once per run as <work>/<tier>/continue-<UTC stamp>.json through the work folder's
+    one writer, the same check over every string as a held record's; root continue's closing
+    lines read the largest count ratios per compactor off these posts against the cap table.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    started: Timestamp = Field(
+        description="When the run started, an RFC 3339 instant in UTC, the stamp the file is named by."
+    )
+    posts: Annotated[list[MeasuredPost], Strict()] = Field(
+        description="Every compaction post the run made, in the order the sessions were read, a held session's posts included; empty for a run that posted nothing."
     )

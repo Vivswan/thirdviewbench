@@ -45,8 +45,6 @@ from thirdviewbench.contracts.root import (
     Count,
     Domain,
     Drafting,
-    Embedder,
-    GroupedId,
     Hash,
     Input,
     ModelId,
@@ -82,6 +80,8 @@ SOURCE_YAML = "source.yaml"
 LICENSE_MD = "LICENSE.md"
 SESSIONS_FILE = "sessions.parquet"
 CONTINUATIONS_FILE = "continuations.parquet"
+# The key under which a continuations table carries, in its Parquet file metadata, the continuation spec its rows were written under, as the spec's JSON: the table's own statement of what it stands under.
+CONTINUATIONS_SPEC_KEY = "continuation_spec"
 TASKS_FILE = "tasks.parquet"
 EMBEDDINGS_FILE = "embeddings.parquet"
 
@@ -360,7 +360,8 @@ class TierFile(Contract):
     One file per tier. Root build writes it with the first input and takes each later fact from
     the first input that says it; root continue pins the continuation spec into it, and root
     embed writes the embedding rows it is later held to; the HF commit that publishes the tier
-    pins the tables' bytes.
+    pins the tables' bytes. The file names models by their ids alone: the endpoint group a fill
+    went through is the fill's own flag, which a published tier never carries.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -396,14 +397,8 @@ class TierFile(Contract):
 
         return self
 
-    calibration_sha256: Hash | None = Field(
-        description=(
-            "The calibration folder's hash, lowercase hex: sha256 over its files in sorted relative-path order, "
-            "each as its POSIX path, a NUL, its byte length in decimal, a NUL, then its bytes. None when the tier has none."
-        )
-    )
-    embedder: Embedder | None = Field(
-        description="The embedding model the tier's near-duplicate check ran under, its endpoint group and its id, the two the rows carry as NAME:model; None when the tier has no embeddings."
+    embedder: ModelId | None = Field(
+        description="The embedding model the tier's near-duplicate check ran under, by the id the route was asked, as the rows carry it; None when the tier has no embeddings."
     )
     near_duplicate: Cosine | None = Field(
         description="The cosine above which two sessions were refused as near duplicates under the embedder, None with it."
@@ -411,21 +406,12 @@ class TierFile(Contract):
     drafting: Drafting | None = Field(
         default=None,
         exclude_if=lambda drafting: drafting is None,
-        description="How the tier's model-drafted queries and facts were drafted, once: the drafters on their endpoint groups, the scorers, the embedder and the cutoffs; left out of a tier drafted by hand.",
+        description="How the tier's model-drafted queries and facts were drafted, once: the drafters, the scorers, the embedder and the cutoffs; left out of a tier drafted by hand.",
     )
     continuations: ContinuationSpec | None = Field(
         default=None,
         exclude_if=lambda continuations: continuations is None,
         description="How the tier's continuations were written: per style the compaction prompt's product, version and sha256, and the reviewer prompt's sha256; None, and left out, for a tier with none yet.",
-    )
-    queues_sha256: Hash | None = Field(
-        default=None,
-        exclude_if=lambda queues: queues is None,
-        description=(
-            "The sha256 of the queues artifact the records were drafted from, lowercase hex, which the writer "
-            "puts here from the first input that says it, and the selection names again once a queue chose the "
-            "trajectories; None, and left out, for a tier drafted from no artifact."
-        ),
     )
     splits: dict[Split, Annotated[list[SessionId], Strict(), Field(min_length=1)]] = (
         Field(
@@ -443,7 +429,7 @@ class TierFile(Contract):
     selection: Selection | None = Field(
         default=None,
         exclude_if=lambda selection: selection is None,
-        description="How the trajectories were chosen from the shortlist: the ordering, the cap, each pillar's split and the queues artifact; None, and left out, when no queue chose them, as for a tier drafted by hand.",
+        description="How the trajectories were chosen from the shortlist: the ordering, the cap, each pillar's split and the queues artifact by its digest; None, and left out, when no queue chose them, as for a tier drafted by hand.",
     )
 
     @model_validator(mode="after")
@@ -480,27 +466,6 @@ class TierFile(Contract):
 
         return self
 
-    @model_validator(mode="after")
-    def one_queues_artifact(self) -> Self:
-        """The queues fact and the selection's digest name one artifact when both are present; either may be absent, a tier before its selection or one drafted from no artifact.
-
-        The fact comes from the first input that says it and the selection from the step that
-        chose the trajectories, each from its own input, so the file holds them to one artifact
-        itself, for the writer and every reader alike.
-
-        Raises:
-            RuleError: the two digests apart, at the selection's queues.
-        """
-
-        if (
-            self.queues_sha256 is not None
-            and self.selection is not None
-            and self.selection.queues != self.queues_sha256
-        ):
-            raise RuleError(("selection", "queues"), TierReason.QUEUES_APART)
-
-        return self
-
 
 class SessionRow(Contract):
     """One row of sources/<source>/sessions.parquet: a stored session whole, its identity, the survey's facts of it, the counts its messages determine, and the messages in the lean form."""
@@ -528,9 +493,6 @@ class SessionRow(Contract):
     )
     task_kind: NonEmpty = Field(
         description="What kind of task the session attempted, as the survey's run carries it."
-    )
-    language: NonEmpty = Field(
-        description="The programming language of the repository, or the natural language of a chat, as the survey's run carries it."
     )
     tokens: Count = Field(
         description="The session's length under the tier's tokenizer, counted after the tool-output truncation."
@@ -610,7 +572,7 @@ class SessionRow(Contract):
 
 
 class Checkpoint(Contract):
-    """One point of a session's continuation: the session summarised up to a turn, the tokens it held there, the summary's text and tokens, and its compaction post's two counts, the tier's of the request and the provider's of the reply."""
+    """One point of a session's continuation: the session summarised up to a turn, the tokens it held there, the summary's text and the summary's tokens; what the benchmark reads, and nothing of the post that made it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -624,16 +586,15 @@ class Checkpoint(Contract):
     tokens: Count = Field(
         description="The summary's tokens under the tier's tokenizer."
     )
-    posted_tokens: Positive = Field(
-        description="The stage-1 request's tokens as posted, the checkpoint before it, the pass's turns and the prompt under the tier's tokenizer: the figure the route cut the pass by, one or more since the prompt is always posted."
-    )
-    provider_tokens: Count | None = Field(
-        description="The provider's prompt count of the same request, read off its reply's usage block; None when the reply carried no usage block, never a figure of the tier's."
-    )
 
 
 class ContinuationRow(Contract):
-    """One row of sources/<source>/continuations.parquet: a session's continuation, written by the compactor of the session's style and passed by the reviewer, as the checkpoints a replay trims the session to."""
+    """One row of sources/<source>/continuations.parquet: a session's continuation, written by the compactor of the session's style and passed by the reviewer, as the checkpoints a replay trims the session to.
+
+    The prompts the row was written under are tier.yaml's continuation spec, one per tier, and
+    the facts it was held against are the trajectory's in tasks.parquet, so the row repeats
+    neither: root continue holds a row current by the spec, root check reads the facts.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -644,20 +605,11 @@ class ContinuationRow(Contract):
     style: Style = Field(
         description="The harness whose compaction prompt the continuation was written under, picked from the session model."
     )
-    compactor_model: GroupedId = Field(
-        description="The compactor, the first stage, as NAME:model: the endpoint group and the id the route was asked."
+    compactor_model: ModelId = Field(
+        description="The compactor, the first stage, by the id the route was asked; the endpoint group it went through is the fill's flag, carried by no row."
     )
-    prompt_sha256: Hash = Field(
-        description="The sha256 of the compaction prompt's text, tier.yaml's for the style."
-    )
-    reviewer_model: GroupedId = Field(
-        description="The reviewer, the second stage, as NAME:model: a model of another family than the compactor's when the reviewers hold one, else the compactor itself."
-    )
-    reviewer_prompt_sha256: Hash = Field(
-        description="The sha256 of the reviewer prompt's text, tier.yaml's."
-    )
-    facts_sha256: Hash | None = Field(
-        description="The sha256 over the trajectory's fact texts the leak check held the continuation against; None for a session with no trajectory."
+    reviewer_model: ModelId = Field(
+        description="The reviewer, the second stage, by its id: a model of another family than the compactor's when the reviewers hold one, else the compactor itself."
     )
     checkpoints: Annotated[list[Checkpoint], Strict(), Field(min_length=1)] = Field(
         description="The summaries in turn order, one for a session under the compactor's window and a rolling one per window above it, each later than the one before it in both marks."
@@ -802,8 +754,8 @@ class EmbeddingRow(Contract):
     input_sha256: Hash = Field(
         description="The sha256 of the text that was embedded, so a row is tied to the content it embeds."
     )
-    embed_model: GroupedId = Field(
-        description="The embedding model as NAME:model: the endpoint group the row was filled through and the id the route was asked, so a fill under another group never reuses the row."
+    embed_model: ModelId = Field(
+        description="The embedding model by the id the route was asked, whatever endpoint group the fill went through, so a fill of the same id under another group reuses the row."
     )
     input: Input = Field(
         description="Which text of the human and assistant turns was embedded: the turns whole, or the turns less the source's shared lines."

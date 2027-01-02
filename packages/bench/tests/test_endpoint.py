@@ -894,10 +894,10 @@ def test_the_draft_refuses_to_resume_records_drafted_with_a_role_on_another_grou
     assert (resumed.done, again.done) == (2, 2)
 
 
-def test_the_draft_refuses_records_whose_drafters_sat_on_another_group_whatever_the_report_beside_them_says(
+def test_the_draft_refuses_records_drafted_under_other_drafters_whatever_the_report_beside_them_says(
     tmp_path: Path,
 ) -> None:
-    """The report beside a records file vouches for the run that wrote the report, not for the lines: a records file swapped in from a run on another group, beside a report matching the request, resumed with every session done on the other group.
+    """The report beside a records file vouches for the run that wrote the report, not for the lines: a records file swapped in from a run under other drafters, beside a report matching the request, resumed with every session done under those.
 
     Each record's tier facts carry the drafting record of the run that wrote it, compared
     with the one the flags name before its session is marked done, a mismatch refused in the
@@ -907,11 +907,10 @@ def test_the_draft_refuses_records_whose_drafters_sat_on_another_group_whatever_
     first = tmp_path / "first.jsonl"
     second = tmp_path / "second.jsonl"
     draft(draft_options(first))
+    # The drafting record names drafters by id alone, so the swapped-in file differs by a drafter id; the same ids on another group would be the same drafting.
     draft(
         draft_options(
-            second,
-            drafters=[grouped(f"drafter-{letter}", OTHER) for letter in "abc"],
-            endpoints=BOTH,
+            second, drafters=[grouped(f"drafter-{letter}") for letter in "abe"]
         )
     )
     first.write_bytes(second.read_bytes())
@@ -926,12 +925,13 @@ def test_the_draft_refuses_records_whose_drafters_sat_on_another_group_whatever_
         plan(draft_options(first))
 
 
-def test_two_groups_serving_one_drafter_id_are_two_drafters_in_the_drafting_record(
+def test_two_groups_serving_one_drafter_id_are_one_drafter_in_the_drafting_record(
     tmp_path: Path,
 ) -> None:
-    """One id on two groups runs and is charged twice, so a drafting record naming drafters by bare id would list two identical entries and say nothing of which call went through which group.
+    """One id on two groups runs and is charged twice, and the drafting record names it once by id: the tier publishes no endpoint group, the run's flag, so the record carries nothing of which call went through which group.
 
-    Each drafter carries its group's name: two entries differing by endpoint.
+    What would drift silently: a record listing the id twice, or naming a group beside it, would
+    put a local flag's name into the published tier.yaml.
     """
 
     out = tmp_path / "records.jsonl"
@@ -944,12 +944,15 @@ def test_two_groups_serving_one_drafter_id_are_two_drafters_in_the_drafting_reco
     assert {json.dumps(line["tier"]["drafting"]["drafters"]) for line in lines} == {
         json.dumps(
             [
-                {"id": "drafter-a", "reasoning": "medium", "endpoint": GROUP},
-                {"id": "drafter-b", "reasoning": "medium", "endpoint": GROUP},
-                {"id": "drafter-b", "reasoning": "medium", "endpoint": OTHER},
+                {"id": "drafter-a", "reasoning": "medium"},
+                {"id": "drafter-b", "reasoning": "medium"},
             ]
         )
     }
+    assert (
+        "endpoint"
+        not in out.read_text(encoding="utf-8").split('"drafting"')[1].split("]")[0]
+    )
     assert {"example:drafter-b", "other:drafter-b"} <= set(report.measured.models)
 
 

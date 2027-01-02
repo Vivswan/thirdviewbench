@@ -11,7 +11,7 @@ import pytest
 from pydantic import BaseModel
 
 from thirdviewbench.cli import build_parser
-from thirdviewbench.contracts.root import Embedder, style_of
+from thirdviewbench.contracts.root import style_of
 from thirdviewbench.contracts.store import (
     Author,
     Checkpoint,
@@ -28,7 +28,7 @@ from thirdviewbench.contracts.store import (
     id_bytes,
 )
 from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole, TurnKind
-from thirdviewbench.data.build.continuations.continuations import NO_FACTS, facts_of
+from thirdviewbench.data.build.continuations.continuations import spec_metadata
 from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
@@ -136,7 +136,6 @@ def session_row(
         "session_model": session_model,
         "domain": None,
         "task_kind": "session",
-        "language": "en",
         "tokens": tokens,
         "turns": len(messages),
         "human_turns": sum(1 for message in messages if message.kind == "human"),
@@ -331,54 +330,41 @@ PERSONAL_TRAJECTORY = TaskRow(
 )
 
 
-def facts_hash_over(trajectories: list[TaskRow]) -> str | None:
-    """The hash the task's continuation row names its facts by over the trajectories given, the fill's own reading: None when none of them is the task's."""
-
-    return facts_of(trajectories).get(TASK.session_sha256, NO_FACTS).sha256
-
-
-# The task's continuation, current by the fill's reading: its content hash, the style its model picks, the tier file's prompt hashes, its facts hash, and two checkpoints, the first post reported at 1.3 times its posted count, the second unreported.
+# The task's continuation, current by the fill's reading: its content hash, the style its model picks, its two models by id, and two checkpoints whose texts state no fact of the task's trajectory.
 CONTINUATION = ContinuationRow(
     source="example-source",
     session_sha256=TASK.session_sha256,
     style=style_of(TASK.session_model),
-    compactor_model="example:compactor-model",
-    prompt_sha256=SPEC.prompts[style_of(TASK.session_model)].sha256,
-    reviewer_model="example:reviewer-model",
-    reviewer_prompt_sha256=SPEC.reviewer_prompt_sha256,
-    facts_sha256=facts_hash_over([TRAJECTORY]),
+    compactor_model="compactor-model",
+    reviewer_model="reviewer-model",
     checkpoints=[
         Checkpoint(
             up_to_turn=2,
             up_to_tokens=30,
             text="The user asked for a listing.",
             tokens=6,
-            posted_tokens=40,
-            provider_tokens=52,
         ),
         Checkpoint(
             up_to_turn=4,
             up_to_tokens=48,
             text="The tests folder's listing came back.",
             tokens=8,
-            posted_tokens=50,
-            provider_tokens=None,
         ),
     ],
 )
 
 
-# What a clean run of the public tier says, outside a git work tree, with {root} the path as given; the ratio is CONTINUATION's first checkpoint's, the provider's count over the posted.
+# What a clean run of the public tier says, outside a git work tree, with {root} the path as given.
 CLEAN = [
     "phase: trajectories, 1 tasks file(s) under sources/",
     "layout: sources 2, sessions 4, trajectories 1, profiles 4, calibration absent",
     "sessions: 4 session(s) under 2 source(s)",
     "trajectories: 1 trajectory(ies)",
-    f"continuations: 1 continuation(s) under 1 source(s) in 1 file(s), against the tier file's spec; largest count ratio, the provider's over the tier's: model 1 of 1 outside the cap table {52 / 40:.4f} over 1 post(s), 1 unreported",
+    "continuations: 1 continuation(s) under 1 source(s) in 1 file(s), against the tier file's spec",
     "ignored: skipped, {root} is outside a git work tree, the profiles tier outside a git work tree",
     "overlap: 4 session(s) against partner, personal",
     "embeddings: skipped, no embeddings file under sources/",
-    "tier: tier.yaml over trajectories 1, splits none, calibration not present here, embedder none, drafting over 4 model-drafted text(s)",
+    "tier: tier.yaml over trajectories 1, splits none, embedder none, drafting over 4 model-drafted text(s)",
 ]
 
 
@@ -390,10 +376,14 @@ type Mutation = dict[str, bytes | None] | Prepare
 
 
 def write_table(path: Path, table: Table, rows: Sequence[BaseModel]) -> None:
-    """The rows written as the table at the path through the store's writer, the folder made when missing."""
+    """The rows written as the table at the path through the store's writer, the folder made when missing; a continuations table carries the committed tier.yaml's spec in its metadata, as the fill writes one."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_rows(path, table, rows)
+    metadata = None
+    if table is CONTINUATIONS_TABLE:
+        assert SPEC is not None
+        metadata = spec_metadata(SPEC)
+    write_rows(path, table, rows, metadata=metadata)
 
 
 def with_trajectory(row: TaskRow) -> Prepare:
@@ -466,8 +456,8 @@ def with_column(relative: Path, column: str, value: str) -> Prepare:
     return prepare
 
 
-# The embedding model the cases' rows and tier files name, as NAME:model.
-EMBEDDER = "example:example-embedder"
+# The embedding model the cases' rows and tier files name, by its id.
+EMBEDDER = "example-embedder"
 
 
 # Four unit vectors no two of which share a direction, one per public session.
@@ -516,16 +506,12 @@ def with_embeddings(rows: list[EmbeddingRow], source: Path = SOURCE) -> Prepare:
 
 
 def tier_file_at(root: Path, embedder: str | None, cosine: float | None) -> None:
-    """The tier's tier.yaml with its embedder, given as NAME:model and written as its two fields, and its cosine rewritten through the writer; the rest of the file stays."""
+    """The tier's tier.yaml with its embedder, by id, and its cosine rewritten through the writer; the rest of the file stays."""
 
     declared = parsed(root / TIER_YAML, TierFile)
-    named = None
-    if embedder is not None:
-        endpoint, _, model = embedder.partition(":")
-        named = Embedder(endpoint=endpoint, model=model)
     (root / TIER_YAML).write_bytes(
         yaml_bytes(
-            declared.model_copy(update={"embedder": named, "near_duplicate": cosine})
+            declared.model_copy(update={"embedder": embedder, "near_duplicate": cosine})
         )
     )
 
@@ -587,18 +573,9 @@ def steps(*mutations: Mutation) -> Prepare:
 
 
 def continued_over(trajectories: list[TaskRow]) -> Prepare:
-    """The public tier's tasks file rewritten with the rows and its continuations file with the task's row current over them, the facts hash the fill would write: a tier that stays coherent once its trajectories change."""
+    """The public tier's tasks file rewritten with the rows and its continuations file with the task's row beside them: a tier that stays coherent once its trajectories change, since a row names no fact of them."""
 
-    return steps(
-        with_trajectories(trajectories),
-        with_continuations(
-            [
-                CONTINUATION.model_copy(
-                    update={"facts_sha256": facts_hash_over(trajectories)}
-                )
-            ]
-        ),
-    )
+    return steps(with_trajectories(trajectories), with_continuations([CONTINUATION]))
 
 
 def placed(root: Path, relative: Path) -> Path:

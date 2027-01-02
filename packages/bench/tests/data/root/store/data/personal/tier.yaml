@@ -12,6 +12,5 @@ drafted_truncation:
   threshold: 40000
   head: 20000
   tail: 20000
-calibration_sha256: null
 embedder: null
 near_duplicate: null

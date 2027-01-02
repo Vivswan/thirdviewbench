@@ -70,8 +70,14 @@ from tenacity.retry import retry_base
 
 from thirdviewbench.client import WINDOW_HALT, HaltedError
 from thirdviewbench.contracts.classify import Failure, FailureKind, FailureWords, Hold
+from thirdviewbench.contracts.continuations import (
+    NONE_REPORTED,
+    OUTSIDE_COUNT,
+    CountAbsence,
+    UsageCount,
+)
 from thirdviewbench.contracts.draft import Effort
-from thirdviewbench.contracts.refusal import refuse
+from thirdviewbench.contracts.refusal import RefusalError, refuse
 from thirdviewbench.data.audit.call.retry import Clock, RunnerRefusalError
 from thirdviewbench.readers.json_text import (
     MALFORMED,
@@ -81,6 +87,7 @@ from thirdviewbench.readers.json_text import (
     json_value,
 )
 from thirdviewbench.readers.needles import Needles, met
+from thirdviewbench.readers.strict_yaml import validated
 from thirdviewbench.retry import FullJitter, Retry, retry_after_seconds
 from thirdviewbench.stopping import retrieved
 from thirdviewbench.workers import LONE_SURROGATE, Api, Endpoint
@@ -1219,7 +1226,22 @@ def reply_of(
         UnusableReplyError: the body is empty, not JSON or past the bounds, or the reply is outside its API's shape, by its kind.
     """
 
-    reply = loaded(response)
+    return reply_read(loaded(response), api, needles=needles, credentials=credentials)
+
+
+def reply_read(
+    reply: object,
+    api: Api,
+    *,
+    needles: Needles | None,
+    credentials: frozenset[str],
+) -> Reply:
+    """The route's reply off its loaded body: its envelope by the API, its stop word held to the needles and the configured credentials, as reply_of reads it once the body is loaded.
+
+    Raises:
+        UnusableReplyError: the reply is outside its API's shape, by its kind.
+    """
+
     match api:
         case "chat":
             return chat_reply(reply, needles=needles, credentials=credentials)
@@ -1227,6 +1249,37 @@ def reply_of(
             return responses_reply(reply, needles=needles, credentials=credentials)
         case _:
             assert_never(api)
+
+
+def counted(reply: object, api: Api) -> int | CountAbsence:
+    """The prompt count the loaded reply's usage block reports, held to the report's Count contract through the house's validation and read before any judgment of the reply's shape, so every reply the route returned is measured.
+
+    The count under the contract, a whole number from zero to its upper bound; else why there is
+    none, by kind: none reported, for a body that is no object, no usage block or one without
+    the field, or a count outside the schema, a usage block that is no object or a count the
+    contract refuses (a bool, a string, a fraction, a negative, a count past the bound, an array
+    or an object), which unreports the post and aborts nothing.
+    """
+
+    if not isinstance(reply, dict):
+        return NONE_REPORTED
+
+    usage = reply.get("usage")
+    if usage is not None and not isinstance(usage, dict):
+        return OUTSIDE_COUNT
+
+    try:
+        count = tokens_of(reply, "prompt_tokens" if api == "chat" else "input_tokens")
+    except UnusableReplyError:
+        return OUTSIDE_COUNT
+
+    if count is None:
+        return NONE_REPORTED
+
+    try:
+        return validated({"count": count}, UsageCount).count
+    except RefusalError:
+        return OUTSIDE_COUNT
 
 
 def failed_words(outcome: Failed) -> str:

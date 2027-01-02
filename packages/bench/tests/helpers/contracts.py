@@ -18,7 +18,7 @@ DATA = PACKAGE / "tests" / "data"
 
 # A drafting record the contract accepts, used as it is by test_contracts_records.py and varied in one place by test_tier_holds.py.
 DRAFTING: dict[str, Any] = {
-    "drafters": [{"id": "m", "reasoning": "low", "endpoint": "example"}],
+    "drafters": [{"id": "m", "reasoning": "low"}],
     "scorers": ["s"],
     "embedder": "e",
     "thresholds": {"score": 0.5, "similarity": 0.5},
@@ -58,7 +58,6 @@ TIER_FILE: dict[str, Any] = {
         "head": 10000,
         "tail": 10000,
     },
-    "calibration_sha256": None,
     "embedder": None,
     "near_duplicate": None,
 }

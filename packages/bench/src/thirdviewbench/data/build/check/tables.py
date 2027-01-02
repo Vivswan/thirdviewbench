@@ -40,13 +40,15 @@ def facts_of(path: Path, folder: Listed) -> list[Facts]:
     facts: list[Facts] = []
     with opened(path) as reader:
         for group in range(len(reader.counts())):
-            for record in reader.records(group, None, None):
+            for offset, record in enumerate(reader.records(group, None, None)):
                 number = len(facts) + 1
                 row = row_of(record, SessionRow, f"row {number}")
                 facts.append(
                     Facts(
                         folder,
                         number,
+                        group,
+                        offset,
                         row.source,
                         row.session_sha256,
                         row.source_id,

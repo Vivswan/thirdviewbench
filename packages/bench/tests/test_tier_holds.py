@@ -30,7 +30,6 @@ SAID: dict[str, tuple[object, object]] = {
     "splits": ({"dev": ["a" * 64]}, {"test": ["a" * 64]}),
     "drafting": (DRAFTING, {**DRAFTING, "scorers": ["s", "other"]}),
     "selection": (SELECTION, {**SELECTION, "cap": 0.25}),
-    "queues_sha256": ("7" * 64, "8" * 64),
 }
 
 # Per fact held always, a value other than FACTS'.

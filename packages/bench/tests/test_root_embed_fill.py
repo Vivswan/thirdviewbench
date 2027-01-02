@@ -15,6 +15,8 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from helpers.continuation import by_source, in_listing_order
+from helpers.contracts import TIER_FILE as TIER_FILE_DOCUMENT
 from helpers.embed import stand_in as embed_stand_in
 from helpers.endpoint import BOTH, ENDPOINT_ARGV, ENDPOINTS, OTHER, grouped
 from helpers.root_build import RECORDS, row_for
@@ -26,8 +28,10 @@ from thirdviewbench.contracts.refusal import Given, RefusalError
 from thirdviewbench.contracts.store import (
     EMBEDDINGS_FILE,
     SESSIONS_FILE,
+    TIER_FILE,
     EmbeddingRow,
     SessionRow,
+    TierFile,
 )
 from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.audit.call.retry import Retry
@@ -44,6 +48,7 @@ from thirdviewbench.data.build.embed.embed import (
     row_of,
     within_limit,
 )
+from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.build.folder.listing import Listed
 from thirdviewbench.data.store import (
     EMBEDDINGS_TABLE,
@@ -56,10 +61,11 @@ from thirdviewbench.stopping import StoppedError
 from thirdviewbench.workers import GroupedModel
 
 CALLS = Calls(embed=embed_stand_in)
-# The embedding model: its id, as the call is asked for it, and its row identity under the tests' group, as the rows carry it.
+# The embedding model's id, as the call is asked for it and as every row carries it, bare.
 MODEL_ID = "example-embedder"
+# The model as the flag names it, on the tests' group; a row names the id alone.
 MODEL = f"example:{MODEL_ID}"
-OTHER_MODEL = "example:other-embedder"
+OTHER_MODEL = "other-embedder"
 
 # The two input values as the rows spell them, so a swap of the fill's own constants shows here.
 RAW = "human_and_assistant_turns"
@@ -239,7 +245,7 @@ class Tier:
 
         return f"{SESSIONS_FILE} row {rows.index(session) + 1}"
 
-    def by_session(self, source: str, model: str = MODEL) -> dict[str, EmbeddingRow]:
+    def by_session(self, source: str, model: str = MODEL_ID) -> dict[str, EmbeddingRow]:
         """The source's rows under the model by session id."""
 
         return {
@@ -335,10 +341,10 @@ def with_stand_ins(monkeypatch: pytest.MonkeyPatch, **changes: object) -> None:
     monkeypatch.setattr("thirdviewbench.data.build.cli.embed", embedding)
 
 
-def counts(outcomes: list[Filled]) -> list[tuple[str, int, int, int, int]]:
-    """Each fill's source, rows, added, replaced and calls."""
+def counts(outcomes: list[Filled]) -> dict[str, tuple[object, ...]]:
+    """Each fill's rows, added, replaced and calls, keyed by its source: the listing's order is the names' POSIX sort, which no pin fixes."""
 
-    return [(f.source, f.rows, f.added, f.replaced, f.calls) for f in outcomes]
+    return by_source(outcomes, "rows", "added", "replaced", "calls")
 
 
 def test_the_fills_stop_handler_sets_the_stop_before_the_conventions_raise() -> None:
@@ -470,10 +476,10 @@ def test_the_fill_embeds_the_human_and_assistant_turns_of_each_session_and_keeps
 
     first = embed(options)
 
-    assert [(f.source, f.rows, f.added, f.cut, f.calls, f.problems) for f in first] == [
-        ("agent-b", 1, 1, 0, 1, []),
-        ("chat-a", 1, 1, 0, 1, []),
-    ]
+    assert by_source(first, "rows", "added", "cut", "calls", "problems") == {
+        "agent-b": (1, 1, 0, 1, []),
+        "chat-a": (1, 1, 0, 1, []),
+    }
     chat_rows = tier.embeddings("chat-a")
     agent_rows = tier.embeddings("agent-b")
     assert [
@@ -486,7 +492,7 @@ def test_the_fill_embeds_the_human_and_assistant_turns_of_each_session_and_keeps
             row.tokens,
         )
         for row in chat_rows
-    ] == [("chat-a", asked, MODEL, RAW, False, None)]
+    ] == [("chat-a", asked, MODEL_ID, RAW, False, None)]
     assert [
         (row.session_sha256, row.tokens, len(row.vector)) for row in agent_rows
     ] == [(renamed, None, 4)]
@@ -503,10 +509,9 @@ def test_the_fill_embeds_the_human_and_assistant_turns_of_each_session_and_keeps
 
     second = embed(options)
 
-    assert [(f.added, f.replaced, f.calls, f.problems) for f in second] == [
-        (0, 0, 0, []),
-        (0, 0, 0, []),
-    ]
+    assert by_source(second, "added", "replaced", "calls", "problems") == dict.fromkeys(
+        ("agent-b", "chat-a"), (0, 0, 0, [])
+    )
     assert {path: path.read_bytes() for path in before} == before
 
     added = tier.session("chat-a", [user("Another question? [same]")])
@@ -525,10 +530,12 @@ def test_the_fill_embeds_the_human_and_assistant_turns_of_each_session_and_keeps
 
     assert (code, out) == (
         1,
-        [
-            "agent-b: 1 row(s), 0 added, 0 replaced, 0 cut, 0 call(s)",
-            "chat-a: 2 row(s), 1 added, 0 replaced, 0 cut, 6 call(s)",
-        ],
+        in_listing_order(
+            {
+                "agent-b": "agent-b: 1 row(s), 0 added, 0 replaced, 0 cut, 0 call(s)",
+                "chat-a": "chat-a: 2 row(s), 1 added, 0 replaced, 0 cut, 6 call(s)",
+            }
+        ),
     )
     reasons = {
         tier.row_of(
@@ -699,7 +706,7 @@ def test_a_row_whose_text_stands_while_its_input_kind_moved_is_rewritten_with_it
         f"Fix the pager.\n{closing}",
         "Fix the lexer.",
     ]
-    known = "example:text-embedding-3-small"
+    known = "text-embedding-3-small"
     grown = tier_at(tmp_path / "grown", ("agent-b",))
     long_one, short_one = grown.sessions("agent-b", turns[:2])
     options = grown.options(model=grouped("text-embedding-3-small"))
@@ -784,30 +791,24 @@ def test_long_turns_are_cut_to_a_known_models_limit_and_sent_whole_otherwise(
     sent.clear()
     by_tokens = embed(tier.options(model=grouped("text-embedding-3-small")))
 
-    assert [(f.source, f.added, f.cut) for f in uncut] == [
-        ("agent-b", 2, 0),
-        ("chat-a", 1, 0),
-    ]
-    assert [(f.source, f.added, f.cut) for f in by_tokens] == [
-        ("agent-b", 2, 1),
-        ("chat-a", 1, 1),
-    ]
+    assert by_source(uncut, "added", "cut") == {"agent-b": (2, 0), "chat-a": (1, 0)}
+    assert by_source(by_tokens, "added", "cut") == {"agent-b": (2, 1), "chat-a": (1, 1)}
     rows = {
         (row.session_sha256, row.embed_model): row
         for source in ("agent-b", "chat-a")
         for row in tier.embeddings(source)
     }
-    assert (rows[long_chat, MODEL].cut, sent_uncut[long_chat].count("word")) == (
+    assert (rows[long_chat, MODEL_ID].cut, sent_uncut[long_chat].count("word")) == (
         False,
         10000,
     )
     assert (
-        rows[long_agent, "example:text-embedding-3-small"].cut,
+        rows[long_agent, "text-embedding-3-small"].cut,
         len(encoding("cl100k_base").encode_ordinary(sent[long_agent])),
     ) == (True, 8191)
     assert (
-        rows[short, MODEL].cut,
-        rows[short, "example:text-embedding-3-small"].cut,
+        rows[short, MODEL_ID].cut,
+        rows[short, "text-embedding-3-small"].cut,
     ) == (False, False)
 
 
@@ -888,28 +889,30 @@ def test_a_second_model_adds_its_own_rows_beside_the_first_and_a_table_the_reade
 
     other = embed(replace(options, model=grouped("other-embedder")))
 
-    assert [(f.rows, f.added, f.calls, f.problems) for f in other] == [
-        (4, 2, 1, []),
-        (2, 1, 1, []),
-    ]
+    assert by_source(other, "rows", "added", "calls", "problems") == {
+        "agent-b": (4, 2, 1, []),
+        "chat-a": (2, 1, 1, []),
+    }
     odd = tier.table("chat-a")
     pq.write_table(pa.table({"session_sha256": ["0" * 64]}), odd)
     bytes_before = odd.read_bytes()
 
     third = embed(options)
 
-    assert counts(third) == [("agent-b", 4, 0, 0, 0), ("chat-a", 0, 0, 0, 0)]
-    assert third[1].problems == ["chat-a: row 1: source: Field required"]
+    assert counts(third) == {"agent-b": (4, 0, 0, 0), "chat-a": (0, 0, 0, 0)}
+    assert by_source(third, "problems")["chat-a"] == (
+        ["chat-a: row 1: source: Field required"],
+    )
     assert odd.read_bytes() == bytes_before
 
 
-def test_a_fill_under_another_group_never_reuses_a_row_and_a_partial_fill_keeps_one_group_per_key(
+def test_a_fill_under_another_group_reuses_the_rows_of_the_same_id_and_the_row_names_no_group(
     tmp_path: Path,
 ) -> None:
-    """Rows keyed by the bare model id would let a fill under other:<id> reuse example:<id>'s rows with zero calls, and a partial fill would mix two groups' vectors under one key.
+    """A row is keyed by the model id alone, so a fill of the same id under another endpoint group reuses the rows the first group filled and buys the new session alone; no row carries a group name.
 
-    The row's model is NAME:model, so the second group buys every session anew, and a group's
-    partial rows are completed under that group alone.
+    What would drift silently: a row keyed by NAME:model would make renaming --endpoint's group
+    buy every session anew and put a local flag's name into the published table.
     """
 
     tier = tier_at(tmp_path)
@@ -922,18 +925,48 @@ def test_a_fill_under_another_group_never_reuses_a_row_and_a_partial_fill_keeps_
     other = embed(under_other)
     example = embed(under_example)
 
-    assert counts(other) == [("agent-b", 3, 2, 0, 1), ("chat-a", 0, 0, 0, 0)]
-    assert counts(example) == [("agent-b", 4, 1, 0, 1), ("chat-a", 0, 0, 0, 0)]
+    assert counts(other) == {"agent-b": (2, 1, 0, 1), "chat-a": (0, 0, 0, 0)}
+    assert counts(example) == {"agent-b": (2, 0, 0, 0), "chat-a": (0, 0, 0, 0)}
     assert sorted(
         (row.session_sha256, row.embed_model) for row in tier.embeddings("agent-b")
-    ) == sorted(
-        [
-            (first, MODEL),
-            (second, MODEL),
-            (first, f"{OTHER}:{MODEL_ID}"),
-            (second, f"{OTHER}:{MODEL_ID}"),
-        ]
+    ) == sorted([(first, MODEL_ID), (second, MODEL_ID)])
+    assert ":" not in "".join(row.embed_model for row in tier.embeddings("agent-b"))
+
+
+@pytest.mark.parametrize(
+    ("declared", "refused"),
+    [("other-embedder", True), (MODEL_ID, False), (None, False)],
+    ids=["another-id", "the-models-id", "none-declared"],
+)
+def test_a_tier_file_naming_another_embedder_than_the_models_id_refuses_the_fill_by_place(
+    tmp_path: Path, declared: str | None, refused: bool
+) -> None:
+    """tier.yaml names the embedder by id alone and --model supplies its endpoint group, so a tier whose tier.yaml names another id than --model's is refused at tier.yaml before any call, and one naming --model's id, or none, fills.
+
+    What would drift silently: with the group gone from tier.yaml, a fill under a model the tier
+    never declared would land rows the near-duplicate check never reads.
+    """
+
+    tier = tier_at(tmp_path, ("agent-b",))
+    tier.session("agent-b", [user("One.")])
+    embedder = (
+        None if declared is None else {"embedder": declared, "near_duplicate": 0.9}
     )
+    (tier.root / TIER_FILE).write_bytes(
+        yaml_bytes(TierFile.model_validate({**TIER_FILE_DOCUMENT, **(embedder or {})}))
+    )
+
+    if not refused:
+        assert counts(embed(tier.options())) == {"agent-b": (1, 1, 0, 1)}
+        return
+
+    with pytest.raises(ValueError) as refusal:
+        embed(tier.options())
+
+    assert str(refusal.value) == (
+        "tier.yaml: embedder names another id than --model, which names its endpoint group"
+    )
+    assert tier.embeddings("agent-b") == []
 
 
 def test_the_fill_drops_the_lines_a_fifth_of_a_sources_sessions_share_and_the_row_names_the_text_embedded(
@@ -1025,8 +1058,8 @@ def test_two_fills_agree_on_the_shared_lines_and_the_table_holds_one_order_whate
     assert sent == under_model
     rows = first.embeddings(WRAPPED_SOURCE)
     assert Counter((row.embed_model, row.input) for row in rows) == {
-        (MODEL, STRIPPED): 9,
-        (MODEL, RAW): 1,
+        (MODEL_ID, STRIPPED): 9,
+        (MODEL_ID, RAW): 1,
         (OTHER_MODEL, STRIPPED): 9,
         (OTHER_MODEL, RAW): 1,
     }
@@ -1077,17 +1110,16 @@ def test_a_source_under_three_sessions_with_a_turn_or_sharing_no_line_strips_not
     outcomes = embed(tier.options())
 
     assert sent == {**chats, **agents, **tools}
-    assert [(f.source, f.added, f.problems) for f in outcomes] == [
-        ("agent-b", 3, []),
-        ("chat-a", 6, []),
-        (
-            "tool-c",
+    assert by_source(outcomes, "added", "problems") == {
+        "agent-b": (3, []),
+        "chat-a": (6, []),
+        "tool-c": (
             2,
             [
                 f"tool-c/{tier.row_of('tool-c', silent)}: no human or assistant message with text to embed"
             ],
         ),
-    ]
+    }
     inputs = {
         row.session_sha256: row.input
         for source in ("chat-a", "agent-b", "tool-c")
@@ -1125,10 +1157,10 @@ def test_a_line_one_session_alone_holds_is_never_shared_however_few_the_sessions
     outcomes = embed(tier.options())
 
     assert sent == turns
-    assert [(f.source, f.added, f.problems) for f in outcomes] == [
-        ("agent-b", 3, []),
-        ("chat-a", 0, []),
-    ]
+    assert by_source(outcomes, "added", "problems") == {
+        "agent-b": (3, []),
+        "chat-a": (0, []),
+    }
     assert {row.session_sha256: row.input for row in tier.embeddings("agent-b")} == (
         dict.fromkeys(turns, RAW)
     )
@@ -1228,10 +1260,10 @@ def test_a_record_carrying_another_count_of_vectors_than_texts_loses_that_reques
         f"chat-a/{sid}: the record carries 3 vector(s) for 2 text(s)"
         for sid in (marked, mate)
     ]
-    assert [(f.source, f.rows, f.added, f.calls, f.problems) for f in filled] == [
-        ("agent-b", 1, 1, 1, []),
-        ("chat-a", 1, 1, 2, problems),
-    ]
+    assert by_source(filled, "rows", "added", "calls", "problems") == {
+        "agent-b": (1, 1, 1, []),
+        "chat-a": (1, 1, 2, problems),
+    }
     assert [row.session_sha256 for row in tier.embeddings("chat-a")] == [kept]
     assert [row.session_sha256 for row in tier.embeddings("agent-b")] == [beside]
 
@@ -1288,14 +1320,16 @@ def test_the_fill_sends_the_sessions_in_batches_and_lays_each_vector_on_its_own_
 
     filled = embed(tier.options(batch=2, retry=Retry(retries=2)))
 
-    assert [(f.source, f.rows, f.added, f.calls) for f in filled] == [
-        ("agent-b", 0, 0, 3),
-        ("chat-a", 5, 5, 3),
-    ]
-    assert filled[0].problems == [
-        f"agent-b/{sid}: the route failed the request after 3 call(s): HTTP 503"
-        for sid in lost
-    ]
+    assert by_source(filled, "rows", "added", "calls") == {
+        "agent-b": (0, 0, 3),
+        "chat-a": (5, 5, 3),
+    }
+    assert by_source(filled, "problems")["agent-b"] == (
+        [
+            f"agent-b/{sid}: the route failed the request after 3 call(s): HTTP 503"
+            for sid in lost
+        ],
+    )
     rows = tier.by_session("chat-a")
     assert [round(x, 6) for x in rows[same].vector] == [1.0, 0.0, 0.0, 0.0]
     assert [round(x, 6) for x in rows[near].vector] == [0.8, 0.6, 0.0, 0.0]

@@ -521,7 +521,7 @@ CONTROLS = [
         "data/build/check/records.py",
         (
             "def planted(declared: TierFile, rows: dict[str, int]) -> None:\n"
-            "    count = rows.get(declared.embedder.grouped(), 0)\n"
+            "    count = rows.get(declared.embedder, 0)\n"
             '    print(f"the tier file\'s embedder with {count} row(s)")\n'
         ),
     ),

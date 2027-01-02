@@ -36,11 +36,13 @@ from thirdviewbench.contracts.root import Input, SessionId
 from thirdviewbench.contracts.store import (
     EMBEDDINGS_FILE,
     SESSIONS_FILE,
+    TIER_FILE,
     EmbeddingRow,
     SessionRow,
 )
 from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.audit.call.retry import Clock, Retry
+from thirdviewbench.data.build.build.tier import declared_in_tier
 from thirdviewbench.data.build.check.records import SOURCE_FOLDERS
 from thirdviewbench.data.build.embed import embedder
 from thirdviewbench.data.build.folder.listing import Listed, Relative, listing_of
@@ -401,7 +403,7 @@ def row_of(
         "source": source,
         "session_sha256": text.session,
         "input_sha256": text.sha256,
-        "embed_model": str(model),
+        "embed_model": model.id,
         "input": text.input,
         "cut": text.cut,
         "tokens": None,
@@ -470,7 +472,7 @@ def stored_of(folder: Path) -> Stored:
 def width_under(rows: Sequence[EmbeddingRow], model: GroupedModel) -> int:
     """The width of the vectors the rows hold under the model, 0 with none yet."""
 
-    return next((len(row.vector) for row in rows if row.embed_model == str(model)), 0)
+    return next((len(row.vector) for row in rows if row.embed_model == model.id), 0)
 
 
 def rewritten(
@@ -493,7 +495,7 @@ def rewritten(
         row
         for row in rows
         if not (
-            row.embed_model == str(model)
+            row.embed_model == model.id
             and (row.session_sha256 in fresh or row.session_sha256 in stale)
         )
     ]
@@ -534,7 +536,7 @@ def filled(source: Relative, root: Path, options: Options) -> Filled:
         present = {
             row.session_sha256: row
             for row in stored.rows
-            if row.embed_model == str(options.model)
+            if row.embed_model == options.model.id
         }
         texts, fresh, problems = texts_of(
             stored.sessions, present, name, options.model.id
@@ -625,16 +627,29 @@ def stopping(stop: threading.Event) -> Callable[[int, FrameType | None], NoRetur
 def embed(options: Options) -> list[Filled]:
     """Fill every source's embeddings table under the tier, in source order, and say what each fill did.
 
-    A stop signal during a fill sets the options' stop before the convention's raise, so the exit
-    waits on no sleeping retry.
+    tier.yaml names the tier's embedder by its id alone, and the endpoint group the fill goes
+    through is --model's, NAME:model, so a tier whose tier.yaml names an embedder takes a --model
+    of that id and is refused by place under another; a tier.yaml naming none, or a tier with
+    none yet, takes any. A stop signal during a fill sets the options' stop before the
+    convention's raise, so the exit waits on no sleeping retry.
 
     Raises:
-        ValueError: the endpoint's flags cannot be posted under, or a record is outside what the fill takes, as filled() raises it.
+        ValueError: tier.yaml is refused or names another embedder than --model's id, the endpoint's flags cannot be posted under, or a record is outside what the fill takes, as filled() raises it.
         OSError: the tier cannot be listed, or a table cannot be read or written.
     """
 
     with placed_at(f"under {options.root.given}"):
         listing = listing_of(options.root.path)
+
+    declared = declared_in_tier(options.root.path, listing)
+    if (
+        declared is not None
+        and declared.embedder is not None
+        and declared.embedder != options.model.id
+    ):
+        raise ValueError(
+            f"{TIER_FILE}: embedder names another id than --model, which names its endpoint group"
+        )
 
     with handling(dict.fromkeys(STOP_SIGNALS, stopping(options.stop))):
         return [

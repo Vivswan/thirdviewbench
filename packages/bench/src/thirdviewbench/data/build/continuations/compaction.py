@@ -8,9 +8,11 @@ that cannot fit beside the prompt alone holds the session before any call, and o
 fit beside the prompt and the checkpoint before its pass holds before that pass, the earlier
 checkpoints kept; the reply is the checkpoint's text. Stage 2, the reviewer, sends the
 checkpoint's text as the one user turn and the reviewer's prompt as the final one; the reply
-replaces the text. Each checkpoint keeps its post's two counts, the stage-1 request's tokens
-under the tier's tokenizer, the figure the window cut by, and the prompt count the provider's
-reply reported, None when the reply carried no usage block. The heading check has two parts: stage 1's output carries every heading the
+replaces the text. Every compaction reply's two counts, the stage-1 request's tokens under the
+tier's tokenizer, the figure the window cut by, and the prompt count the reply reported, else
+why there is none by kind, ride beside the checkpoints for the run's own report and land
+on no checkpoint: a reply the heading check sent back and a reply whose review then failed are
+posts the provider counted, so each is kept. The heading check has two parts: stage 1's output carries every heading the
 style lists, in order and once each, and stage 2's output keeps every heading line stage 1's
 output carried, a listed heading's line or a Markdown heading, in order and as many times; both
 read a text through the contract's one heading map, heading_keys, each heading by its key, the
@@ -33,6 +35,8 @@ from openai.types.chat import (
 )
 
 from thirdviewbench.contracts.continuations import (
+    NONE_REPORTED,
+    CountAbsence,
     StylePrompt,
     heading_key,
     heading_keys,
@@ -109,21 +113,29 @@ class SessionPlan:
 
 @dataclass(frozen=True)
 class Answer:
-    """A reply the route gave: its text, the calls made for it, the retried ones by kind, and the prompt count the provider reported for it, None when the reply carried no usage block; keyword-only so every route and stand-in states it."""
+    """A reply the route gave: its text, the calls made for it, the retried ones by kind, and the prompt count the provider reported for it under the report's contract, else why there is none by kind; keyword-only so every route and stand-in states it."""
 
     text: str
     attempts: int
     retried_by_kind: dict[RetriedKind, int]
-    input_tokens: int | None = field(kw_only=True)
+    input_tokens: int | CountAbsence = field(kw_only=True)
 
 
 @dataclass(frozen=True)
 class NoAnswer:
-    """A request the route answered with nothing usable: why, in fixed words with a figure, plus the provider's first line or the reply's stop word where the route gave one, the calls made, and the retried ones by kind."""
+    """A request the route answered with nothing usable: why, in fixed words with a figure, plus the provider's first line or the reply's stop word where the route gave one, the calls made, and the retried ones by kind.
+
+    A reply the route did return, whatever the reading made of it (no text, no choices, a shape
+    outside its API's), is still a post the run's report keeps: `answered` says so and
+    `input_tokens` carries the prompt count read before any judgment of the shape, else why there
+    is none by kind; a failed status or a held request answered nothing.
+    """
 
     words: str
     attempts: int
     retried_by_kind: dict[RetriedKind, int]
+    input_tokens: int | CountAbsence = field(default=NONE_REPORTED, kw_only=True)
+    answered: bool = field(default=False, kw_only=True)
 
 
 # What asks a model one request: the messages as the chat route takes them, the answer or the lack of one; the fill's call, or a test's stand-in.
@@ -133,25 +145,31 @@ type Ask = Callable[
 
 
 @dataclass(frozen=True)
-class Reviewed:
-    """A window's text through both stages: the reviewer's text, and the prompt count the provider reported for the compaction post it came from, None when that reply carried no usage block."""
+class PostCounts:
+    """One compaction reply's two counts, for the run's report, with the checkpoint the post was for, counted from one.
 
-    text: str
-    provider_tokens: int | None
+    The request's tokens under the tier's tokenizer are the figure the window cut the pass by;
+    the prompt count is the reply's under the report's contract, else why there is none by kind.
+    """
+
+    checkpoint: int
+    posted: int
+    provider: int | CountAbsence
 
 
 @dataclass(frozen=True)
 class Continued:
-    """A session continued: its checkpoints in turn order, the calls made for them, and the retried ones by kind."""
+    """A session continued: its checkpoints in turn order, the calls made for them, the retried ones by kind, and every compaction reply's counts, a heading retry's reply among them."""
 
     checkpoints: list[Checkpoint]
     calls: int
     retried_by_kind: dict[RetriedKind, int]
+    posts: list[PostCounts]
 
 
 @dataclass(frozen=True)
 class Unfit:
-    """A session held back: why, the checkpoints made before it, the text the check refused when one did, the calls made, and the retried ones by kind.
+    """A session held back: why, the checkpoints made before it, the text the check refused when one did, the calls made, the retried ones by kind, and the counts of every compaction reply, the held checkpoint's and a failed review's included.
 
     Why is the stage, the checkpoint and the position in fixed words, plus the provider's first
     line or the reply's stop word for a held route call.
@@ -162,6 +180,7 @@ class Unfit:
     rejected: str | None
     calls: int
     retried_by_kind: dict[RetriedKind, int]
+    posts: list[PostCounts] = field(default_factory=list)
 
 
 class CallTally:
@@ -196,6 +215,14 @@ def shown_calls(message: Message) -> list[str]:
     ]
 
 
+def wire_texts(messages: Sequence[Message]) -> list[str]:
+    """Each message's text as a call carries it: the stored text through the boilerplate strip with each tool call on a line of its own; what a checkpoint's compaction was given, and what root check holds a checkpoint's facts against."""
+
+    return [
+        "\n".join([seen_text(message), *shown_calls(message)]) for message in messages
+    ]
+
+
 def turns_of(messages: Sequence[Message], counter: Counter) -> list[WireTurn]:
     """The session's messages as turns: each text through the boilerplate strip with its calls on lines of their own, each turn's tokens counted over the stored text, as the tier's session count counts them, and its wire tokens over the wire text.
 
@@ -208,10 +235,7 @@ def turns_of(messages: Sequence[Message], counter: Counter) -> list[WireTurn]:
 
     texts = [shown(part_of(message)) for message in messages]
     calls = [shown_calls(message) for message in messages]
-    wires = [
-        "\n".join([seen_text(message), *shown])
-        for message, shown in zip(messages, calls, strict=True)
-    ]
+    wires = wire_texts(messages)
     stored = counter([*texts, *(call for shown in calls for call in shown)])
     on_wire = counter(wires)
 
@@ -438,8 +462,10 @@ async def staged(
     messages: Sequence[ChatCompletionMessageParam],
     fault: Callable[[str], str | None],
     tally: CallTally,
+    *,
+    replied: Callable[[int | CountAbsence], None] | None = None,
 ) -> Answer | tuple[str, str | None]:
-    """One stage run: the request asked, its text held to `fault`, and the request asked once more on a fault.
+    """One stage run: the request asked, its text held to `fault`, and the request asked once more on a fault; `replied` sees the prompt count of every reply the provider returned, a fault's or an empty one included, never a failed or held request.
 
     The answer, else why there is none and the text refused: the route's lack of an answer with
     no text, or the second fault's words with that text.
@@ -450,6 +476,8 @@ async def staged(
     for _ in range(2):
         answered = await ask(model, messages)
         tally.add(answered)
+        if replied is not None and (isinstance(answered, Answer) or answered.answered):
+            replied(answered.input_tokens)
         if isinstance(answered, NoAnswer):
             return answered.words, None
 
@@ -478,11 +506,16 @@ async def window_text(
     plan: SessionPlan,
     ask: Ask,
     tally: CallTally,
-) -> Reviewed | tuple[str, str | None]:
-    """The window's text through both stages with the compaction reply's reported count, or the reason and the refused text when a stage held it.
+    *,
+    posted: int,
+    posts: list[PostCounts],
+) -> str | tuple[str, str | None]:
+    """The window's text through both stages, or the reason and the refused text when a stage held it; every compaction reply's counts, `posted` with the count it reported, appended to `posts` as it comes.
 
     Compacted under the style's prompt and held to the listed headings, then reviewed under the
-    reviewer's prompt and held to the heading lines.
+    reviewer's prompt and held to the heading lines. A reply the heading check sends back, a reply
+    with no text in it, and a compaction whose review then fails, are posts all the same: the
+    checkpoint alone is withheld.
     """
 
     headings = plan.prompt.headings
@@ -492,6 +525,7 @@ async def window_text(
         compaction_messages(previous, window, plan.prompt.prompt),
         lacking(headings),
         tally,
+        replied=lambda count: posts.append(PostCounts(number, posted, count)),
     )
     if not isinstance(compacted, Answer):
         return held_at(STAGE_ONE, number, compacted)
@@ -506,18 +540,13 @@ async def window_text(
     if not isinstance(reviewed, Answer):
         return held_at(STAGE_TWO, number, reviewed)
 
-    return Reviewed(reviewed.text, compacted.input_tokens)
+    return reviewed.text
 
 
 def checkpoint_of(
-    turns: Sequence[WireTurn],
-    up_to: int,
-    made: Reviewed,
-    counter: Counter,
-    *,
-    posted: int,
+    turns: Sequence[WireTurn], *, up_to: int, text: str, counter: Counter
 ) -> Checkpoint:
-    """The checkpoint a window's reviewed text makes: the last turn covered and the session's tokens through it, both from the turns, the text and its own count, and the post's two counts, `posted` the request's and the reply's reported one.
+    """The checkpoint a window's reviewed text makes: the last turn covered and the session's tokens through it, both from the turns, the text and its own count.
 
     Raises:
         RefusalError: the text or a count is outside the checkpoint's contract.
@@ -526,10 +555,8 @@ def checkpoint_of(
     return Checkpoint(
         up_to_turn=up_to,
         up_to_tokens=sum(turn.tokens for turn in turns[:up_to]),
-        text=made.text,
-        tokens=counter([made.text])[0],
-        posted_tokens=posted,
-        provider_tokens=made.provider_tokens,
+        text=text,
+        tokens=counter([text])[0],
     )
 
 
@@ -546,8 +573,10 @@ async def continued(
     before any call; a turn that cannot fit beside the prompt and the checkpoint before its pass,
     found before that pass, the earlier checkpoints kept; a stage that answered nothing or
     faulted twice; a checkpoint outside its contract; a fact leaked. The checkpoints made before
-    the fault ride with the reason. Every count is of what the route carries, and each
-    checkpoint's posted count is its request's, the fixed part with the pass's turns.
+    the fault ride with the reason, and every compaction reply's counts ride beside them for the
+    run's report, a retried reply's and a failed review's compaction among them. Every count is
+    of what the route carries, and a post's posted count is its request's, the fixed part with
+    the pass's turns.
     """
 
     turns = turns_of(messages, counter)
@@ -562,6 +591,7 @@ async def continued(
             )
 
     checkpoints: list[Checkpoint] = []
+    posts: list[PostCounts] = []
     tally = CallTally()
     previous: str | None = None
     covered = 0
@@ -580,37 +610,39 @@ async def continued(
             if end == covered:
                 reason = over_window(turns, covered, window, fixed)
                 return Unfit(
-                    reason, checkpoints, None, tally.calls, tally.retried_by_kind
+                    reason, checkpoints, None, tally.calls, tally.retried_by_kind, posts
                 )
 
         pass_turns = turns[covered:end]
         posted = fixed + sum(turn.wire_tokens for turn in pass_turns)
         covered = end
-        made = await window_text(number, pass_turns, previous, plan, ask, tally)
+        made = await window_text(
+            number, pass_turns, previous, plan, ask, tally, posted=posted, posts=posts
+        )
         if isinstance(made, tuple):
             reason, rejected = made
             return Unfit(
-                reason, checkpoints, rejected, tally.calls, tally.retried_by_kind
+                reason, checkpoints, rejected, tally.calls, tally.retried_by_kind, posts
             )
 
         given = "\n".join(turn.text for turn in turns[:covered])
-        leaked = leaked_fact(made.text, given, facts)
+        leaked = leaked_fact(made, given, facts)
         if leaked is not None:
             reason = f"checkpoint {number} states fact {leaked + 1} of {len(facts)}, absent from its input"
             return Unfit(
-                reason, checkpoints, made.text, tally.calls, tally.retried_by_kind
+                reason, checkpoints, made, tally.calls, tally.retried_by_kind, posts
             )
 
         try:
             checkpoints.append(
-                checkpoint_of(turns, covered, made, counter, posted=posted)
+                checkpoint_of(turns, up_to=covered, text=made, counter=counter)
             )
         except RefusalError as refusal:
             reason = f"checkpoint {number}: {stored_detail(refusal)}"
             return Unfit(
-                reason, checkpoints, made.text, tally.calls, tally.retried_by_kind
+                reason, checkpoints, made, tally.calls, tally.retried_by_kind, posts
             )
 
-        previous = made.text
+        previous = made
 
-    return Continued(checkpoints, tally.calls, tally.retried_by_kind)
+    return Continued(checkpoints, tally.calls, tally.retried_by_kind, posts)

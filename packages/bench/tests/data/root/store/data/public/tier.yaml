@@ -12,20 +12,16 @@ drafted_truncation:
   threshold: 40000
   head: 20000
   tail: 20000
-calibration_sha256: 66ed6660dd43897d50adae1e16293a90a0a43b1a4657d0ff30f4b7496a77057c
 embedder: null
 near_duplicate: null
 drafting:
   drafters:
     - id: example-model
       reasoning: medium
-      endpoint: example
     - id: other-model
       reasoning: medium
-      endpoint: example
     - id: third-model
       reasoning: medium
-      endpoint: example
   scorers:
     - decider-model
   embedder: embedder-model

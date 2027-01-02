@@ -27,8 +27,8 @@ from thirdviewbench.contracts.root import (
     Count,
     Domain,
     Drafting,
-    GroupedId,
     Hash,
+    ModelId,
     NonEmpty,
     Ordering,
     Pillar,
@@ -176,15 +176,6 @@ class TierFacts(Contract):
             "The drafting settings this input supplies, which tier.yaml takes from the first input that says "
             "them and holds every later one to; None, and left out of a written record, when the input "
             "supplies none."
-        ),
-    )
-    queues_sha256: Annotated[Hash | None, Hold.ONCE_SAID] = Field(
-        default=None,
-        exclude_if=lambda queues: queues is None,
-        description=(
-            "The sha256 of the queues artifact the draft run consumed, lowercase hex, held as first said as the "
-            "drafting record is, since tier.yaml takes it from the first input that says it; None, and left out "
-            "of a written record, on an input drafted from no artifact."
         ),
     )
     splits: Annotated[
@@ -481,7 +472,7 @@ class DroppedSession(Contract):
         description="The session kept, as <source>/<id> in the checked root or <tier>:<source>/<id> in the tier beside it."
     )
     model: NonEmpty = Field(
-        description="The embedding model the pair was found under, as the rows carry it, NAME:model."
+        description="The embedding model the pair was found under, by its id as the rows carry it."
     )
     cosine: Cosine = Field(
         description="The pair's cosine, above the near-duplicate threshold."
@@ -706,8 +697,8 @@ class Queues(Contract):
     cap: Score = Field(
         description="The most of a bucket's quota one source takes while another source can still take, as a fraction of the quota."
     )
-    embedder: GroupedId = Field(
-        description="The embedding model every vector came from, as NAME:model, the one model the staged stores hold."
+    embedder: ModelId = Field(
+        description="The embedding model every vector came from, by its id as the rows carry it, the one model the staged stores hold."
     )
     shortlist: Hash = Field(
         description="sha256 over the shortlist files read, their bytes in source order, lowercase hex."

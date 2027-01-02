@@ -9,7 +9,7 @@ alone, never inside a list or a struct, where the texts sit; the Arrow schema st
 footer, so the types read back as written; the file written to a part beside it and renamed over
 it in one step.
 
-The readers hold no Arrow object: a file opens as a Reader, whose three methods are every pyarrow
+The readers hold no Arrow object: a file opens as a Reader, whose four methods are every pyarrow
 call a read makes, each inside the one boundary that turns the library's errors and the faults
 CONVERSION_FAULTS names into a refusal by kind, so an error pyarrow raises tomorrow at any read
 site is refused the same way. The footer's row counts are read once, and a position is judged against
@@ -17,7 +17,7 @@ them before any group is asked for. A table is read row by row through its recor
 named by its number in the file, never by a value it holds.
 """
 
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -121,7 +121,7 @@ def arrow_read(kind: str) -> Generator[None]:
 
 @dataclass(frozen=True)
 class Reader:
-    """One table file open for reading: its three methods are every pyarrow call a read makes, each inside arrow_read, and no Arrow object leaves it.
+    """One table file open for reading: its four methods are every pyarrow call a read makes, each inside arrow_read, and no Arrow object leaves it.
 
     Attributes:
         parquet: the open file, touched by the methods alone.
@@ -153,6 +153,22 @@ class Reader:
 
         with arrow_read(NOT_READABLE):
             return list(self.parquet.schema_arrow.names)
+
+    def metadata(self) -> dict[str, str]:
+        """The file's own key-value metadata, what the table says of itself, by key; the Arrow schema's own entry left out.
+
+        Raises:
+            StoreError: the schema does not read.
+        """
+
+        with arrow_read(NOT_READABLE):
+            stored = self.parquet.schema_arrow.metadata or {}
+
+        return {
+            key.decode("utf-8"): value.decode("utf-8")
+            for key, value in stored.items()
+            if key != b"ARROW:schema"
+        }
 
     def records(
         self, group: int, offset: int | None, columns: list[str] | None
@@ -342,7 +358,11 @@ def row_groups(batches: Iterable[pa.RecordBatch]) -> Iterator[pa.Table]:
 
 
 def write_rows[Row: BaseModel](
-    path: Path, table: Table[Row], rows: Sequence[Row]
+    path: Path,
+    table: Table[Row],
+    rows: Sequence[Row],
+    *,
+    metadata: Mapping[str, str] | None = None,
 ) -> int:
     """Write the rows as the table at `path` under the writer's rules, whole or not at all: the rows are held to the table's rule first, the row groups go to a part file beside the path, and the part is moved over it once the last is written.
 
@@ -350,6 +370,7 @@ def write_rows[Row: BaseModel](
         path: the file written.
         table: the table, whose record derives the schema and whose rule the rows are held to.
         rows: the records, written in this order.
+        metadata: the file's key-value metadata, what the table says of itself beside its rows, none by default.
 
     Returns:
         The rows written.
@@ -362,6 +383,8 @@ def write_rows[Row: BaseModel](
 
     table.held(rows)
     schema = schema_of(table.model)
+    if metadata:
+        schema = schema.with_metadata(dict(metadata))
     columns = scalar_columns(table.model)
     part = path.with_name(path.name + PART_SUFFIX)
     written = 0

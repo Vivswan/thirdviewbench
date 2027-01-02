@@ -6,7 +6,8 @@ store's lean form, read through the store's reader: every row's facts off their 
 message opened, and a session's row whole at the estimate when it is selected and again at its
 pull. The session's id is the row's, which root build hashed when it wrote the tier: the door
 hands it on and hashes nothing. The model is the row's session_model as stored, absent under a chat
-source by root check's own rule. The tokens are counted anew under the run's reference tokenizer,
+source by root check's own rule; the tier stores no language, so the run carries the survey's own
+word for one it does not know. The tokens are counted anew under the run's reference tokenizer,
 as the other doors count them; the tier stores no time, and no scrub runs here, since the stored
 text is the scrubbed text the tier was built from, whose id covers it. The sessions worker reads
 nothing here, so a patterns file has nothing to match, and a scrub list nothing it may change:
@@ -222,6 +223,10 @@ def facts_of(root: Path, table: Relative, where: str) -> dict[str, StoredFacts]:
     return rows
 
 
+# The survey's word for a language it does not know, which its worker and adapters write: what a run built from a stored row carries, since the tier keeps no language.
+UNKNOWN_LANGUAGE = "unknown"
+
+
 def refused_under(
     named: NamedSource, source_id: str, reason: RefusalWords, needles: Needles | None
 ) -> RefusedSession:
@@ -281,7 +286,7 @@ def session_of(
         repository=None,
         task=task,
         task_kind=row.task_kind,
-        language=row.language,
+        language=UNKNOWN_LANGUAGE,
         verifiable=False,
         resolved=None,
         ended=True,

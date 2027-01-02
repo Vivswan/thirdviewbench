@@ -1,9 +1,9 @@
 """The continuations' prompts file: a hand-written file read through the shared loader, its hashes in the tier file's spec, and each refusal by place and kind.
 
-What would drift silently: a row's prompt_sha256 is the hash of the prompt as loaded, one trailing
-newline included, and root check holds it to the tier file's per-style entry, so a file that loads
-under a changed chomping or a filled placeholder would land rows under hashes the tier file never
-pins.
+What would drift silently: the tier file's per-style sha256 is the hash of the prompt as loaded,
+one trailing newline included, and root continue holds a style's rows current by it, so a file
+that loads under a changed chomping or a filled placeholder would pin hashes the rows were never
+written under.
 """
 
 import hashlib

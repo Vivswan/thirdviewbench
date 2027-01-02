@@ -147,6 +147,11 @@ OWN_WORDS = frozenset(
         ("Unfit", "reason"),
         ("NoAnswer", "words"),
         ("SourceFill", "problems"),
+        # The fill's closing lines and the cap rows' problem lines are the cap table's keys and figures with a compactor outside the table by position, at the fill's own row and checkpoint words; the report's name is a fixed form over the run's stamp.
+        ("Peak", "place"),
+        ("TierFill", "ratios"),
+        ("TierFill", "problems"),
+        ("TierFill", "report"),
         # NameRule's kind, pattern and the words they make are the house's own: the kind as the layout line says it, the rule's regex, and `a <kind> matches <regex>`.
         ("NameRule", "breach"),
         ("NameRule", "pattern"),
