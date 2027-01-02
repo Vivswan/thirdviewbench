@@ -1,7 +1,7 @@
 {
   "name": "thirdviewbench-site",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The leaderboard site, an empty shell until its content lands: the platform's site action deploys it.",
   "type": "module",
   "scripts": {

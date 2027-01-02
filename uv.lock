@@ -915,7 +915,7 @@ wheels = [
 
 [[package]]
 name = "thirdviewbench"
-version = "0.0.0"
+version = "1.0.0"
 source = { editable = "packages/bench" }
 dependencies = [
     { name = "ada-url" },
