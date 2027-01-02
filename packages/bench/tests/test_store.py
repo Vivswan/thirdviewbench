@@ -165,10 +165,30 @@ SESSION = session_row(LEAN)
 
 CHECKPOINTS = [
     Checkpoint(
-        up_to_turn=2, up_to_tokens=30, text="The user asked for a listing.", tokens=6
+        up_to_turn=2,
+        up_to_tokens=30,
+        text="The user asked for a listing.",
+        tokens=6,
+        posted_tokens=40,
+        provider_tokens=52,
     ),
-    Checkpoint(up_to_turn=4, up_to_tokens=48, text="The listing came back.", tokens=5),
+    Checkpoint(
+        up_to_turn=4,
+        up_to_tokens=48,
+        text="The listing came back.",
+        tokens=5,
+        posted_tokens=50,
+        provider_tokens=None,
+    ),
 ]
+
+# A second checkpoint's fields past the marks, which the order pins move.
+LATER = {
+    "text": "b",
+    "tokens": 1,
+    "posted_tokens": 40,
+    "provider_tokens": None,
+}
 
 
 CONTINUATION = ContinuationRow(
@@ -528,7 +548,7 @@ def test_a_tool_call_s_arguments_are_one_json_spelling_of_an_object_or_a_string(
                 | {
                     "checkpoints": [
                         CHECKPOINTS[0].model_dump(),
-                        {"up_to_turn": 2, "up_to_tokens": 48, "text": "b", "tokens": 1},
+                        {"up_to_turn": 2, "up_to_tokens": 48, **LATER},
                     ]
                 }
             ),
@@ -540,7 +560,7 @@ def test_a_tool_call_s_arguments_are_one_json_spelling_of_an_object_or_a_string(
                 | {
                     "checkpoints": [
                         CHECKPOINTS[0].model_dump(),
-                        {"up_to_turn": 5, "up_to_tokens": 30, "text": "b", "tokens": 1},
+                        {"up_to_turn": 5, "up_to_tokens": 30, **LATER},
                     ]
                 }
             ),

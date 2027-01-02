@@ -477,8 +477,21 @@ def style_of(session_model: str | None) -> Style:
     return "opencode"
 
 
+def cap_key(model_id: str) -> str | None:
+    """The WINDOW_CAPS key the model matches: the id as the endpoint knows it, else its last slash segment, which a gateway's provider prefix sits before; None for a model the table lacks."""
+
+    if model_id in WINDOW_CAPS:
+        return model_id
+
+    segment = model_id.rpartition("/")[2]
+    if segment in WINDOW_CAPS:
+        return segment
+
+    return None
+
+
 def window_cap(model_id: str) -> int | None:
-    """The most tier tokens one request to the model may carry: its WINDOW_CAPS row, by the id as the endpoint knows it or its last slash segment, read as the limit over the count ratio, floored; None for a model the table lacks, which stays uncapped.
+    """The most tier tokens one request to the model may carry: its WINDOW_CAPS row, by cap_key, read as the limit over the count ratio, floored; None for a model the table lacks, which stays uncapped.
 
     A gateway's provider prefix sits before the slash segment, and a row with no measurement reads
     as its limit alone. Each limit is the most tokens one request may carry, in the provider's own count: the
@@ -510,17 +523,16 @@ def window_cap(model_id: str) -> int | None:
     or Bengali text), so a lower figure is a new measurement on the row, never a guess, and a
     larger measurement tomorrow changes that row's figure and source alone. A model with no
     measurement is capped at its limit alone, and the provider's own refusal holds the session as
-    before. A route that posts a token window takes its cap through Compactor or this function; no
-    other place reads the table.
+    before. A route that posts a token window takes its cap through Compactor or this function, and
+    root check's continuations line reads each row's figure beside the largest ratio the landed posts
+    measured, through cap_key; no other place reads the table.
     """
 
-    row = WINDOW_CAPS.get(model_id)
-    if row is None:
-        row = WINDOW_CAPS.get(model_id.rpartition("/")[2])
-    if row is None:
+    key = cap_key(model_id)
+    if key is None:
         return None
 
-    return row.window
+    return WINDOW_CAPS[key].window
 
 
 def setting_of(pillar: Pillar) -> Setting:

@@ -344,13 +344,20 @@ def test_the_checkpoints_a_session_resumes_from_are_its_continuation_rows_and_no
         facts_sha256=None,
         checkpoints=[
             Checkpoint(
-                up_to_turn=5, up_to_tokens=40, text="The root was listed.", tokens=5
+                up_to_turn=5,
+                up_to_tokens=40,
+                text="The root was listed.",
+                tokens=5,
+                posted_tokens=60,
+                provider_tokens=66,
             ),
             Checkpoint(
                 up_to_turn=9,
                 up_to_tokens=80,
                 text="The src folder was listed too.",
                 tokens=7,
+                posted_tokens=70,
+                provider_tokens=None,
             ),
         ],
     )

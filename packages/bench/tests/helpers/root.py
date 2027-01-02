@@ -337,7 +337,7 @@ def facts_hash_over(trajectories: list[TaskRow]) -> str | None:
     return facts_of(trajectories).get(TASK.session_sha256, NO_FACTS).sha256
 
 
-# The task's continuation, current by the fill's reading: the task's content hash, the style its session model picks, the tier file's prompt hashes and the hash of its trajectory's facts, with two checkpoints.
+# The task's continuation, current by the fill's reading: its content hash, the style its model picks, the tier file's prompt hashes, its facts hash, and two checkpoints, the first post reported at 1.3 times its posted count, the second unreported.
 CONTINUATION = ContinuationRow(
     source="example-source",
     session_sha256=TASK.session_sha256,
@@ -353,12 +353,16 @@ CONTINUATION = ContinuationRow(
             up_to_tokens=30,
             text="The user asked for a listing.",
             tokens=6,
+            posted_tokens=40,
+            provider_tokens=52,
         ),
         Checkpoint(
             up_to_turn=4,
             up_to_tokens=48,
             text="The tests folder's listing came back.",
             tokens=8,
+            posted_tokens=50,
+            provider_tokens=None,
         ),
     ],
 )
@@ -370,7 +374,7 @@ CLEAN = [
     "layout: sources 2, sessions 4, trajectories 1, profiles 4, calibration absent",
     "sessions: 4 session(s) under 2 source(s)",
     "trajectories: 1 trajectory(ies)",
-    "continuations: 1 continuation(s) under 1 source(s) in 1 file(s), against the tier file's spec",
+    "continuations: 1 continuation(s) under 1 source(s) in 1 file(s), against the tier file's spec; largest count ratio, the provider's over the tier's: model 1 of 1 outside the cap table 1.3000 over 1 post(s), 1 unreported",
     "ignored: skipped, {root} is outside a git work tree, the profiles tier outside a git work tree",
     "overlap: 4 session(s) against partner, personal",
     "embeddings: skipped, no embeddings file under sources/",

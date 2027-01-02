@@ -610,7 +610,7 @@ class SessionRow(Contract):
 
 
 class Checkpoint(Contract):
-    """One point of a session's continuation: the session summarised up to a turn, the tokens it held there, the summary's text and the summary's tokens."""
+    """One point of a session's continuation: the session summarised up to a turn, the tokens it held there, the summary's text and tokens, and its compaction post's two counts, the tier's of the request and the provider's of the reply."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -623,6 +623,12 @@ class Checkpoint(Contract):
     text: Text = Field(description="The summary's text.")
     tokens: Count = Field(
         description="The summary's tokens under the tier's tokenizer."
+    )
+    posted_tokens: Positive = Field(
+        description="The stage-1 request's tokens as posted, the checkpoint before it, the pass's turns and the prompt under the tier's tokenizer: the figure the route cut the pass by, one or more since the prompt is always posted."
+    )
+    provider_tokens: Count | None = Field(
+        description="The provider's prompt count of the same request, read off its reply's usage block; None when the reply carried no usage block, never a figure of the tier's."
     )
 
 

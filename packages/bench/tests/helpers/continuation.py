@@ -19,6 +19,9 @@ request:
                       two sessions of one hash answer differently in either order
   [key]               stage 1 adds the line `Key: <TOKEN>`, the tests' example key, as a model
                       echoing a configured credential would
+  [no usage]          stage 1's reply reports no prompt count, as a reply without a usage block
+Every stage-1 reply reports REPORTED_TOKENS as its prompt count and every stage-2 reply
+REVIEWED_TOKENS, two figures a pin tells apart.
 stopping_asker() is a second asker, for the stop pins: its first call held, its second sending
 the stop signal to this process from inside its own frame.
 """
@@ -61,6 +64,10 @@ KEY_LINE = f"Key: {TOKEN}"
 
 # How a request the route failed is said, the fill's own words with the status figure.
 FAILED = "the route failed the request after 1 call(s): status 503"
+
+# The prompt count a stage-1 reply reports, as a usage block would carry it, and the stage-2 reply's, another figure so a pin tells the compactor's from the reviewer's.
+REPORTED_TOKENS = 1_200
+REVIEWED_TOKENS = 300
 
 MARKDOWN_HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
 
@@ -156,7 +163,9 @@ class StandIn:
         if "[key]" in text:
             lines.append(KEY_LINE)
 
-        return Answer("\n".join(lines) + "\n", 1, {})
+        reported = None if "[no usage]" in text else REPORTED_TOKENS
+
+        return Answer("\n".join(lines) + "\n", 1, {}, input_tokens=reported)
 
     def reviewed(self, text: str) -> Answer | NoAnswer:
         """Stage 2's answer over the checkpoint's text, by the markers in it."""
@@ -178,7 +187,7 @@ class StandIn:
                     del kept[index]
                     break
 
-        return Answer("\n".join(kept) + "\n", 1, {})
+        return Answer("\n".join(kept) + "\n", 1, {}, input_tokens=REVIEWED_TOKENS)
 
     async def ask(
         self, model: GroupedModel, messages: Sequence[ChatCompletionMessageParam]

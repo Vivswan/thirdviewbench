@@ -130,6 +130,8 @@ def test_a_text_carrying_a_configured_credential_is_held_at_the_row_the_record_a
         up_to_tokens=30,
         text=f"Summary: the key is {KEY_VARIABLE}.",
         tokens=6,
+        posted_tokens=40,
+        provider_tokens=None,
     )
     cut = fill.clean_record(
         record.model_copy(update={"checkpoints": [point], "rejected": f"x {TOKEN} y"}),

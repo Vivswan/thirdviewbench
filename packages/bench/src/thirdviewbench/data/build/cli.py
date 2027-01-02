@@ -696,7 +696,13 @@ def add_root(commands: Commands) -> None:
 
     check_action = actions.add_parser(
         "check",
-        help="the tier against the layout and its contracts, git's ignore rules, the tiers beside it, its embeddings files, and its tier.yaml, under the phase its files put it in: sessions until a pointer is there, then trajectories",
+        help=(
+            "the tier against the layout and its contracts, git's ignore rules, the tiers beside "
+            "it, its embeddings files, and its tier.yaml, under the phase its files put it in: "
+            "sessions until a pointer is there, then trajectories; the continuations line names, "
+            "per compactor, the largest count ratio its posts measured, the provider's prompt "
+            "count over the tier's, beside the cap table's figure"
+        ),
     )
     check_action.add_argument(
         "root", type=given_existing_folder, help="the tier, store/data/<tier>"

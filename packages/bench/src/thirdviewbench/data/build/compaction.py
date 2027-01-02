@@ -8,7 +8,9 @@ that cannot fit beside the prompt alone holds the session before any call, and o
 fit beside the prompt and the checkpoint before its pass holds before that pass, the earlier
 checkpoints kept; the reply is the checkpoint's text. Stage 2, the reviewer, sends the
 checkpoint's text as the one user turn and the reviewer's prompt as the final one; the reply
-replaces the text. The heading check has two parts: stage 1's output carries every heading the
+replaces the text. Each checkpoint keeps its post's two counts, the stage-1 request's tokens
+under the tier's tokenizer, the figure the window cut by, and the prompt count the provider's
+reply reported, None when the reply carried no usage block. The heading check has two parts: stage 1's output carries every heading the
 style lists, in order and once each, and stage 2's output keeps every heading line stage 1's
 output carried, a listed heading's line or a Markdown heading, in order and as many times; both
 read a text through the contract's one heading map, heading_keys, each heading by its key, the
@@ -21,7 +23,7 @@ lands no row; the fill puts its reason and what was made under the work folder.
 
 import re
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
@@ -107,11 +109,12 @@ class SessionPlan:
 
 @dataclass(frozen=True)
 class Answer:
-    """A reply the route gave: its text, the calls made for it, and the retried ones by kind."""
+    """A reply the route gave: its text, the calls made for it, the retried ones by kind, and the prompt count the provider reported for it, None when the reply carried no usage block; keyword-only so every route and stand-in states it."""
 
     text: str
     attempts: int
     retried_by_kind: dict[RetriedKind, int]
+    input_tokens: int | None = field(kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,14 @@ class NoAnswer:
 type Ask = Callable[
     [GroupedModel, Sequence[ChatCompletionMessageParam]], Awaitable[Answer | NoAnswer]
 ]
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    """A window's text through both stages: the reviewer's text, and the prompt count the provider reported for the compaction post it came from, None when that reply carried no usage block."""
+
+    text: str
+    provider_tokens: int | None
 
 
 @dataclass(frozen=True)
@@ -467,8 +478,8 @@ async def window_text(
     plan: SessionPlan,
     ask: Ask,
     tally: CallTally,
-) -> str | tuple[str, str | None]:
-    """The window's text through both stages, or the reason and the refused text when a stage held it.
+) -> Reviewed | tuple[str, str | None]:
+    """The window's text through both stages with the compaction reply's reported count, or the reason and the refused text when a stage held it.
 
     Compacted under the style's prompt and held to the listed headings, then reviewed under the
     reviewer's prompt and held to the heading lines.
@@ -495,13 +506,18 @@ async def window_text(
     if not isinstance(reviewed, Answer):
         return held_at(STAGE_TWO, number, reviewed)
 
-    return reviewed.text
+    return Reviewed(reviewed.text, compacted.input_tokens)
 
 
 def checkpoint_of(
-    turns: Sequence[WireTurn], up_to: int, text: str, counter: Counter
+    turns: Sequence[WireTurn],
+    up_to: int,
+    made: Reviewed,
+    counter: Counter,
+    *,
+    posted: int,
 ) -> Checkpoint:
-    """The checkpoint a window's reviewed text makes: the last turn covered and the session's tokens through it, both from the turns, the text and its own count.
+    """The checkpoint a window's reviewed text makes: the last turn covered and the session's tokens through it, both from the turns, the text and its own count, and the post's two counts, `posted` the request's and the reply's reported one.
 
     Raises:
         RefusalError: the text or a count is outside the checkpoint's contract.
@@ -510,8 +526,10 @@ def checkpoint_of(
     return Checkpoint(
         up_to_turn=up_to,
         up_to_tokens=sum(turn.tokens for turn in turns[:up_to]),
-        text=text,
-        tokens=counter([text])[0],
+        text=made.text,
+        tokens=counter([made.text])[0],
+        posted_tokens=posted,
+        provider_tokens=made.provider_tokens,
     )
 
 
@@ -528,7 +546,8 @@ async def continued(
     before any call; a turn that cannot fit beside the prompt and the checkpoint before its pass,
     found before that pass, the earlier checkpoints kept; a stage that answered nothing or
     faulted twice; a checkpoint outside its contract; a fact leaked. The checkpoints made before
-    the fault ride with the reason. Every count is of what the route carries.
+    the fault ride with the reason. Every count is of what the route carries, and each
+    checkpoint's posted count is its request's, the fixed part with the pass's turns.
     """
 
     turns = turns_of(messages, counter)
@@ -565,6 +584,7 @@ async def continued(
                 )
 
         pass_turns = turns[covered:end]
+        posted = fixed + sum(turn.wire_tokens for turn in pass_turns)
         covered = end
         made = await window_text(number, pass_turns, previous, plan, ask, tally)
         if isinstance(made, tuple):
@@ -574,17 +594,23 @@ async def continued(
             )
 
         given = "\n".join(turn.text for turn in turns[:covered])
-        leaked = leaked_fact(made, given, facts)
+        leaked = leaked_fact(made.text, given, facts)
         if leaked is not None:
             reason = f"checkpoint {number} states fact {leaked + 1} of {len(facts)}, absent from its input"
-            return Unfit(reason, checkpoints, made, tally.calls, tally.retried_by_kind)
+            return Unfit(
+                reason, checkpoints, made.text, tally.calls, tally.retried_by_kind
+            )
 
         try:
-            checkpoints.append(checkpoint_of(turns, covered, made, counter))
+            checkpoints.append(
+                checkpoint_of(turns, covered, made, counter, posted=posted)
+            )
         except RefusalError as refusal:
             reason = f"checkpoint {number}: {stored_detail(refusal)}"
-            return Unfit(reason, checkpoints, made, tally.calls, tally.retried_by_kind)
+            return Unfit(
+                reason, checkpoints, made.text, tally.calls, tally.retried_by_kind
+            )
 
-        previous = made
+        previous = made.text
 
     return Continued(checkpoints, tally.calls, tally.retried_by_kind)

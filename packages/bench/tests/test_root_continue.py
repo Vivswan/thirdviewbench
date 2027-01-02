@@ -1798,7 +1798,7 @@ def test_the_real_ask_posts_the_messages_and_reads_the_reply_or_its_lack(
 
     first, second, third = asyncio.run(three())
 
-    assert first == fill.Answer("## Objective\nfine\n", 1, {})
+    assert first == fill.Answer("## Objective\nfine\n", 1, {}, input_tokens=3)
     assert second == fill.NoAnswer(
         "the route failed the request after 1 call(s): status 503", 1, {}
     )

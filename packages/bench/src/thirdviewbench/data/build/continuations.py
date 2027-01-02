@@ -160,7 +160,7 @@ async def asked(
     *,
     credentials: frozenset[str],
 ) -> Answer | NoAnswer:
-    """One request posted on the group's API under the retry settings: the reply's text, or why there is none, the calls made and the retried ones by kind beside either.
+    """One request posted on the group's API under the retry settings: the reply's text with the prompt count its usage block reported, or why there is none, the calls made and the retried ones by kind beside either.
 
     Why there is none is fixed words with the figure, plus the provider's first line for a failed
     status and the reply's stop word for one with no text, each held to the needles and the
@@ -206,7 +206,12 @@ async def asked(
     if reply.text == "":
         return NoAnswer(no_text_words(reply), outcome.attempts, outcome.retried_by_kind)
 
-    return Answer(reply.text, outcome.attempts, outcome.retried_by_kind)
+    return Answer(
+        reply.text,
+        outcome.attempts,
+        outcome.retried_by_kind,
+        input_tokens=reply.input_tokens,
+    )
 
 
 @asynccontextmanager
@@ -602,7 +607,8 @@ def clean_record(
 
     Every string of the record's JSON form is read through the pack's walk and met(), so the
     record that leaves holds no credential and no needle in any text by construction, whatever
-    route held the session and whatever made the text. The record's identity and reason name the
+    route held the session and whatever made the text; a checkpoint's two counts are integers,
+    no string of the record, and pass unchanged. The record's identity and reason name the
     operator's own flags and folders and the fill's fixed words, with a route's line already held
     to the same check, so a hit there is the needle file or the credentials contradicting the
     run, refused at the row's place by position: the source's name is one of those values, and
