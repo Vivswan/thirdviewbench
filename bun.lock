@@ -27,7 +27,7 @@
         "@streamdown/code": "2.0.2",
         "@streamdown/math": "1.1.0",
         "@streamdown/mermaid": "2.0.0",
-        "@vivswan/verbatim": "1.0.0-main.872.20270102.gf48d995",
+        "@vivswan/verbatim": "1.0.0-main.925.20270102.g8294a6a",
         "ajv": "8.21.0",
         "ajv-formats": "3.0.1",
         "bun-plugin-tailwind": "0.1.2",
@@ -282,7 +282,7 @@
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.1", "", {}, "sha512-Xbfi8Fb8nlnv2fxnjYiTB2lBaeXxMK6v7n+mQsSAZ6F1I8GA8Bv5j01/rjIPswXU2tRL34ZdWBqMYDpGxPpNcA=="],
 
-    "@vivswan/verbatim": ["@vivswan/verbatim@1.0.0-main.872.20270102.gf48d995", "", { "bin": { "verbatim": "dist/cli.js" } }, "sha512-gcfq4k/cIYr/YLaxrPeMB5+EU4HK9NVnCIfyIaeWfSNWr23UiSwJzWNVuRUpnqy3cKZFsHjpOH0blgeOgNi+2Q=="],
+    "@vivswan/verbatim": ["@vivswan/verbatim@1.0.0-main.925.20270102.g8294a6a", "", { "bin": { "verbatim": "dist/cli.js" } }, "sha512-0uXeLmmHeTAAfQ/TyE66bRMmJ73XIj85wrjmSUlZSAV44U+hOpP62DJhzz9sMrZdBMWp3ZncaAy8a1lixtZDOA=="],
 
     "ajv": ["ajv@8.21.0", "", { "dependencies": { "fast-deep-equal": "^3.1.5", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA=="],
 

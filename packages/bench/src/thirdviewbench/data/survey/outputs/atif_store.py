@@ -342,17 +342,12 @@ def without_slots(record: Document) -> Document:
     return kept
 
 
-def trajectory_body(
-    source: str, model: str | None, *, provider: str | None = None
-) -> Document:
-    """A root trajectory's fields before its steps' count: the agent named after the source with the recorded model where there is one, under its provider where one is named, no ancestors, depth zero."""
+def trajectory_body(source: str, model: str | None) -> Document:
+    """A root trajectory's fields before its steps' count: the agent named after the source with the recorded model where there is one, no ancestors, depth zero."""
 
     agent: Document = {"name": source}
     if model is not None:
-        recorded: Document = {"name": model}
-        if provider is not None:
-            recorded["provider"] = provider
-        agent["model"] = recorded
+        agent["model"] = {"name": model}
 
     return {"ancestor_trajectory_ids": [], "trajectory_depth": 0, "agent": agent}
 

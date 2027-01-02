@@ -383,12 +383,12 @@ def test_the_cut_trajectory_is_written_as_atif_with_counted_metrics_and_no_bench
     assert all(step.metrics is None for step in steps if step.source != "agent")
 
 
-def test_an_opencode_trajectory_names_the_provider_its_model_string_runs_under(
+def test_a_trajectory_carries_the_recorded_model_alone_whatever_the_model_string_names(
     tmp_path: Path,
 ) -> None:
-    """OpenCode resolves a session's provider entry, and a bare model name is listed by several gateway entries, so its trajectory's agent model carries the provider before the slash of the model under test.
+    """The trajectory's agent model is the recorded model and nothing else: a provider before the slash of the model under test rides in the model string alone, where verbatim reads it since build 925, for OpenCode as for every harness.
 
-    Another harness, or a model string with no slash, names none.
+    Build 872 needed the provider on OpenCode's trajectory too; the driver's copy of it went with the bump.
     """
 
     root = run_tier(tmp_path)
@@ -404,10 +404,7 @@ def test_an_opencode_trajectory_names_the_provider_its_model_string_runs_under(
         assert isinstance(agent, dict)
         return agent["model"]
 
-    assert agent_model("openrouter/qwen-3") == {
-        "name": "example-model",
-        "provider": "openrouter",
-    }
+    assert agent_model("openrouter/qwen-3") == {"name": "example-model"}
     assert agent_model("qwen-3") == {"name": "example-model"}
     assert agent_model("anthropic/claude-opus-5") == {"name": "example-model"}
     assert harness_of("anthropic/claude-opus-5") == "claude-code"

@@ -284,7 +284,7 @@ NO_SKILLS: Why = "no skills folder of the harness is known to this run"
 NO_HOOK: Why = "no hook file of the harness is known to this run"
 
 # The pairs of placement and harness this run lays no file for, each with its sentence; a pair outside the table is
-# laid. Claude Code's hook is laid and verbatim refuses it under a derived request by name (build 872: a hook's output
+# laid. Claude Code's hook is laid and verbatim refuses it under a derived request by name (build 925: a hook's output
 # is added beside the prompt and the derive starts no hook outside the process), as codex and opencode refuse the
 # continuous history by name, so those cells end at the worker, whose own failure line names the library's class,
 # and the plan ends on the worker's refusal by its kind and exit code, never here.
@@ -313,9 +313,6 @@ USER_FORM_REFUSED = "--tool-turns user: a harness placement sends the harness's 
 
 # The instant every harness trajectory and its first step start at: the stored sessions keep no instant, and the harness's session file needs one, equal on both.
 EPOCH = "1970-01-01T00:00:00Z"
-
-# The harness whose session runs under a provider entry, named before a slash in its model string: the trajectory's agent model carries that provider, since a bare name is listed by several gateway entries of its catalog and verbatim refuses to pick one.
-PROVIDER_HARNESS: Served = "opencode"
 
 # What joins a request's system blocks into the one system message the generation sends, verbatim's own separator.
 BLOCK_SEPARATOR = "\n\n"
@@ -566,15 +563,6 @@ def haystack_steps(body: Body) -> set[int]:
     return steps
 
 
-def provider_of(ask: HarnessAsk) -> str | None:
-    """The provider entry the session runs under, for the harness that reads one: the model string's word before its slash; None for the other harnesses or a model string with no slash."""
-
-    if ask.harness != PROVIDER_HARNESS or "/" not in ask.model.id:
-        return None
-
-    return ask.model.id.split("/", 1)[0]
-
-
 def harness_texts(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[str]:
     """Each turn's text as the harness's trajectory carries it: as rendered, and a tool output the build cut in the harness's own form through native_text, where a real session of the harness would have cut it itself, never the plain cell's marker.
 
@@ -612,18 +600,17 @@ def document_of(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[Document
     """The cut trajectory as the records of an ATIF trajectories document for the harness, the turns as steps through the store's one writer.
 
     Every agent step carries its token counts; the trajectory and its first step start at EPOCH;
-    the agent is named after the source with the recorded model and, for the harness that runs
-    under a provider entry, that provider; no bench slot rides along; a cut tool output is in the
-    harness's own form, by harness_texts.
+    the agent is named after the source with the recorded model, and no provider: the provider
+    a model string names before its slash rides in the model string alone, where verbatim reads
+    it since build 925; no bench slot rides along; a cut tool output is in the harness's own
+    form, by harness_texts.
 
     Raises:
         RunError: a turn carries a cut and the harness has no native form pinned, said by the ask.
     """
 
     body = {
-        **trajectory_body(
-            ask.pointer.source, ask.recorded_model, provider=provider_of(ask)
-        ),
+        **trajectory_body(ask.pointer.source, ask.recorded_model),
         "start_time": EPOCH,
     }
     texts = harness_texts(ask, turns)
