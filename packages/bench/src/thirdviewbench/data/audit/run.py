@@ -1,7 +1,6 @@
 """The audit pass: the sessions under the paths, several in flight at once, each turn's find call through the classify call in two phases, one record per turn appended as it completes."""
 
 import contextlib
-import os
 import threading
 from collections import Counter
 from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
@@ -13,7 +12,6 @@ from typing import IO
 
 from thirdviewbench import code as code_pin
 from thirdviewbench.arguments import placed_at
-from thirdviewbench.client import credentials_of
 from thirdviewbench.code import PUBLIC_SIDE
 from thirdviewbench.contracts.audit import (
     AfterSpan,
@@ -1421,14 +1419,8 @@ def classify_phase(
 
     options = flow.options
     model = model_of(options)
-    credentials = credentials_of(options.endpoints.values(), os.environ)
     posting = Posting(
-        model.id,
-        options.endpoints[model.endpoint],
-        options.retry,
-        options.clock,
-        stop,
-        credentials=credentials,
+        model.id, options.endpoints[model.endpoint], options.retry, options.clock, stop
     )
     for outcome in resumed(
         partial(options.workers.classify, posting, options.prompts.texts),

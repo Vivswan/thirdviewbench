@@ -1039,7 +1039,6 @@ def test_a_call_the_runner_hands_up_is_no_answer_and_every_answer_still_arrives(
         options.retry,
         options.clock,
         stop,
-        credentials=frozenset(),
     )
     arrived: list[int] = []
 
@@ -1108,7 +1107,6 @@ def test_a_worker_outside_the_runs_protocol_is_a_failure_named_by_kind(
             options.retry,
             options.clock,
             stop,
-            credentials=frozenset(),
         )
         with pytest.raises(GradeError) as failure:
             through(

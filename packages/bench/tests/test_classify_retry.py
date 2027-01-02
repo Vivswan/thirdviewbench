@@ -647,14 +647,13 @@ def outcome_after(answers: list[Answer], retry: Retry = RETRY) -> Outcome:
         retry,
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
     request = Request(
         CHAT, [ChatCompletionUserMessageParam(role="user", content="planted")]
     )
 
-    return asyncio.run(posted(request, client, posting))
+    return asyncio.run(posted(request, client, posting, credentials=frozenset()))
 
 
 def test_the_outcome_counts_the_calls_made_again_by_kind_in_the_flags_order_and_never_the_call_that_ended_the_request() -> (

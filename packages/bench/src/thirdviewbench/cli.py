@@ -67,10 +67,15 @@ def main() -> None:
     land; a second, or SIGTERM, ends the run at once, every finally block of the run run first,
     its calls still in flight on daemon threads the exit does not wait for, and every worker
     process still alive terminated, since a worker leads a session of its own that a terminal's
-    interrupt never reaches.
+    interrupt never reaches. A command with a printer of its own, root continue, which holds
+    every line it prints to the needles and the configured credentials, sets it on its
+    namespace as `said`, and the interruption notice passes it too, so a credential spelled
+    like the notice's words is withheld there as everywhere; the cleanup and the signal's exit
+    stay here.
     """
 
     command = None
+    args = None
     try:
         with stopping_on_signal():
             args = build_parser().parse_args()
@@ -82,5 +87,9 @@ def main() -> None:
     except StoppedError as stopped:
         if not stopped.drained:
             ended_at_once()
-        print(f"{place_of(command)}: interrupted", file=sys.stderr)
+        notice = f"{place_of(command)}: interrupted"
+        said = getattr(args, "said", None) if args is not None else None
+        line = said(notice) if said is not None else notice
+        if line is not None:
+            print(line, file=sys.stderr)
         raise SystemExit(128 + stopped.signum) from None

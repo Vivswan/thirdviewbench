@@ -520,11 +520,10 @@ def test_requests_go_out_up_to_the_window_at_once_and_the_records_come_back_in_r
         RETRY,
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
 
-    records = list(drafted(client, posting, requests, 2))
+    records = list(drafted(client, posting, requests, 2, credentials=frozenset()))
 
     assert records == [TEXT_DRAFT, FACTS_DRAFT, REASONED]
     assert Counter(json.loads(sent.content)["model"] for sent in route.sent) == Counter(
@@ -669,11 +668,10 @@ def test_a_refusal_with_others_in_flight_drains_the_window_so_every_answer_paid_
         RETRY,
         still.clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
     records: list[object] = []
-    drafting = drafted(client, posting, requests, 3)
+    drafting = drafted(client, posting, requests, 3, credentials=frozenset())
 
     with pytest.raises(RefusedRequestError) as refused:
         while True:
@@ -827,12 +825,11 @@ def test_a_settled_refusal_halts_the_retries_pending_in_flight_and_keeps_every_a
         RETRY,
         still.clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
     records: list[object] = []
-    drafting = drafted(client, posting, requests, 3)
+    drafting = drafted(client, posting, requests, 3, credentials=frozenset())
 
     with pytest.raises(RefusedRequestError) as refusal:
         while True:
@@ -857,12 +854,11 @@ def test_a_retry_pending_in_flight_posts_while_no_call_in_the_window_has_refused
         RETRY,
         still.clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
 
-    records = list(drafted(client, posting, requests, 3))
+    records = list(drafted(client, posting, requests, 3, credentials=frozenset()))
 
     assert records == [
         TEXT_DRAFT,
@@ -905,12 +901,11 @@ def test_a_request_not_yet_sent_when_a_refusal_settles_never_leaves_the_client(
         RETRY,
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client(at_the_door))
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
     records: list[object] = []
-    drafting = drafted(client, posting, requests, 3)
+    drafting = drafted(client, posting, requests, 3, credentials=frozenset())
 
     with pytest.raises(RefusedRequestError) as refusal:
         while True:

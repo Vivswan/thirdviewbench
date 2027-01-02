@@ -24,7 +24,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
 from typing import Literal, NewType, assert_never, get_args
@@ -174,7 +174,6 @@ class Posting:
         clock: where the waits are slept and the reset instants read.
         stop: set once the run wants nothing more, which ends a wait early.
         needles: the needle file's entries a text kept of the route's is held against, None for no file.
-        credentials: the configured credentials the run's clients send, which no text kept of the route's may carry, given by keyword at every construction from credentials_of() alone; never logged, never in a record.
     """
 
     model: str
@@ -183,8 +182,6 @@ class Posting:
     clock: Clock
     stop: threading.Event
     needles: Needles | None = None
-    _: KW_ONLY
-    credentials: frozenset[str]
 
 
 def has_words(content: object) -> bool:
@@ -442,16 +439,15 @@ def withheld(
     The forms are the text as the route gave it, canonical and cut, each read through met(), so
     what the cut or the cleaning removed still counts; the credentials are read before the
     needles, under a needle file or none. The replacement passes the same check, and when even
-    it carries one, a credential spelled like these words, the text is `withheld` alone.
+    it carries one, a credential spelled like these words, the text is empty: every text this
+    returns passed met(), by construction, and the empty text carries nothing.
     """
 
     for form in forms:
         hit = met(form, needles, credentials)
         if hit is not None:
             replacement = f"{carrying} {hit.words}"
-            if met(replacement, needles, credentials) is not None:
-                return "withheld"
-            return replacement
+            return replacement if met(replacement, needles, credentials) is None else ""
 
     return clean
 
@@ -624,7 +620,10 @@ def sleep_of(clock: Clock, stop: threading.Event) -> Callable[[float], Awaitable
 
 
 async def with_retries(
-    call: Callable[[], Awaitable[httpx2.Response]], *, posting: Posting
+    call: Callable[[], Awaitable[httpx2.Response]],
+    *,
+    posting: Posting,
+    credentials: frozenset[str],
 ) -> Outcome:
     """`call` through tenacity's loop under the posting's retry settings: made again after each failure the policy retries until it succeeds or the attempts are spent, one more than the retries.
 
@@ -677,7 +676,7 @@ async def with_retries(
         refuse(RunStoppedError())
     except APIError as error:
         attempts = retrying.statistics["attempt_number"]
-        said = said_of(error, needles=posting.needles, credentials=posting.credentials)
+        said = said_of(error, needles=posting.needles, credentials=credentials)
         spent = retried_failure(error)
         if spent is not None:
             asked_last = decided.asked_last()
@@ -881,8 +880,14 @@ async def sent(request: Request, client: AsyncOpenAI, api: Api) -> httpx2.Respon
             assert_never(api)
 
 
-async def posted(request: Request, client: AsyncOpenAI, posting: Posting) -> Outcome:
-    """The route's reply for `request`, posted on the group's API, or what stands in its place, as with_retries() has them.
+async def posted(
+    request: Request,
+    client: AsyncOpenAI,
+    posting: Posting,
+    *,
+    credentials: frozenset[str],
+) -> Outcome:
+    """The route's reply for `request`, posted on the group's API, or what stands in its place, as with_retries() has them; `credentials` the set opened() read with the client, which a held line is held to.
 
     Raises:
         RunStoppedError: the run stopped before the first call or during a wait, or the window halted on a refusal before an attempt left the client.
@@ -890,7 +895,7 @@ async def posted(request: Request, client: AsyncOpenAI, posting: Posting) -> Out
 
     send = partial(sent, request, client, posting.endpoint.api)
 
-    return await with_retries(send, posting=posting)
+    return await with_retries(send, posting=posting, credentials=credentials)
 
 
 def unfenced(text: str) -> str:

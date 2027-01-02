@@ -26,7 +26,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 
-from thirdviewbench.client import client_of
+from thirdviewbench.client import opened
 from thirdviewbench.contracts.classify import (
     ChoiceQuestion,
     Classification,
@@ -384,6 +384,7 @@ async def answered(
     client: AsyncOpenAI,
     posting: Posting,
     texts: ClassifyPrompts,
+    credentials: frozenset[str],
 ) -> Classification:
     """The record for the request at 1-based `line`: its answers, or the failure or the hold in their place.
 
@@ -400,7 +401,12 @@ async def answered(
         data_url(path, position, line)
         for position, path in enumerate(request.images, 1)
     ]
-    outcome = await posted(body(request, texts, posting.model, images), client, posting)
+    outcome = await posted(
+        body(request, texts, posting.model, images),
+        client,
+        posting,
+        credentials=credentials,
+    )
     if isinstance(outcome, Held):
         return unanswered_record(outcome.attempts, posting.model, None, outcome.hold)
 
@@ -412,7 +418,7 @@ async def answered(
             outcome.reply,
             posting.endpoint.api,
             needles=posting.needles,
-            credentials=posting.credentials,
+            credentials=credentials,
         )
         return answered_record(answers(reply, request), outcome.attempts, posting.model)
     except UnusableReplyError as unusable:
@@ -438,8 +444,10 @@ def classified(
     texts: ClassifyPrompts,
     requests: Iterable[ClassifyRequest],
     window: int,
+    *,
+    credentials: frozenset[str],
 ) -> Iterator[Classification | None]:
-    """Every request answered in order through `client` under `posting`, the lines of `texts` around it, up to `window` calls at once, the client closed with the run.
+    """Every request answered in order through `client` under `posting`, the lines of `texts` around it, up to `window` calls at once, the client closed with the run; `credentials` the set opened() read with the client.
 
     Yields:
         One record per request, in request order, each as soon as the route answers: with failure set, its kind and no answers once its attempts are spent,
@@ -452,7 +460,13 @@ def classified(
     yield from with_client(
         client,
         requests,
-        partial(answered, client=client, posting=posting, texts=texts),
+        partial(
+            answered,
+            client=client,
+            posting=posting,
+            texts=texts,
+            credentials=credentials,
+        ),
         window,
     )
 
@@ -466,10 +480,12 @@ def classify(
     """Every request answered in order by the model `posting` names through its endpoint group, the lines of `texts` around it, the key and the headers read from this process's environment, up to `window` calls at once.
 
     Raises:
-        ValueError: the endpoint's flags cannot be posted under, as client_of() refuses them, before any request is read.
+        ValueError: the endpoint's flags cannot be posted under, as opened() refuses them, before any request is read.
         PlacedError: an image a request names cannot be read, as classified() raises it.
     """
 
-    client = client_of(posting.endpoint, os.environ)
+    sent = opened(posting.endpoint, os.environ)
 
-    yield from classified(client, posting, texts, requests, window)
+    yield from classified(
+        sent.client, posting, texts, requests, window, credentials=sent.credentials
+    )

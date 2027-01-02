@@ -5,7 +5,6 @@ out and resolved as its record comes, the retries are rounds of new sends, and a
 never answered past them ends the session.
 """
 
-import os
 import threading
 from collections.abc import Callable, Generator, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -14,7 +13,6 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from thirdviewbench.client import credentials_of
 from thirdviewbench.contracts.draft import Draft
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.root import SessionId
@@ -290,15 +288,12 @@ class Stage:
     def posting(self, model: GroupedModel) -> Posting:
         """How a call posts under `model` on its group's endpoint, with the clock and the stop, at zero retries: one attempt per send, the retries being the stage's own rounds, the hold past the cap still the route's."""
 
-        credentials = credentials_of(self.models.endpoints.values(), os.environ)
-
         return Posting(
             model.id,
             self.models.endpoints[model.endpoint],
             replace(self.retry, retries=0),
             self.clock,
             self.stop,
-            credentials=credentials,
         )
 
     def drafter(self, model: GroupedModel) -> Runner[Draft]:

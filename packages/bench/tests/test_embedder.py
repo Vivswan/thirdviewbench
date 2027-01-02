@@ -204,11 +204,10 @@ def exchanged(
         RETRY,
         still.clock(),
         stop or threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
 
-    records = list(embedded(client, posting, requests, window))
+    records = list(embedded(client, posting, requests, window, credentials=frozenset()))
 
     return Exchange(route.sent, records, still.sleeps)
 
@@ -452,11 +451,12 @@ def test_requests_go_out_up_to_the_window_at_once_and_the_records_come_back_in_r
             RETRY,
             StillClock().clock(),
             threading.Event(),
-            credentials=frozenset(),
         )
         client = client_of(ENDPOINT, ENV, route.client())
 
-        records = list(embedded(client, posting, requests, window))
+        records = list(
+            embedded(client, posting, requests, window, credentials=frozenset())
+        )
 
         assert records == [PLAIN, SIZED, THREE]
         assert Counter(

@@ -35,7 +35,6 @@ from thirdviewbench.arguments import (
     given_output_folder,
     grouped_model,
     main_checkout,
-    needle_file,
     output_file,
     output_folder,
     placed_at,
@@ -109,29 +108,30 @@ def line_err(text: str) -> None:
     print(one_line(text), file=sys.stderr)
 
 
-def as_is(line: str) -> str:
+def as_is(line: str) -> str | None:
     """A line printed as the command words it, the printer of every command but the one with a check of its own."""
 
     return line
 
 
 def end_on_problems(
-    problems: list[str], where: str, *, said: Callable[[str], str] = as_is
+    problems: list[str], where: str, *, said: Callable[[str], str | None] = as_is
 ) -> None:
     """Each problem on its own stderr line and the count last, every line through `said` then line_err, then exit 1; nothing at all when there is none.
 
     Args:
         problems: one line each, as the command words them.
         where: what the count closes with after "problem(s)": under a tier.
-        said: the command's printer, what every line passes before it is printed; the line as it is for every command but root continue, whose lines pass its check.
+        said: the command's printer, what every line passes before it is printed, None for a line it keeps back; the line as it is for every command but root continue, whose lines pass its check.
     """
 
     if not problems:
         return
 
-    for problem in problems:
-        line_err(said(problem))
-    line_err(said(f"{len(problems)} problem(s) {where}"))
+    for line in [*problems, f"{len(problems)} problem(s) {where}"]:
+        printed = said(line)
+        if printed is not None:
+            line_err(printed)
     raise SystemExit(1)
 
 
@@ -484,15 +484,16 @@ def prompts_file(text: str) -> SetSource[ContinuePrompts]:
         refuse(argparse.ArgumentTypeError(f"{error}"))
 
 
-def default_work(command: argparse.ArgumentParser) -> GivenFolder:
-    """The work folder of a run that names none: WORK_UNDER_MAIN under the main checkout, through the same guard as a named one, said by its name under the checkout and never by the resolved path. Asked only when a run needs it, since it asks git."""
+def default_work() -> GivenFolder:
+    """The work folder of a run that names none: WORK_UNDER_MAIN under the main checkout, through the same guard as a named one, said by its name under the checkout and never by the resolved path. Asked only when a run needs it, since it asks git.
 
-    try:
-        path = output_folder(str(main_checkout() / WORK_UNDER_MAIN))
-    except argparse.ArgumentTypeError as error:
-        command.error(one_line(f"--work: {error}"))
+    Raises:
+        argparse.ArgumentTypeError: the folder cannot be used, in the guard's own fixed words, for the command's own printer to place at --work; the parser's error path is not used after the parse.
+    """
 
-    return GivenFolder(Given(WORK_UNDER_MAIN), path)
+    return GivenFolder(
+        Given(WORK_UNDER_MAIN), output_folder(str(main_checkout() / WORK_UNDER_MAIN))
+    )
 
 
 def retried_clause(retried_by_kind: Mapping[RetriedKind, int]) -> str:
@@ -515,17 +516,27 @@ def rejudged_clause(rejudged: int) -> str:
     return f", {rejudged} landed row(s) re-judged and held"
 
 
-def pointed_needles(command: argparse.ArgumentParser) -> Needles | None:
+def pointed_needles() -> Needles | None:
     """The needle file NEEDLE_FILE names, read with the store's kinds, None when the variable is unset or empty: what a held reason's route line is scrubbed through and every row's strings are held to, with no flag of the command's own.
 
+    Every refusal is in fixed words for the command's own printer, never the parser's error
+    path, which prints unchecked: a variable naming no file is refused by the variable and the
+    kind, in the words the parser's file type uses; a stat the system refuses is the errno's
+    words, placed at the variable.
+
     Raises:
-        OSError: the file cannot be read, placed at the variable.
-        ValueError: a line of the file is no entry, by the variable, the line and the kind.
+        OSError: the file cannot be seen or read, placed at the variable.
+        ValueError: the variable names no file; or a line of the file is no entry, by the variable, the line and the kind.
     """
 
-    path = needle_file(None, command)
-    if path is None:
+    text = os.environ.get(NEEDLE_FILE)
+    if not text:
         return None
+    path = Path(text)
+    with placed_at(NEEDLE_FILE):
+        is_file = is_file_at(path)
+    if not is_file:
+        raise ValueError(f"{NEEDLE_FILE}: not a file")
 
     with placed_at(NEEDLE_FILE):
         return read_needles(path, STORE_KINDS, NEEDLE_FILE)
@@ -540,19 +551,40 @@ def run_root_continue(args: argparse.Namespace) -> None:
     for the check every record and every printed line pass. The one printer: every line this
     command prints, a source's, the tier file's, a problem, the count and a refusal's, passes
     printed(), clean_line() over the needles and the credentials as far as they were read when
-    the line is printed.
+    the line is printed, and a line clean_line() keeps back is not printed at all. The
+    credentials are read first, before the needle file, so the printer's set is complete before
+    any refusal can print (the needle reader refuses in fixed words, the place and the kind,
+    never a line's text, so what the order guards is a credential spelled like those fixed
+    words); and no refusal after the parse goes through the parser's own error
+    path, which prints the usage and the message unchecked: the needle file's refusal is a
+    ValueError and the default work folder's the guard's own ArgumentTypeError, each printed
+    here through printed(), exit 1; and main()'s interruption notice, the one line printed
+    outside this function, asks printed() too, through the namespace's `said`.
     """
 
     compactors: list[Compactor] = args.compactors
     needles: Needles | None = None
     credentials: frozenset[str] = frozenset()
 
-    def printed(line: str) -> str:
+    def printed(line: str) -> str | None:
         return clean_line(line, needles, credentials)
 
+    # main() asks this printer for the interruption notice, so a stop after the reads is held to the same set; before the reads the set is empty and the notice is the fixed words.
+    args.said = printed
+
+    def out(line: str) -> None:
+        cleaned = printed(line)
+        if cleaned is not None:
+            line_out(cleaned)
+
+    def err(line: str) -> None:
+        cleaned = printed(line)
+        if cleaned is not None:
+            line_err(cleaned)
+
     try:
-        needles = pointed_needles(args.command)
         credentials = credentials_of(args.endpoints.values(), os.environ)
+        needles = pointed_needles()
         options = ContinueOptions(
             root=args.root,
             compactors=compactors,
@@ -560,7 +592,7 @@ def run_root_continue(args: argparse.Namespace) -> None:
             or [GroupedModel(model.endpoint, model.id) for model in compactors],
             endpoints=args.endpoints,
             prompts=args.prompts,
-            work=args.work or default_work(args.command),
+            work=args.work or default_work(),
             parallel=args.parallel,
             retry=Retry(
                 retries=args.retries, backoff=args.backoff, cap=args.backoff_cap
@@ -570,23 +602,24 @@ def run_root_continue(args: argparse.Namespace) -> None:
         )
         filled = continue_tier(options)
     except OSError as failure:
-        line_err(printed(f"root continue: {os_words(failure)}"))
+        err(f"root continue: {os_words(failure)}")
         raise SystemExit(1) from failure
     except ValueError as error:
-        line_err(printed(f"root continue: {error}"))
+        err(f"root continue: {error}")
+        raise SystemExit(1) from error
+    except argparse.ArgumentTypeError as error:
+        err(one_line(f"root continue: --work: {error}"))
         raise SystemExit(1) from error
 
     for outcome in filled.outcomes:
-        line_out(
-            printed(
-                f"{outcome.source}: {outcome.sessions} session(s), {outcome.kept} kept, "
-                f"{outcome.landed} landed, {outcome.held} held, {outcome.calls} call(s)"
-                f"{retried_clause(outcome.retried_by_kind)}"
-                f"{rejudged_clause(outcome.rejudged)}"
-            )
+        out(
+            f"{outcome.source}: {outcome.sessions} session(s), {outcome.kept} kept, "
+            f"{outcome.landed} landed, {outcome.held} held, {outcome.calls} call(s)"
+            f"{retried_clause(outcome.retried_by_kind)}"
+            f"{rejudged_clause(outcome.rejudged)}"
         )
     pinned = "pinned" if filled.pinned else "unchanged"
-    line_out(printed(f"{TIER_FILE}: continuations {pinned}"))
+    out(f"{TIER_FILE}: continuations {pinned}")
 
     problems = [problem for outcome in filled.outcomes for problem in outcome.problems]
     end_on_problems(problems, f"under {args.root.given}", said=printed)

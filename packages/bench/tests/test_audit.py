@@ -797,9 +797,7 @@ def test_a_hold_in_the_last_partial_window_is_resent_and_every_group_handed_on(
     clock = StillClock()
 
     stop = threading.Event()
-    posting = Posting(
-        "m", ENDPOINT, RETRY, clock.clock(), stop, credentials=frozenset()
-    )
+    posting = Posting("m", ENDPOINT, RETRY, clock.clock(), stop)
 
     handed = list(
         resumed(

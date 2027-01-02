@@ -29,7 +29,7 @@ from openai.types.chat import (
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from thirdviewbench.client import client_of
+from thirdviewbench.client import opened
 from thirdviewbench.contracts.classify import WORDS_BY_KIND, FailureWords, Hold
 from thirdviewbench.contracts.draft import (
     Draft,
@@ -269,7 +269,11 @@ def answered_record(
 
 
 async def replied(
-    request: DraftRequest, line: int, client: AsyncOpenAI, posting: Posting
+    request: DraftRequest,
+    line: int,
+    client: AsyncOpenAI,
+    posting: Posting,
+    credentials: frozenset[str],
 ) -> Draft:
     """The record for the request at 1-based `line`: its reply, or the failure or the hold in its place.
 
@@ -282,7 +286,9 @@ async def replied(
     """
 
     model = request.model or posting.model
-    outcome = await posted(body_of(request, model), client, posting)
+    outcome = await posted(
+        body_of(request, model), client, posting, credentials=credentials
+    )
     if isinstance(outcome, Held):
         return unanswered_record(request, model, outcome.attempts, None, outcome.hold)
 
@@ -303,7 +309,7 @@ async def replied(
             outcome.reply,
             posting.endpoint.api,
             needles=posting.needles,
-            credentials=posting.credentials,
+            credentials=credentials,
         )
         got = read(reply, request)
         if isinstance(got, DraftFailure):
@@ -325,8 +331,10 @@ def drafted(
     posting: Posting,
     requests: Iterable[DraftRequest],
     window: int,
+    *,
+    credentials: frozenset[str],
 ) -> Iterator[Draft | None]:
-    """Every request answered in order through `client` under `posting`, up to `window` calls at once, the client closed with the run.
+    """Every request answered in order through `client` under `posting`, up to `window` calls at once, the client closed with the run; `credentials` the set opened() read with the client.
 
     Yields:
         One record per request, in request order, each as soon as the route answers: with failure set and no text once its attempts are spent, its status is one the policy does not retry
@@ -338,7 +346,10 @@ def drafted(
     """
 
     yield from with_client(
-        client, requests, partial(replied, client=client, posting=posting), window
+        client,
+        requests,
+        partial(replied, client=client, posting=posting, credentials=credentials),
+        window,
     )
 
 
@@ -348,10 +359,12 @@ def draft(
     """Every request answered in order by the model `posting` names through its endpoint group, or the request's own model, the key and the headers read from this process's environment, up to `window` calls at once.
 
     Raises:
-        ValueError: the endpoint's flags cannot be posted under, as client_of() refuses them, before any request is read.
+        ValueError: the endpoint's flags cannot be posted under, as opened() refuses them, before any request is read.
         RefusedRequestError: a request the call refuses, as drafted() raises it.
     """
 
-    client = client_of(posting.endpoint, os.environ)
+    sent = opened(posting.endpoint, os.environ)
 
-    yield from drafted(client, posting, requests, window)
+    yield from drafted(
+        sent.client, posting, requests, window, credentials=sent.credentials
+    )

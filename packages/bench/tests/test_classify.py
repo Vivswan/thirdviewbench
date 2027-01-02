@@ -464,11 +464,12 @@ def test_an_image_that_cannot_be_read_is_refused_by_its_position_and_the_systems
         Retry(),
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, route.client())
 
-    records = classified(client, posting, TEXTS, [TEXT_REQUEST, request], 1)
+    records = classified(
+        client, posting, TEXTS, [TEXT_REQUEST, request], 1, credentials=frozenset()
+    )
     first = next(records)
     with pytest.raises(PlacedError) as refused:
         next(records)
@@ -921,12 +922,14 @@ def test_a_run_stopped_during_a_wait_leaves_that_request_unanswered_and_keeps_th
 
     route.handle = holding
     clock = StillClock(on_sleep=lambda event: event.set())
-    posting = Posting(
-        CHAT, ENDPOINT, Retry(), clock.clock(), stop, credentials=frozenset()
-    )
+    posting = Posting(CHAT, ENDPOINT, Retry(), clock.clock(), stop)
     client = client_of(ENDPOINT, ENV, route.client())
 
-    records = list(classified(client, posting, TEXTS, [held, TEXT_REQUEST], 2))
+    records = list(
+        classified(
+            client, posting, TEXTS, [held, TEXT_REQUEST], 2, credentials=frozenset()
+        )
+    )
     sent_before = len(route.sent)
     stopped = list(
         classified(
@@ -935,6 +938,7 @@ def test_a_run_stopped_during_a_wait_leaves_that_request_unanswered_and_keeps_th
             TEXTS,
             [TEXT_REQUEST],
             1,
+            credentials=frozenset(),
         )
     )
 
@@ -969,12 +973,12 @@ def test_a_stop_during_a_call_keeps_that_calls_answer_and_the_source_sends_nothi
 
             yield request
 
-    posting = Posting(
-        CHAT, ENDPOINT, Retry(), StillClock().clock(), stop, credentials=frozenset()
-    )
+    posting = Posting(CHAT, ENDPOINT, Retry(), StillClock().clock(), stop)
     client = client_of(ENDPOINT, ENV, route.client())
 
-    records = list(classified(client, posting, TEXTS, until_stopped(), 1))
+    records = list(
+        classified(client, posting, TEXTS, until_stopped(), 1, credentials=frozenset())
+    )
 
     assert (records, len(route.sent)) == ([EXPECTED[0]], 1)
     no_unretrieved(caplog)
@@ -996,13 +1000,12 @@ def test_two_images_that_cannot_be_read_in_one_window_refuse_the_first_and_leave
         Retry(),
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(ENDPOINT, ENV, Route([OK, OK], RESPONSES).client())
 
     # The refusal's words are kept and the exception dropped: its traceback would hold the window's frame, and with it the calls in flight, past the collection below.
     try:
-        list(classified(client, posting, TEXTS, requests, 2))
+        list(classified(client, posting, TEXTS, requests, 2, credentials=frozenset()))
     except PlacedError as error:
         refused = str(error)
     else:

@@ -7,20 +7,20 @@ through the production asker; the set credentials_of() reads; and the boundary i
 row's maker, the record's writer and the command's printer, on a text a model echoed.
 """
 
-import threading
+import signal
+import sys
 from pathlib import Path
 
 import pytest
 from helpers.chat_route import (
-    RETRY,
     Route,
-    StillClock,
 )
 from helpers.continuation import (
     StandIn,
 )
 from helpers.endpoint import (
     BASE_URL,
+    ENDPOINT_ARGV,
     ENDPOINTS,
     KEY_VARIABLE,
     TOKEN,
@@ -38,12 +38,14 @@ from test_root_continue import (
     options_of,
     prompts_at,
     rows_at,
+    run,
     session,
     table_row,
     tier_at,
 )
 
-from thirdviewbench.arguments import GivenFolder
+from thirdviewbench import cli
+from thirdviewbench.arguments import NEEDLE_FILE, GivenFolder
 from thirdviewbench.client import client_of, credentials_of
 from thirdviewbench.contracts.continuations import (
     ContinuePrompts,
@@ -52,7 +54,7 @@ from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.store import (
     Checkpoint,
 )
-from thirdviewbench.data.audit.chat import NO_TEXT, Posting, withheld
+from thirdviewbench.data.audit.chat import NO_TEXT, withheld
 from thirdviewbench.data.build import continuations as fill
 from thirdviewbench.data.build.continuations import (
     ContinueOptions,
@@ -61,6 +63,7 @@ from thirdviewbench.data.build.continuations import (
 from thirdviewbench.data.build.listing import Listed
 from thirdviewbench.readers.needles import STORE_KINDS, needle_id, read_needles
 from thirdviewbench.readers.question_sets import read_set
+from thirdviewbench.stopping import StoppedError
 from thirdviewbench.workers import Endpoint, GroupedModel
 
 HANDLE_NEEDLE = f"the needle handle {needle_id('handle', PLANTED_HANDLE)}"
@@ -275,13 +278,13 @@ def test_a_credential_the_route_echoes_never_leaves_in_a_line_and_a_needle_stop_
 def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_header(
     tmp_path: Path,
 ) -> None:
-    """credentials_of() reads every group's key value, the two variables' names and each token-shaped run of a header value, sixteen characters or more, and leaves a short header value out; a Posting without the credentials keyword cannot be made.
+    """credentials_of() reads every group's key value, the two variables' names and each token-shaped run of a header value, sixteen characters or more, and leaves a short header value out.
 
     So a benign 400 keeps its text and a tool_calls stop stands under a set made beside an empty
     header, a two-letter language tag and a short team name, and a 400 naming the headers
     variable is withheld; a line carrying the language tag's letters prints as it is, a line
     carrying the session token is withheld, and a credential spelled like the check's own words
-    leaves `a line withheld` and nothing else.
+    leaves nothing printed and an empty maker text.
 
     What would drift silently: a short header value in the set matches ordinary text by
     substring, the check's own replacement included, withholding every provider sentence and
@@ -293,7 +296,7 @@ def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_
     with_headers = Endpoint(
         base_url=BASE_URL, api_key_env=KEY_VARIABLE, headers_env=headers_variable
     )
-    session_token = "s-0123456789abcdef"
+    session_token = "sample-token-" * 2
     env = {
         KEY_VARIABLE: TOKEN,
         headers_variable: (
@@ -313,9 +316,7 @@ def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_
     assert fill.clean_line(f"row 1: sent {session_token}", None, credentials) == (
         "row 1: a line withheld, it carries the endpoint's credential"
     )
-    assert fill.clean_line("row 1: one line", None, frozenset({"line"})) == (
-        "a line withheld"
-    )
+    assert fill.clean_line("row 1: one line", None, frozenset({"line"})) is None
     assert (
         withheld(
             None,
@@ -324,16 +325,8 @@ def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_
             ("carrying x",),
             "a line carrying",
         )
-        == "withheld"
+        == ""
     )
-    with pytest.raises(TypeError):
-        Posting(
-            "stand-in-model",
-            with_headers,
-            RETRY,
-            StillClock().clock(),
-            threading.Event(),
-        )  # ty: ignore[missing-argument]
     route = Route(
         [
             declined(400, "The prompt is too long for this route."),
@@ -349,4 +342,200 @@ def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_
     assert stopped == fill.NoAnswer(f"{NO_TEXT} (stop tool_calls; blocks: none)", 1, {})
     assert named == fill.NoAnswer(
         f"{FAILED_AFTER_ONE}: status 400: {CREDENTIAL_SAID}", 1, {}
+    )
+
+
+def test_a_line_no_replacement_clears_is_not_printed_and_the_maker_text_is_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command with a key spelled like the check's own words, `line`, over a tier whose given path carries it: the count line is not printed, the held reason's route text is empty, and no printed line and no record carries the key.
+
+    The count line's place is the path, so no replacement clears it; the 401's body carries
+    the key, so the maker's replacement clears nothing either.
+
+    The key is the collision the fixed wordings could not escape: `a line withheld` and
+    `a line carrying` both spell it. What would drift silently: a fallback wording returned
+    without the check would print the key in the count line and write it in the record.
+    """
+
+    session_one = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    tier = tier_at(tmp_path / "line-tier" / "public", [session_one])
+    _, prompts = prompts_at(tmp_path / "prompts.yaml")
+    route = Route([declined(401, "Invalid key line.")], tmp_path)
+    monkeypatch.setattr(
+        fill,
+        "client_of",
+        lambda endpoint, env: client_of(endpoint, env, http_client=route.client()),
+    )
+    monkeypatch.setenv(KEY_VARIABLE, "line")
+    work = tmp_path / "work"
+
+    code, out, err = run(
+        [
+            str(tier.path),
+            "--compactors",
+            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            "--prompts",
+            str(prompts),
+            "--work",
+            str(work),
+            "--parallel",
+            "1",
+            *ENDPOINT_ARGV,
+        ],
+        capsys,
+    )
+
+    assert code == 1
+    assert [line for line in [*out, *err] if "line" in line] == []
+    held = f"{SOURCE}/{table_row([session_one], session_one)}: stage 1, checkpoint 1"
+    assert err == [f"{held}: {FAILED_AFTER_ONE}: status 401: "]
+    record = held_at(work, tier, session_one)
+    assert record is not None
+    assert record.reason.endswith("status 401: ")
+    assert "line" not in record.model_dump_json()
+
+
+def test_a_needle_file_refusal_is_held_to_the_credentials_read_before_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A malformed needle file is refused before any post, and the refusal is printed through the check with the credentials already read: under a key spelled like the refusal's own words, `entry`, the line is withheld and the key prints nowhere.
+
+    What would drift silently: the credentials read after the needle file left the printer an
+    empty set for this refusal, and the key printed in it (codex's round-1 row on this
+    fix-forward).
+    """
+
+    session_one = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    tier = tier_at(tmp_path / "public", [session_one])
+    _, prompts = prompts_at(tmp_path / "prompts.yaml")
+    malformed = tmp_path / "needles.jsonl"
+    malformed.write_text('{"id": "no entry"\n', encoding="utf-8")
+    monkeypatch.setenv(NEEDLE_FILE, str(malformed))
+    monkeypatch.setenv(KEY_VARIABLE, "entry")
+
+    code, out, err = run(
+        [
+            str(tier.path),
+            "--compactors",
+            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            "--prompts",
+            str(prompts),
+            "--work",
+            str(tmp_path / "work"),
+            *ENDPOINT_ARGV,
+        ],
+        capsys,
+    )
+
+    assert (code, out) == (1, [])
+    assert err == [
+        "root continue: a line withheld, it carries the endpoint's credential"
+    ]
+
+
+def test_a_needle_file_that_is_absent_is_refused_through_the_checked_printer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """NEEDLE_FILE naming no file is refused by the command's own printer after the credentials are read, exit 1 and one line, never by the parser's error path.
+
+    Under a key spelled like the refusal's words, `file`, the line is withheld; under an
+    ordinary key it is the refusal in fixed words.
+
+    What would drift silently: the parser's error path printed the usage and the refusal
+    unchecked, exit 2, before any print of the command could be held to the credentials
+    (codex's round-2 row on this fix-forward).
+    """
+
+    session_one = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    tier = tier_at(tmp_path / "public", [session_one])
+    _, prompts = prompts_at(tmp_path / "prompts.yaml")
+    monkeypatch.setenv(NEEDLE_FILE, str(tmp_path / "absent.jsonl"))
+    argv = [
+        str(tier.path),
+        "--compactors",
+        f"{CLAUDE.endpoint}:{CLAUDE.id}",
+        "--prompts",
+        str(prompts),
+        "--work",
+        str(tmp_path / "work"),
+        *ENDPOINT_ARGV,
+    ]
+
+    monkeypatch.setenv(KEY_VARIABLE, "file")
+    code, out, err = run(argv, capsys)
+    assert (code, out) == (1, [])
+    assert err == [
+        "root continue: a line withheld, it carries the endpoint's credential"
+    ]
+
+    monkeypatch.setenv(KEY_VARIABLE, TOKEN)
+    code, out, err = run(argv, capsys)
+    assert (code, out) == (1, [])
+    assert err == [f"root continue: {NEEDLE_FILE}: not a file"]
+
+
+@pytest.mark.parametrize(
+    ("key", "line"),
+    [
+        (TOKEN, "root continue: interrupted"),
+        (
+            "interrupted",
+            "root continue: a line withheld, it carries the endpoint's credential",
+        ),
+    ],
+    ids=["an ordinary key", "a key spelled like the notice"],
+)
+def test_the_interruption_notice_passes_the_commands_printer(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    line: str,
+) -> None:
+    """A stop after the credentials are read ends the command through main() on one stderr line that passed the command's printer: the fixed notice under an ordinary key, the withheld line under a key spelled like its words.
+
+    Exit 130 either way, nothing on stdout.
+
+    The stop is raised where the fill runs, after the reads, as the stop convention raises it
+    once a drained call ends. What would drift silently: main() printing the notice directly
+    wrote the key to stderr after every other line of the command was held (codex's round-3
+    row on this fix-forward).
+    """
+
+    session_one = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    tier = tier_at(tmp_path / "public", [session_one])
+    _, prompts = prompts_at(tmp_path / "prompts.yaml")
+
+    def stopped(_: object) -> None:
+        raise StoppedError(signal.SIGINT, drained=True)
+
+    monkeypatch.setattr("thirdviewbench.data.build.cli.continue_tier", stopped)
+    monkeypatch.setenv(KEY_VARIABLE, key)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "thirdviewbench",
+            "root",
+            "continue",
+            str(tier.path),
+            "--compactors",
+            f"{CLAUDE.endpoint}:{CLAUDE.id}",
+            "--prompts",
+            str(prompts),
+            "--work",
+            str(tmp_path / "work"),
+            *ENDPOINT_ARGV,
+        ],
+    )
+
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+
+    captured = capsys.readouterr()
+    assert (stop.value.code, captured.out, captured.err.splitlines()) == (
+        130,
+        "",
+        [line],
     )

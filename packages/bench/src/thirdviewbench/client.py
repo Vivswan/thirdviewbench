@@ -12,6 +12,7 @@ import re
 import threading
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
+from dataclasses import dataclass
 
 import httpx2
 from openai import NOT_GIVEN, AsyncOpenAI, DefaultAsyncHttpxClient, NotGiven, Timeout
@@ -134,6 +135,35 @@ def credentials_of(
                 values.update(TOKEN_RUN.findall(value))
 
     return frozenset(values)
+
+
+@dataclass(frozen=True)
+class Opened:
+    """A client about to post and the credentials its group sends, read together at the one moment a post needs them.
+
+    Attributes:
+        client: the SDK client for the group, as client_of() builds it.
+        credentials: the group's key value, its two variables' names and its token-shaped header values, as credentials_of() reads them, what no text kept of the route's may carry.
+    """
+
+    client: AsyncOpenAI
+    credentials: frozenset[str]
+
+
+def opened(
+    endpoint: Endpoint,
+    env: Mapping[str, str],
+    http_client: httpx2.AsyncClient | None = None,
+) -> Opened:
+    """The client for `endpoint` and the credentials it sends, read from the flags and `env` here, where a post is about to happen, and nowhere earlier: a mode that posts nothing reads no variable.
+
+    Raises:
+        ValueError: as client_of() raises, naming the flag and the variable, never a value.
+    """
+
+    return Opened(
+        client_of(endpoint, env, http_client), credentials_of([endpoint], env)
+    )
 
 
 def client_of(

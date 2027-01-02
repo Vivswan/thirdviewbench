@@ -63,11 +63,10 @@ def exchanged(
         retry,
         still.clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
     client = client_of(endpoint, env, route.client())
 
-    records = list(drafted(client, posting, requests, window))
+    records = list(drafted(client, posting, requests, window, credentials=frozenset()))
 
     return Exchange(route.sent, records, still.sleeps)
 

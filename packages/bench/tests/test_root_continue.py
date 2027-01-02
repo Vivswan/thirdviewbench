@@ -6,7 +6,6 @@ of the compactor's own family would let a family's leak habits through; a checkp
 order, a leaked fact or a lost heading would reach the replay's first user turn unseen.
 """
 
-import argparse
 import ast
 import asyncio
 import inspect
@@ -407,9 +406,8 @@ def routed_asker(route: Route) -> Asker:
                 clock,
                 stop,
                 needles,
-                credentials=credentials,
             )
-            return await asked(client, posting, messages)
+            return await asked(client, posting, messages, credentials=credentials)
 
         try:
             yield ask
@@ -1703,7 +1701,7 @@ def test_the_default_work_folder_is_said_by_its_name_under_the_checkout() -> Non
 
     from thirdviewbench.data.build.cli import WORK_UNDER_MAIN, default_work
 
-    work = default_work(argparse.ArgumentParser())
+    work = default_work()
 
     assert work.given == WORK_UNDER_MAIN == "work/continue"
     assert work.path.is_absolute()
@@ -1790,11 +1788,13 @@ def test_the_real_ask_posts_the_messages_and_reads_the_reply_or_its_lack(
         RETRY.__class__(retries=0, uniform=RETRY.uniform),
         StillClock().clock(),
         threading.Event(),
-        credentials=frozenset(),
     )
 
     async def three() -> list[object]:
-        return [await asked(client, posting, messages) for _ in range(3)]
+        return [
+            await asked(client, posting, messages, credentials=frozenset())
+            for _ in range(3)
+        ]
 
     first, second, third = asyncio.run(three())
 
@@ -1875,11 +1875,13 @@ def test_a_request_carries_the_messages_with_words_or_a_tool_call_on_either_rout
                 Retry(retries=0, uniform=TOP),
                 StillClock().clock(),
                 threading.Event(),
-                credentials=frozenset(),
             )
             try:
                 await chat.posted(
-                    chat.Request("stand-in-model", messages), client, posting
+                    chat.Request("stand-in-model", messages),
+                    client,
+                    posting,
+                    credentials=frozenset(),
                 )
             finally:
                 await client.close()
@@ -1949,13 +1951,15 @@ def asked_over(
         StillClock().clock(),
         threading.Event(),
         needles,
-        credentials=credentials,
     )
     messages = [ChatCompletionUserMessageParam(role="user", content="Fix the pager.")]
 
     async def every() -> list[fill.Answer | fill.NoAnswer]:
         try:
-            return [await asked(client, posting, messages) for _ in range(count)]
+            return [
+                await asked(client, posting, messages, credentials=credentials)
+                for _ in range(count)
+            ]
         finally:
             await client.close()
 

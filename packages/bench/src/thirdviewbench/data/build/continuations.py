@@ -157,6 +157,8 @@ async def asked(
     client: AsyncOpenAI,
     posting: Posting,
     messages: Sequence[ChatCompletionMessageParam],
+    *,
+    credentials: frozenset[str],
 ) -> Answer | NoAnswer:
     """One request posted on the group's API under the retry settings: the reply's text, or why there is none, the calls made and the retried ones by kind beside either.
 
@@ -174,7 +176,9 @@ async def asked(
         RunStoppedError: the run stopped before the first call or during a wait.
     """
 
-    outcome = await posted(Request(posting.model, list(messages)), client, posting)
+    outcome = await posted(
+        Request(posting.model, list(messages)), client, posting, credentials=credentials
+    )
     if isinstance(outcome, Held):
         return NoAnswer(
             f"the route held the request until {outcome.hold.reset_at:.0f}: a rerun asks it again",
@@ -192,7 +196,7 @@ async def asked(
             outcome.reply,
             posting.endpoint.api,
             needles=posting.needles,
-            credentials=posting.credentials,
+            credentials=credentials,
         )
     except UnusableReplyError as unusable:
         return NoAnswer(unusable.words, outcome.attempts, outcome.retried_by_kind)
@@ -237,9 +241,10 @@ async def chat_asker(
             clock,
             stop,
             needles,
-            credentials=credentials,
         )
-        return await asked(clients[model.endpoint], posting, messages)
+        return await asked(
+            clients[model.endpoint], posting, messages, credentials=credentials
+        )
 
     try:
         yield ask
@@ -654,15 +659,20 @@ def held_written(
         record.write_text(clean.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
 
-def clean_line(line: str, needles: Needles | None, credentials: frozenset[str]) -> str:
-    """The line as the command prints it: itself when no reading of it carries a configured credential or a needle; else its place, the words before the first `: ` when those carry none, and met()'s words for what it carries, never the text.
+def clean_line(
+    line: str, needles: Needles | None, credentials: frozenset[str]
+) -> str | None:
+    """The line as the command prints it: itself when no reading of it carries a configured credential or a needle; else its place and met()'s words for what it carries, never the text; None when nothing printable is left.
+
+    The place is the words before the first `: `, kept when those carry none.
 
     The one printer's check, over every line of the run: a source's line, the tier file's and
     each problem. A problem is a held reason or a gate's own words, each held to this check
     already, so a hit here is the needle file or the credentials contradicting the run's own
-    names. The replacement passes the same check before it is printed, and when even it
-    carries one, a credential spelled like the fill's own words, the line is `a line withheld`
-    and nothing else, so no fixed wording of this check can print what it withholds.
+    names. Every text this returns passed met(): the replacement is checked as the line was, and
+    when even it carries one, a credential spelled like the fill's own words, the answer is None
+    and the printer prints nothing, so no fixed wording of this check can print what it
+    withholds.
     """
 
     hit = met(line, needles, credentials)
@@ -673,10 +683,8 @@ def clean_line(line: str, needles: Needles | None, credentials: frozenset[str]) 
     replacement = f"a line withheld, it {CARRIES} {hit.words}"
     if met(place, needles, credentials) is None:
         replacement = f"{place}: {replacement}"
-    if met(replacement, needles, credentials) is not None:
-        return "a line withheld"
 
-    return replacement
+    return replacement if met(replacement, needles, credentials) is None else None
 
 
 def work_settled(
