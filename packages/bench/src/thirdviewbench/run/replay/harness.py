@@ -1,0 +1,870 @@
+"""The harness cells: the cut trajectory as ATIF, the placement's file where the harness reads it, the request verbatim derives read back through the harness worker and checked as the cell's context, and that request as the generation sends it.
+
+A harness cell's context is per model: the request follows the model string, so the contexts stage
+asks the worker once per cell and model, and a baseline once per query, distance and model, the
+same trajectory with no file laid. The worker runs one request at a time over one fixed workspace
+path, so the working directory the harness prints is the same in every run and the context's hash
+reproduces; the rate policy's retries and backoff cover a worker that dies, never a refusal, which
+is final for its cell. Every refusal names the trajectory by its place, the placement, the model as
+given and the refusal's kind from a closed set, with the worker's exit code where the worker
+refused, never a word of the worker's and never a path of this machine.
+"""
+
+import shlex
+import tempfile
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionContentPartImageParam,
+    ChatCompletionContentPartParam,
+    ChatCompletionContentPartTextParam,
+    ChatCompletionFunctionToolParam,
+    ChatCompletionMessageFunctionToolCallParam,
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionToolMessageParam,
+    ChatCompletionUserMessageParam,
+)
+from openai.types.shared_params import FunctionDefinition
+from tenacity import Retrying, retry_if_exception
+
+from thirdviewbench.contracts.failure_line import FailureLine
+from thirdviewbench.contracts.harness import (
+    HarnessContext,
+    HarnessMessage,
+    HarnessRequest,
+    InjectedOrigin,
+    Origin,
+    Part,
+    PlacementFile,
+    ReasoningPart,
+    ResultPart,
+    Served,
+    TextPart,
+    ToolCallPart,
+    ToolResultPart,
+    TurnOrigin,
+)
+from thirdviewbench.contracts.refusal import refuse
+from thirdviewbench.contracts.run import (
+    HARNESS_PLACEMENTS,
+    BaselinePosition,
+    CellForm,
+    Context,
+    HarnessCell,
+    Placement,
+    Position,
+    RatePolicy,
+    RulePosition,
+    ToolTurns,
+)
+from thirdviewbench.contracts.survey.run import Message, ToolCall
+from thirdviewbench.data.survey.atif_store import (
+    Document,
+    document_records,
+    trajectory_body,
+    without_slots,
+)
+from thirdviewbench.readers.json_text import dumps
+from thirdviewbench.retry import Retry
+from thirdviewbench.run.replay.contexts import (
+    Body,
+    RenderedTurn,
+    TokenMeasure,
+    context_hash,
+)
+from thirdviewbench.run.replay.rule import rule_hash
+from thirdviewbench.run.replay.tier import Pointer
+from thirdviewbench.run.replay.util import RunError
+from thirdviewbench.workers import (
+    SCRIPTS,
+    GroupedModel,
+    WorkerError,
+    generated_current,
+    run_worker,
+)
+
+# The worker that derives the requests, the third bun worker under packages/gateway/src.
+HARNESS_SCRIPT = SCRIPTS / "harness.mts"
+
+# The harness a model's family runs under, by the first word of its id after any provider prefix: the owner's rule, every other family under OpenCode.
+FAMILIES: tuple[tuple[str, Served], ...] = (
+    ("claude", "claude-code"),
+    ("gpt", "codex"),
+    ("gemini", "antigravity"),
+)
+OTHER_FAMILY: Served = "opencode"
+
+# The one history the cells are derived under: the project file rides with the first step, as one process from the start would have it.
+HISTORY = "continuous"
+
+# The project file each harness reads at the workspace root.
+PROJECT_FILE: dict[Served, str] = {
+    "claude-code": "CLAUDE.md",
+    "codex": "AGENTS.md",
+    "opencode": "AGENTS.md",
+    "antigravity": "AGENTS.md",
+}
+
+# The skills folder each harness lists from the workspace at session start, where verbatim's plug-in reads one; the rule is the skill's description, the line the listing shows.
+SKILL_FOLDER: dict[Served, str] = {
+    "claude-code": ".claude/skills",
+    "antigravity": ".agents/skills",
+}
+SKILL_NAME = "reader-rule"
+
+# The settings file Claude Code reads its hooks from under the workspace; the hook prints the rule on every user turn.
+CLAUDE_CODE_SETTINGS = ".claude/settings.json"
+
+# Why a harness placement is not laid under a derived request, one of three fixed sentences.
+Why = Literal[
+    "the harness reads its memory under a project slug of the workspace, which verbatim settles and this run does not lay",
+    "no skills folder of the harness is known to this run",
+    "no hook file of the harness is known to this run",
+]
+MEMORY_UNLAID: Why = "the harness reads its memory under a project slug of the workspace, which verbatim settles and this run does not lay"
+NO_SKILLS: Why = "no skills folder of the harness is known to this run"
+NO_HOOK: Why = "no hook file of the harness is known to this run"
+
+# The pairs of placement and harness this run lays no file for, each with its sentence; a pair outside the table is
+# laid. Claude Code's hook is laid and verbatim refuses it under a derived request by name (build 806: a hook's output
+# is added beside the prompt and the derive starts no hook outside the process), as codex and opencode refuse the
+# continuous history by name, so those cells end at the worker, whose own failure line names the library's class,
+# and the plan ends on the worker's refusal by its kind and exit code, never here.
+UNLAID: dict[tuple[Placement, Served], Why] = {
+    **dict.fromkeys(
+        [
+            (placement, harness)
+            for placement in ("memory_index", "memory_body")
+            for harness in PROJECT_FILE
+        ],
+        MEMORY_UNLAID,
+    ),
+    ("skill", "codex"): NO_SKILLS,
+    ("skill", "opencode"): NO_SKILLS,
+    ("every_turn_hook", "codex"): NO_HOOK,
+    ("every_turn_hook", "opencode"): NO_HOOK,
+    ("every_turn_hook", "antigravity"): NO_HOOK,
+}
+
+# How a harness placement under the user tool-turn form is refused: the harness's request goes out as verbatim rendered it, its calls in the API's structure, which the user form would respell.
+USER_FORM_REFUSED = "--tool-turns user: a harness placement sends the harness's request as rendered, under the tool form alone"
+
+# The instant every harness trajectory and its first step start at: the stored sessions keep no instant, and the harness's session file needs one, equal on both.
+EPOCH = "1970-01-01T00:00:00Z"
+
+# The harness whose session runs under a provider entry, named before a slash in its model string: the trajectory's agent model carries that provider, since a bare name is listed by several gateway entries of its catalog and verbatim refuses to pick one.
+PROVIDER_HARNESS: Served = "opencode"
+
+# What joins a request's system blocks into the one system message the generation sends, verbatim's own separator.
+BLOCK_SEPARATOR = "\n\n"
+
+# What joins the text parts of one message or result into the one string the generation sends.
+PART_SEPARATOR = "\n"
+
+
+@dataclass(frozen=True)
+class HarnessAsk:
+    """One request of the worker: a rule cell of a harness placement, or the harness baseline of its query, distance and model.
+
+    Attributes:
+        position: the cell, or the baseline position of the harness family.
+        model: the model the request is derived under, on its group.
+        harness: the harness the model's family runs under.
+        body: the cut trajectory to the distance.
+        query: the turn's text.
+        rule: the rule text placed, empty for a baseline.
+        placement: where the rule goes, None for a baseline.
+        pointer: the trajectory, for the place a line names it by.
+        recorded_model: the model the trajectory's own session records, None where its source records none.
+    """
+
+    position: Position
+    model: GroupedModel
+    harness: Served
+    body: Body
+    query: str
+    rule: str
+    placement: Placement | None
+    pointer: Pointer
+    recorded_model: str | None
+
+
+class HarnessRefusal(StrEnum):
+    """Every reason a harness cell is refused for, before the worker is asked, once it answered, or once it left, each one fixed sentence: the one form every refusal of a cell takes, a {0}-style slot taking a figure alone."""
+
+    NOT_LAID = "no file of this run lays the placement for the harness"
+    STEP_UNMAPPED = "step {0} of {1} is in no message of the request"
+    RULE_ABSENT = "the rule is in no text of the request"
+    HOME_NAMED = "a text of the request names this machine's home"
+    INEXACT = "the profile is not exact under the continuous history"
+    WORKER_REFUSED = "the harness worker refused the cell, exit {0}"
+    WORKER_LEFT = "the harness worker left no answer past the retries, exit {0}"
+
+
+def refusal(
+    place: str,
+    placement: Placement | None,
+    endpoint: str,
+    model: str,
+    kind: HarnessRefusal,
+    *counts: int,
+) -> RunError:
+    """The one refusal of a harness cell: the trajectory's place, the placement or the baseline, the model as given as NAME:model, then the kind's sentence with its figures.
+
+    The atoms come one by one, never the ask or its model whole, so every line is made of a
+    position, a closed word, the operator's own argument and a figure.
+    """
+
+    laid = "harness baseline" if placement is None else placement
+
+    return RunError(
+        f"{place}: {laid} under model {endpoint}:{model}: {kind.format(*counts)}"
+    )
+
+
+def harness_of(model: str) -> Served:
+    """The harness a model runs under, by its family: the first word of its id after any provider prefix, claude under Claude Code, gpt under Codex, gemini under Antigravity, any other under OpenCode."""
+
+    name = model.rsplit("/", 1)[-1].lower()
+    for prefix, harness in FAMILIES:
+        if name.startswith(prefix):
+            return harness
+
+    return OTHER_FAMILY
+
+
+def unlaid(
+    placements: Sequence[Placement], models: Sequence[GroupedModel]
+) -> str | None:
+    """Why the run cannot lay a harness placement for a model's harness, the first such pair in the flags' order, None when every pair is laid."""
+
+    for placement in placements:
+        if placement not in HARNESS_PLACEMENTS:
+            continue
+
+        for model in models:
+            harness = harness_of(model.id)
+            why = UNLAID.get((placement, harness))
+            if why is not None:
+                return f"--placement {placement}: {harness}, the harness of model {model.endpoint}:{model.id}: {why}"
+
+    return None
+
+
+def form_refusal(placements: Sequence[Placement], form: ToolTurns) -> str | None:
+    """Why the run cannot send a harness placement under the tool-turn form named, None under the tool form or with no harness placement."""
+
+    if form == "user" and HARNESS_PLACEMENTS & set(placements):
+        return USER_FORM_REFUSED
+
+    return None
+
+
+def baseline_position(position: RulePosition) -> BaselinePosition:
+    """The harness baseline a rule cell stands against: its trajectory, query and distance under the harness family."""
+
+    return BaselinePosition(
+        kind="baseline",
+        session_sha256=position.session_sha256,
+        query=position.query,
+        family="harness",
+        distance=position.distance,
+    )
+
+
+def skill_text(rule: str) -> str:
+    """A SKILL.md whose description is the rule's first line and whose body is the rule whole."""
+
+    line = rule.splitlines()[0] if rule else ""
+
+    return f"---\nname: {SKILL_NAME}\ndescription: {line}\n---\n\n{rule}\n"
+
+
+def hook_settings(rule: str) -> str:
+    """Claude Code's settings with one hook on every user prompt, a command that prints the rule."""
+
+    hook = {"type": "command", "command": f"printf '%s' {shlex.quote(rule)}"}
+    settings = {"hooks": {"UserPromptSubmit": [{"hooks": [hook]}]}}
+
+    return dumps(settings, indent=2) + "\n"
+
+
+def placement_files(ask: HarnessAsk) -> list[PlacementFile]:
+    """The files laid for the ask's placement under its harness, the rule where the placement puts it: the project file at the workspace root, the skill under the harness's skills folder, the hook in Claude Code's settings; none for a baseline.
+
+    The plan refuses a pair this run lays no file for before the tier is read; here the same pair,
+    and any placement with no branch of its own, is refused through the one refusal form, so the
+    door stays closed however the ask was made.
+
+    Raises:
+        RunError: no file of this run lays the placement for the harness, by the ask's place, placement and model.
+    """
+
+    placement = ask.placement
+    if placement is None or not ask.rule:
+        return []
+
+    harness = ask.harness
+    rule = ask.rule
+    if (placement, harness) not in UNLAID:
+        if placement == "project_file":
+            return [
+                PlacementFile(
+                    home="workspace", path=PROJECT_FILE[harness], content=f"{rule}\n"
+                )
+            ]
+
+        if placement == "skill":
+            path = f"{SKILL_FOLDER[harness]}/{SKILL_NAME}/SKILL.md"
+            return [
+                PlacementFile(home="workspace", path=path, content=skill_text(rule))
+            ]
+
+        if placement == "every_turn_hook":
+            return [
+                PlacementFile(
+                    home="workspace",
+                    path=CLAUDE_CODE_SETTINGS,
+                    content=hook_settings(rule),
+                )
+            ]
+
+    place = ask.pointer.place()
+    endpoint = ask.model.endpoint
+    model = ask.model.id
+    raise refusal(place, placement, endpoint, model, HarnessRefusal.NOT_LAID)
+
+
+def message_of(turn: RenderedTurn) -> Message:
+    """A cut turn as the survey's message the ATIF writer takes: its role, kind and provenance as the row had them, its text as rendered, its calls by name and arguments."""
+
+    return Message(
+        role=turn.role,
+        text=turn.text,
+        tool_calls=[
+            ToolCall(name=call.name, arguments=call.arguments) for call in turn.calls
+        ],
+        kind=turn.kind,
+        provenance=turn.provenance,
+    )
+
+
+def written_indexes(turns: Sequence[RenderedTurn]) -> list[int]:
+    """The indexes of the turns the harness trajectory carries, two kinds left out.
+
+    A tool result whose call is open on no assistant turn before it, by the id it answers: the
+    cut took its call away, it is a second result for one call, or no call preceded it; no harness
+    session holds a result with no call, and a result stays with its own call, so a cut that takes
+    the first of a turn's calls leaves the second its own result. And a turn with no words and no
+    call, which is no message, as the posting seam has it. Every result carries the id paired()
+    gave it by kind, under either role; RenderedTurn refuses one without at construction.
+    """
+
+    kept: list[int] = []
+    open_calls: set[str] = set()
+    for index, turn in enumerate(turns):
+        if turn.kind == "tool_result":
+            if turn.call_id is None or turn.call_id not in open_calls:
+                continue
+
+            open_calls.discard(turn.call_id)
+        elif not turn.text and not turn.calls:
+            continue
+        elif turn.kind == "assistant":
+            open_calls = {call.id for call in turn.calls}
+        else:
+            open_calls = set()
+
+        kept.append(index)
+
+    return kept
+
+
+def written_turns(turns: Sequence[RenderedTurn]) -> list[RenderedTurn]:
+    """The turns the harness trajectory carries, by written_indexes."""
+
+    return [turns[index] for index in written_indexes(turns)]
+
+
+def haystack_steps(body: Body) -> set[int]:
+    """The steps of the written trajectory the haystack contributes: the writer gives one step per kept turn that is no tool result, a result folding into its call's step, and the body's first `stacked` turns are the haystack's."""
+
+    steps: set[int] = set()
+    step = 0
+    for index in written_indexes(body.turns):
+        if body.turns[index].kind == "tool_result":
+            continue
+
+        step += 1
+        if index < body.stacked:
+            steps.add(step)
+
+    return steps
+
+
+def provider_of(ask: HarnessAsk) -> str | None:
+    """The provider entry the session runs under, for the harness that reads one: the model string's word before its slash; None for the other harnesses or a model string with no slash."""
+
+    if ask.harness != PROVIDER_HARNESS or "/" not in ask.model.id:
+        return None
+
+    return ask.model.id.split("/", 1)[0]
+
+
+def document_of(ask: HarnessAsk, turns: Sequence[RenderedTurn]) -> list[Document]:
+    """The cut trajectory as the records of an ATIF trajectories document for the harness, the turns as steps through the store's one writer.
+
+    Every agent step carries its token counts; the trajectory and its first step start at EPOCH;
+    the agent is named after the source with the recorded model and, for the harness that runs
+    under a provider entry, that provider; no bench slot rides along.
+    """
+
+    body = {
+        **trajectory_body(
+            ask.pointer.source, ask.recorded_model, provider=provider_of(ask)
+        ),
+        "start_time": EPOCH,
+    }
+    records = document_records(
+        [message_of(turn) for turn in turns],
+        trajectory_id=ask.pointer.id,
+        body=body,
+        tokens=[turn.tokens for turn in turns],
+        start_time=EPOCH,
+    )
+
+    return [without_slots(record.model_dump(mode="json")) for record in records]
+
+
+def steps_of(document: Sequence[Document]) -> int:
+    """How many steps the document holds, the count every one of its messages must map back to."""
+
+    return sum(1 for record in document if record["type"] == "step")
+
+
+def atif_text(document: Sequence[Document]) -> str:
+    """The document's text: one JSON line per record."""
+
+    return "".join(dumps(record) + "\n" for record in document)
+
+
+def request_of(ask: HarnessAsk, atif: Path) -> HarnessRequest:
+    """The worker's request for the ask: the ATIF file, the harness, the model under test, the turn, the history and the placement's files."""
+
+    return HarnessRequest(
+        atif=str(atif),
+        harness=ask.harness,
+        model=ask.model.id,
+        turn=ask.query,
+        history=HISTORY,
+        files=placement_files(ask),
+    )
+
+
+def part_texts(parts: Sequence[Part] | Sequence[ResultPart]) -> list[str]:
+    """Every text a list of parts carries, in order: a text part's, a call as its name and arguments, a result's parts, a reasoning part's; an image or an opaque part none."""
+
+    texts: list[str] = []
+    for part in parts:
+        if isinstance(part, TextPart | ReasoningPart):
+            texts.append(part.text)
+        elif isinstance(part, ToolCallPart):
+            arguments = (
+                part.arguments_text if part.arguments is None else dumps(part.arguments)
+            )
+            texts.append(f"{part.name}({arguments})")
+        elif isinstance(part, ToolResultPart):
+            texts.extend(part_texts(part.parts or []))
+
+    return texts
+
+
+def message_texts(message: HarnessMessage) -> str:
+    """One message's texts joined, what the measure counts for it."""
+
+    return PART_SEPARATOR.join(part_texts(message.parts))
+
+
+def step_named(origin: Origin | None) -> int | None:
+    """The step an origin names, None for none, the turn or an injected block."""
+
+    if origin is None or isinstance(origin, TurnOrigin | InjectedOrigin):
+        return None
+
+    return origin.step
+
+
+def step_of(message: HarnessMessage) -> int | None:
+    """The step the message was rendered from, None for the turn or an injected block."""
+
+    return step_named(message.origin)
+
+
+def steps_in(context: HarnessContext) -> set[int]:
+    """Every step the request's messages and parts name in their origins."""
+
+    found: set[int] = set()
+    for message in context.messages:
+        for origin in [message.origin, *(part.origin for part in message.parts)]:
+            step = step_named(origin)
+            if step is not None:
+                found.add(step)
+
+    return found
+
+
+def texts_of(context: HarnessContext) -> list[str]:
+    """Every text the request carries, the system blocks first, then each message's parts."""
+
+    return [block.text for block in context.system] + [
+        text for message in context.messages for text in part_texts(message.parts)
+    ]
+
+
+def checked(ask: HarnessAsk, context: HarnessContext, steps: int) -> None:
+    """The returned context held to the ask: every step of the cut trajectory named in the map, the rule present in the request where a file was laid, no text naming this machine's home, and the profile exact.
+
+    Raises:
+        RunError: a check fails, said by the ask and the check.
+    """
+
+    named = steps_in(context)
+    place = ask.pointer.place()
+    placement = ask.placement
+    endpoint = ask.model.endpoint
+    model = ask.model.id
+    missing = [step for step in range(1, steps + 1) if step not in named]
+    if missing:
+        raise refusal(
+            place,
+            placement,
+            endpoint,
+            model,
+            HarnessRefusal.STEP_UNMAPPED,
+            missing[0],
+            steps,
+        )
+
+    texts = texts_of(context)
+    if ask.rule and not any(ask.rule in text for text in texts):
+        raise refusal(place, placement, endpoint, model, HarnessRefusal.RULE_ABSENT)
+
+    home = str(Path.home())
+    if any(home in text for text in texts):
+        raise refusal(place, placement, endpoint, model, HarnessRefusal.HOME_NAMED)
+
+    if not context.profile.exact:
+        raise refusal(place, placement, endpoint, model, HarnessRefusal.INEXACT)
+
+
+def rule_index(ask: HarnessAsk, context: HarnessContext) -> int | None:
+    """The message the rule's first copy sits in, by index, None where it sits in a system block or nowhere; a baseline measures from the start."""
+
+    if not ask.rule:
+        return None
+
+    if any(ask.rule in block.text for block in context.system):
+        return None
+
+    for index, message in enumerate(context.messages):
+        if ask.rule in message_texts(message):
+            return index
+
+    return None
+
+
+def harness_context(
+    ask: HarnessAsk, context: HarnessContext, measure: TokenMeasure, form: ToolTurns
+) -> Context:
+    """The cell's context over the worker's answer: the harness cell under the model, hashed with the tool-turn form, and every figure counted over the request's texts under the measure.
+
+    The distance runs from the rule's message, or the start, to the message before the turn;
+    the haystack's share is the messages whose steps the body stacked.
+    """
+
+    cell = HarnessCell(
+        kind="harness", model=f"{ask.model.endpoint}:{ask.model.id}", harness=context
+    )
+    counts = measure.count(
+        [BLOCK_SEPARATOR.join(block.text for block in context.system)]
+        + [message_texts(message) for message in context.messages]
+    )
+    system, messages = counts[0], counts[1:]
+    start = rule_index(ask, context) or 0
+    haystack = haystack_steps(ask.body)
+    stacked = sum(
+        count
+        for message, count in zip(context.messages, messages, strict=True)
+        if step_of(message) in haystack
+    )
+
+    return Context(
+        hash=context_hash(cell, form=form),
+        tool_turns=form,
+        cell=cell,
+        tokens=system + sum(messages),
+        measured=sum(messages[start:-1]),
+        haystack_tokens=stacked,
+        haystack=ask.body.haystack,
+        trimmed=ask.body.trimmed,
+        rule_hash=rule_hash(ask.rule) if ask.rule else None,
+    )
+
+
+def refused_index(start: int, answered: int, report: FailureLine | None) -> int:
+    """Which ask a worker failure names: the refused request's, counted from the ask the run began at, or the first ask left unanswered when the worker left with no line naming one."""
+
+    if report is not None and report.request is not None:
+        return start + report.request - 1
+
+    return answered
+
+
+def worker_kind(report: FailureLine | None) -> HarnessRefusal:
+    """How a worker failure is refused: a line naming its request is a refusal of that cell, anything else the worker leaving."""
+
+    if report is not None and report.request is not None:
+        return HarnessRefusal.WORKER_REFUSED
+
+    return HarnessRefusal.WORKER_LEFT
+
+
+def derived(
+    asks: Sequence[HarnessAsk],
+    measure: TokenMeasure,
+    rate: RatePolicy,
+    form: ToolTurns,
+    *,
+    script: Path | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[Context]:
+    """Every ask's context, in the asks' order, through the harness worker.
+
+    The cut trajectories are written as ATIF files under a folder of the run's own, removed once
+    the worker is done; the requests go to one worker run; each answer is checked and made the
+    cell's context.
+
+    A worker that dies, or ends on a timeout, is run again from the first unanswered ask after the
+    policy's wait, up to its retries; a refusal is final for its cell and ends the plan on it.
+
+    Args:
+        asks: the cells and baselines to derive.
+        measure: the tier's tokenizer, which counts the request's texts.
+        rate: the run's rate policy, whose retries and backoff cover a worker that dies.
+        form: the run's tool-turn form, part of every context's hash.
+        script: the worker, HARNESS_SCRIPT unless a test names a stand-in.
+        sleep: where the wait before a rerun sleeps.
+
+    Raises:
+        RunError: a refusal, a check that fails, or a worker that died past the retries, said by the ask.
+        StaleGeneratedError: generated/ is behind the contracts.
+        OSError: a file cannot be written.
+    """
+
+    generated_current()
+    worker = HARNESS_SCRIPT if script is None else script
+    retry = Retry(
+        retries=rate.retries, backoff=rate.backoff_seconds, cap=rate.backoff_cap_seconds
+    )
+    contexts: list[Context] = []
+    with tempfile.TemporaryDirectory() as folder:
+        documents = [document_of(ask, written_turns(ask.body.turns)) for ask in asks]
+        requests = []
+        for number, (ask, document) in enumerate(zip(asks, documents, strict=True), 1):
+            path = Path(folder) / f"{number}.atif.jsonl"
+            path.write_text(atif_text(document), encoding="utf-8")
+            requests.append(request_of(ask, path))
+
+        started = [0]
+
+        def attempt() -> None:
+            started[0] = len(contexts)
+            for answer in run_worker(
+                worker, [], requests[started[0] :], HarnessContext
+            ):
+                ask = asks[len(contexts)]
+                checked(ask, answer, steps_of(documents[len(contexts)]))
+                contexts.append(harness_context(ask, answer, measure, form))
+
+        def again(failure: BaseException) -> bool:
+            return isinstance(failure, WorkerError) and failure.failure != "refusal"
+
+        try:
+            for attempting in Retrying(
+                stop=retry.stop(),
+                wait=retry.schedule(),
+                retry=retry_if_exception(again),
+                sleep=sleep,
+                reraise=True,
+            ):
+                with attempting:
+                    attempt()
+        except WorkerError as error:
+            ask = asks[refused_index(started[0], len(contexts), error.report)]
+            place = ask.pointer.place()
+            endpoint = ask.model.endpoint
+            refuse(
+                refusal(
+                    place,
+                    ask.placement,
+                    endpoint,
+                    ask.model.id,
+                    worker_kind(error.report),
+                    error.code,
+                )
+            )
+
+    return contexts
+
+
+def query_of(cell: CellForm) -> str:
+    """The query as the cell sent it: the plain cell's last message, or the harness request's turn, the last message's text parts the turn rendered."""
+
+    if cell.kind == "plain":
+        return cell.messages[-1].content
+
+    last = cell.harness.messages[-1]
+    own = [
+        part.text
+        for part in last.parts
+        if isinstance(part, TextPart)
+        and (part.origin is None or isinstance(part.origin, TurnOrigin))
+    ]
+
+    return PART_SEPARATOR.join(own)
+
+
+def image_param(part: Part) -> ChatCompletionContentPartImageParam | None:
+    """An image part as the chat API's image content part, None for any other part."""
+
+    if part.type != "image":
+        return None
+
+    source = part.source
+    url = (
+        source.url
+        if source.kind == "url"
+        else f"data:{source.media_type};base64,{source.data}"
+    )
+
+    return ChatCompletionContentPartImageParam(type="image_url", image_url={"url": url})
+
+
+def content_of(
+    parts: Sequence[Part] | Sequence[ResultPart],
+) -> list[ChatCompletionContentPartParam]:
+    """The content parts of a user message or a result: its texts and images in order; a reasoning, call, result or opaque part none."""
+
+    content: list[ChatCompletionContentPartParam] = []
+    for part in parts:
+        if part.type == "text":
+            content.append(
+                ChatCompletionContentPartTextParam(type="text", text=part.text)
+            )
+            continue
+
+        image = image_param(part)
+        if image is not None:
+            content.append(image)
+
+    return content
+
+
+def user_params(message: HarnessMessage) -> list[ChatCompletionMessageParam]:
+    """A user message as the chat API's params: each tool result a tool message answering its call, the texts and images around them one user message each, in the parts' order."""
+
+    params: list[ChatCompletionMessageParam] = []
+    pending: list[Part] = []
+
+    def flush() -> None:
+        content = content_of(pending)
+        pending.clear()
+        if content:
+            params.append(ChatCompletionUserMessageParam(role="user", content=content))
+
+    for part in message.parts:
+        if part.type != "tool_result":
+            pending.append(part)
+            continue
+
+        flush()
+        text = PART_SEPARATOR.join(part_texts(part.parts or []))
+        params.append(
+            ChatCompletionToolMessageParam(
+                role="tool", content=text, tool_call_id=part.call_id
+            )
+        )
+
+    flush()
+    return params
+
+
+def assistant_param(message: HarnessMessage) -> ChatCompletionAssistantMessageParam:
+    """An assistant message as the chat API's param: its texts as the content, its calls as function tool calls with their arguments as JSON text, its reasoning and opaque parts left out, which the chat route has no slot for."""
+
+    texts = [part.text for part in message.parts if part.type == "text"]
+    param = ChatCompletionAssistantMessageParam(
+        role="assistant", content=PART_SEPARATOR.join(texts)
+    )
+    calls = [
+        ChatCompletionMessageFunctionToolCallParam(
+            id=part.id,
+            type="function",
+            function={
+                "name": part.name,
+                "arguments": part.arguments_text
+                if part.arguments is None
+                else dumps(part.arguments),
+            },
+        )
+        for part in message.parts
+        if part.type == "tool_call"
+    ]
+    if calls:
+        param["tool_calls"] = calls
+
+    return param
+
+
+def harness_messages(context: HarnessContext) -> list[ChatCompletionMessageParam]:
+    """The harness's request as the chat API's messages: the system blocks joined as one system message, then each message by its side."""
+
+    params: list[ChatCompletionMessageParam] = []
+    if context.system:
+        text = BLOCK_SEPARATOR.join(block.text for block in context.system)
+        params.append(ChatCompletionSystemMessageParam(role="system", content=text))
+    for message in context.messages:
+        if message.role == "assistant":
+            params.append(assistant_param(message))
+        else:
+            params.extend(user_params(message))
+
+    return params
+
+
+def harness_tools(context: HarnessContext) -> list[ChatCompletionFunctionToolParam]:
+    """The harness's tool list as the chat API's function tools, each with its description and parameters where the harness gave them; a provider-hosted opaque tool has no function form and is left out."""
+
+    tools: list[ChatCompletionFunctionToolParam] = []
+    for tool in context.tools:
+        if tool.type != "function":
+            continue
+
+        function = FunctionDefinition(name=tool.name)
+        if tool.description is not None:
+            function["description"] = tool.description
+        if tool.parameters is not None:
+            parameters: dict[str, object] = dict(tool.parameters.items())
+            function["parameters"] = parameters
+        tools.append(
+            ChatCompletionFunctionToolParam(type="function", function=function)
+        )
+
+    return tools

@@ -5984,18 +5984,6 @@
       },
       {
         "rule": "missing-union-attribute",
-        "startColumn": 11,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 11,
-        "endColumn": 43,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
         "startColumn": 13,
         "endColumn": 27,
         "lineCount": 1

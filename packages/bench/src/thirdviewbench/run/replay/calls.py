@@ -36,6 +36,7 @@ from thirdviewbench.contracts.draft import Effort
 from thirdviewbench.contracts.refusal import RefusalError, refuse
 from thirdviewbench.contracts.root import Reasoning
 from thirdviewbench.contracts.run import (
+    Context,
     Failure,
     PlainFailure,
     Sent,
@@ -72,6 +73,7 @@ from thirdviewbench.run.replay.generate import (
     is_tool_call_text,
     waited_out,
 )
+from thirdviewbench.run.replay.harness import harness_messages, harness_tools
 from thirdviewbench.workers import Api, Endpoint
 
 # The statuses a failed attempt is made again on, beside every 5xx: a request timeout, a conflict and too many requests.
@@ -176,6 +178,21 @@ def declared_tools(messages: Sequence[Sent]) -> list[ChatCompletionFunctionToolP
         )
         for name in dict.fromkeys(names)
     ]
+
+
+def wire_of(
+    context: Context,
+) -> tuple[list[ChatCompletionMessageParam], list[ChatCompletionFunctionToolParam]]:
+    """The context's messages as the SDK's params and the tools declared with them, by the cell's kind: the bench's messages with the transcript's tool names, or the harness's request with the tools it sends."""
+
+    if context.cell.kind == "harness":
+        return harness_messages(context.cell.harness), harness_tools(
+            context.cell.harness
+        )
+
+    return [
+        message_param(message) for message in context.cell.messages
+    ], declared_tools(context.cell.messages)
 
 
 def refused_tool_choice(error: APIStatusError) -> bool:
@@ -484,8 +501,7 @@ async def unit_made(
     """
 
     sentence = setup.nudge.texts.nudge
-    messages = [message_param(message) for message in unit.context.messages]
-    tools = declared_tools(unit.context.messages)
+    messages, tools = wire_of(unit.context)
     if unit.nudged is not None:
         messages.append(
             ChatCompletionAssistantMessageParam(

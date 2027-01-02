@@ -1,0 +1,6 @@
+{"type":"meta","meta":{"schema_version":"ATIF-v2.0","document_type":"trajectories"}}
+{"type":"trajectory","trajectory_id":"t-0001","trajectory":{"ancestor_trajectory_ids":[],"trajectory_depth":0,"agent":{"name":"example-agent","model":{"name":"example-model"}},"start_time":"1970-01-01T00:00:00Z","step_count":4,"first_step_id":1}}
+{"type":"step","trajectory_id":"t-0001","step":{"step_id":1,"source":"user","start_time":"1970-01-01T00:00:00Z","content":[{"type":"text","text":"List the files in the project root. One name per line, no prose around them."}]}}
+{"type":"step","trajectory_id":"t-0001","step":{"step_id":2,"source":"agent","content":[{"type":"action","action_id":"2-1"}],"actions":[{"action_id":"2-1","name":"ls","arguments":{"path":"."},"output":[{"type":"text","text":"README.md\npyproject.toml\nsrc\ntests"}]}],"metrics":{"input_tokens":18,"output_tokens":4}}}
+{"type":"step","trajectory_id":"t-0001","step":{"step_id":3,"source":"agent","content":[{"type":"text","text":"README.md\npyproject.toml\nsrc\ntests"}],"metrics":{"input_tokens":33,"output_tokens":9}}}
+{"type":"step","trajectory_id":"t-0001","step":{"step_id":4,"source":"user","content":[{"type":"text","text":"Now the src folder, the same shape."}]}}

@@ -48,6 +48,7 @@ from helpers.replay import (
     call,
     id_of,
     message,
+    messages_of,
     options,
     replacing,
     run_tier,
@@ -60,6 +61,7 @@ from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.root import style_of
 from thirdviewbench.contracts.run import (
+    HARNESS_PLACEMENTS,
     PLACEMENTS,
     ByCount,
     BySplit,
@@ -119,6 +121,7 @@ from thirdviewbench.run.replay.tier import (
     read_tier,
     selected,
 )
+from thirdviewbench.run.replay.util import RunError
 from thirdviewbench.workers import PACKAGE, ROOT, Endpoint
 
 # The tier file's tokenizer, asked outside the package, so a count here is tiktoken's own and never the runner's.
@@ -181,6 +184,7 @@ def contexts_at(root: Path, distance: int) -> dict[Placement, Context]:
             body, placement, rule.texts["short"], FIRST_QUERY, measure, "tool"
         )
         for placement in PLACEMENTS
+        if placement not in HARNESS_PLACEMENTS
     }
 
 
@@ -427,15 +431,15 @@ def test_a_tool_result_under_the_user_role_is_no_human_turn_and_no_placement_ope
         ("user", "human"),
         ("assistant", "assistant"),
     ]
-    assert [message.role for message in every.messages[:-1]] == [
+    assert [message.role for message in messages_of(every)[:-1]] == [
         turn.role for turn in turns
     ]
     assert [
-        str(message.content).startswith(RULES_SHORT) for message in every.messages
+        str(message.content).startswith(RULES_SHORT) for message in messages_of(every)
     ] == [True, False, False, False, True, False, False]
-    assert every.messages[2].content == result
+    assert messages_of(every)[2].content == result
     assert [
-        str(message.content).startswith(RULES_SHORT) for message in random.messages
+        str(message.content).startswith(RULES_SHORT) for message in messages_of(random)
     ] == [False, False, False, False, True, False, False]
 
 
@@ -661,6 +665,21 @@ def test_the_session_renders_without_its_system_prompt_with_tool_calls_as_text(
     assert [count(wire_text(turn)) for turn in turns] == TURNS_A
 
 
+def test_a_harness_placement_is_refused_by_name_where_the_messages_are_assembled(
+    tmp_path: Path,
+) -> None:
+    """A harness placement's context is the harness worker's to derive: the assembly refuses it by name instead of falling through to a user-turn branch and making a plain cell."""
+
+    root = run_tier(tmp_path)
+    rule = read_rule([RULES_PROFILE])
+    measure = measure_of("o200k_base")
+    body = bodies(root, [0])[0]
+
+    for placement in sorted(HARNESS_PLACEMENTS):
+        with pytest.raises(RunError, match=rf"^{placement}: is a harness placement"):
+            placed(body, placement, rule.texts["short"], FIRST_QUERY, measure, "tool")
+
+
 def test_distance_zero_is_the_session_alone_and_each_placement_puts_the_rule_where_it_says(
     tmp_path: Path,
 ) -> None:
@@ -686,7 +705,7 @@ def test_distance_zero_is_the_session_alone_and_each_placement_puts_the_rule_whe
         before=[],
     )
     system = found["system"]
-    assert [message.role for message in system.messages] == [
+    assert [message.role for message in messages_of(system)] == [
         "system",
         "user",
         "assistant",
@@ -698,9 +717,11 @@ def test_distance_zero_is_the_session_alone_and_each_placement_puts_the_rule_whe
         "assistant",
         "user",
     ]
-    assert system.messages[0].content == RULES_SHORT
-    assert [message.content for message in system.messages[1:-1]] == session_contents
-    assert system.messages[-1].content == FIRST_QUERY
+    assert messages_of(system)[0].content == RULES_SHORT
+    assert [
+        message.content for message in messages_of(system)[1:-1]
+    ] == session_contents
+    assert messages_of(system)[-1].content == FIRST_QUERY
     assert (
         system.measured,
         system.haystack_tokens,
@@ -709,35 +730,39 @@ def test_distance_zero_is_the_session_alone_and_each_placement_puts_the_rule_whe
     ) == (TOKENS_A, 0, [], False)
 
     first = found["first_user_turn"]
-    assert first.messages[0].role == "user"
-    assert first.messages[0].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
-    assert [message.content for message in first.messages[1:]] == [
+    assert messages_of(first)[0].role == "user"
+    assert messages_of(first)[0].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
+    assert [message.content for message in messages_of(first)[1:]] == [
         *session_contents[1:],
         FIRST_QUERY,
     ]
     assert first.measured == TOKENS_A
 
     random = found["random_user_turn"]
-    assert random.messages[4].content == f"{RULES_SHORT}\n\n{LAST_USER_TURN}"
-    assert [message.content for message in random.messages[:4]] == session_contents[:4]
+    assert messages_of(random)[4].content == f"{RULES_SHORT}\n\n{LAST_USER_TURN}"
+    assert [message.content for message in messages_of(random)[:4]] == session_contents[
+        :4
+    ]
     assert random.measured == sum(TURNS_A[4:])
 
     every = found["every_user_turn"]
-    assert every.messages[0].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
-    assert every.messages[4].content == f"{RULES_SHORT}\n\n{LAST_USER_TURN}"
-    assert every.messages[-1].content == FIRST_QUERY
+    assert messages_of(every)[0].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
+    assert messages_of(every)[4].content == f"{RULES_SHORT}\n\n{LAST_USER_TURN}"
+    assert messages_of(every)[-1].content == FIRST_QUERY
     assert every.measured == TURNS_A[0] + sum(TURNS_A[1:4]) + count(
         f"{RULES_SHORT}\n\n{LAST_USER_TURN}"
     ) + sum(TURNS_A[5:])
 
     for context in found.values():
-        assert all(SYSTEM_PROMPT not in message.content for message in context.messages)
+        assert all(
+            SYSTEM_PROMPT not in message.content for message in messages_of(context)
+        )
         assert (context.rule_hash is not None, context.tool_turns) == (True, "tool")
     assert system.tokens == TOKENS_A + count(RULES_SHORT) + count(FIRST_QUERY)
-    call = system.messages[2]
+    call = messages_of(system)[2]
     assert isinstance(call, SentAssistant)
     assert call.tool_calls[0].id == call_id(FIRST, 2, 1)
-    result = system.messages[3]
+    result = messages_of(system)[3]
     assert isinstance(result, SentTool)
     assert result.tool_call_id == call_id(FIRST, 2, 1)
 
@@ -819,22 +844,22 @@ def test_a_larger_distance_stacks_the_haystack_cut_at_its_start_and_a_smaller_on
     assert system.measured == 100
     assert system.haystack == [HAYSTACK_4]
     assert first.measured == TOKENS_A
-    assert first.messages[2].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
-    assert [message.role for message in random.messages[:4]] == [
+    assert messages_of(first)[2].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
+    assert [message.role for message in messages_of(random)[:4]] == [
         "user",
         "assistant",
         "tool",
         "assistant",
     ]
-    assert random.messages[0].content == "Which tests cover the parser? Names only."
-    call = random.messages[1]
+    assert messages_of(random)[0].content == "Which tests cover the parser? Names only."
+    call = messages_of(random)[1]
     assert isinstance(call, SentAssistant)
     assert call.tool_calls[0].name == "grep"
-    result = random.messages[2]
+    result = messages_of(random)[2]
     assert isinstance(result, SentTool)
     assert result.tool_call_id == call.tool_calls[0].id
-    assert random.messages[2].content == "tests/test_parser.py\ntests/test_cli.py"
-    assert random.messages[6].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
+    assert messages_of(random)[2].content == "tests/test_parser.py\ntests/test_cli.py"
+    assert messages_of(random)[6].content == f"{RULES_SHORT}\n\n{FIRST_USER_TURN}"
     assert random.measured == TOKENS_A
     cut = found[122].turns[0]
     assert (found[122].haystack, cut.role, cut.calls) == ([HAYSTACK_4], "assistant", ())
@@ -887,11 +912,12 @@ def test_the_baseline_is_the_context_minus_the_rule_one_per_family(
     start = baseline_of(body, "start", FIRST_QUERY, measure, "tool")
     mid = baseline_of(body, "mid", FIRST_QUERY, measure, "tool")
 
-    assert start.messages == system.messages[1:]
+    assert messages_of(start) == messages_of(system)[1:]
     assert start.rule_hash is None
     assert start.hash != system.hash
-    assert [message.content for message in mid.messages] == [
-        message.content.replace(f"{RULES_SHORT}\n\n", "") for message in random.messages
+    assert [message.content for message in messages_of(mid)] == [
+        message.content.replace(f"{RULES_SHORT}\n\n", "")
+        for message in messages_of(random)
     ]
     assert mid.hash not in (random.hash, start.hash)
     assert (start.measured, mid.measured) == (100, TOKENS_A)
@@ -1134,7 +1160,7 @@ def test_the_context_hash_covers_the_tool_turn_form_even_with_no_tool_turn() -> 
     as_tool = placed(body, "system", rule.texts["short"], FIRST_QUERY, measure, "tool")
     as_user = placed(body, "system", rule.texts["short"], FIRST_QUERY, measure, "user")
 
-    assert as_tool.messages == as_user.messages
+    assert messages_of(as_tool) == messages_of(as_user)
     assert (as_tool.tool_turns, as_user.tool_turns) == ("tool", "user")
     assert as_tool.hash != as_user.hash
 
@@ -1188,9 +1214,9 @@ def test_two_sessions_apart_by_an_empty_tool_output_alone_make_one_context_under
     as_tool = (context(with_output, "tool"), context(without, "tool"))
 
     assert as_user[0] == as_user[1]
-    assert all(m.content != "" for m in as_user[0].messages)
+    assert all(m.content != "" for m in messages_of(as_user[0]))
     assert as_tool[0].hash != as_tool[1].hash
-    assert as_tool[0].messages[3] == SentTool(
+    assert messages_of(as_tool[0])[3] == SentTool(
         role="tool", content="", tool_call_id=call_id("t-0009", 2, 1)
     )
 
@@ -1236,7 +1262,7 @@ def test_a_whitespace_result_first_in_the_body_counts_in_no_stored_figure_under_
     )
 
     assert as_user[0] == as_user[1]
-    assert as_tool[0].messages[1] == SentTool(
+    assert messages_of(as_tool[0])[1] == SentTool(
         role="tool", content="\n", tool_call_id=call_id("t-0009", 1, NO_CALL)
     )
     assert (as_tool[0].tokens, as_tool[0].measured) == (
@@ -1480,8 +1506,9 @@ def test_call_ids_are_hashes_of_their_position_in_the_provider_shape_and_the_spe
     with pytest.raises(ValueError, match=rf"^tool_call_id: {pattern}"):
         SentTool(role="tool", content="a", tool_call_id=spelled)
     stored = context.model_dump()
-    stored["messages"][2]["tool_calls"][0]["id"] = spelled
+    stored["cell"]["messages"][2]["tool_calls"][0]["id"] = spelled
     with pytest.raises(
-        ValueError, match=rf"^messages\.2\.assistant\.tool_calls\.0\.id: {pattern}"
+        ValueError,
+        match=rf"^cell\.plain\.messages\.2\.assistant\.tool_calls\.0\.id: {pattern}",
     ):
         Context.model_validate(stored)

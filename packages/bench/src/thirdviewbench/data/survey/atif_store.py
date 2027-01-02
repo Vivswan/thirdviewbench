@@ -31,8 +31,12 @@ The mapping from a run's turns to the document's steps is one table:
     timestamps                             none: the run's date, when the adapter read one, is in
                                            the slot with where it was read, never on a step
 
-The slot's writer names the bench's own code; a document verbatim converts names verbatim's
-version instead, a form this writer never produces. A later stage that hands a document to
+The writer has two callers over one serialization: the survey's stored-session path, records_of,
+whose trajectory carries the run's facts in the bench's slot, and the runner's harness cells,
+which hand document_records the cut trajectory's messages with a token count per message, so every
+agent step carries the metrics a harness's session needs and the first step the start time the
+trajectory names. The slot's writer names the bench's own code; a document verbatim converts names
+verbatim's version instead, a form this writer never produces. A later stage that hands a document to
 verbatim strips the slot's namespace first or passes --drop-unsupported and reads the dropped
 list, since verbatim refuses by default a field a harness's store cannot carry.
 
@@ -104,6 +108,9 @@ COMPLETED = "completed"
 
 # The Run fields the slot does not carry: the messages, which the steps hold, and the companion path, written by no record.
 NOT_IN_SLOT = frozenset({"messages", "companion_path"})
+
+# The one key of a record's extensions map the bench writes, which without_slots takes off a document handed to verbatim.
+SLOT_KEYS = frozenset({NAMESPACE})
 
 type Document = dict[str, object]
 
@@ -214,28 +221,140 @@ def answered(built: Built, message: Message) -> None:
     built.content.append({"type": "action", "action_id": action["action_id"]})
 
 
-def steps_of(messages: Sequence[Message]) -> list[Document]:
-    """The run's turns as step records, by the module's table: one step per system, human or assistant turn, a tool result folded into the agent step just before it."""
+def steps_of(
+    messages: Sequence[Message],
+    *,
+    tokens: Sequence[int] | None = None,
+    start_time: str | None = None,
+) -> list[Document]:
+    """The run's turns as step records, by the module's table: one step per system, human or assistant turn, a tool result folded into the agent step just before it.
+
+    With `tokens`, one count per message under the tier's tokenizer, every agent step carries
+    metrics: the counts of the messages before it as its input tokens, its own as its output
+    tokens. With `start_time`, the first step carries it.
+    """
 
     steps: list[Built] = []
     agent: Built | None = None
-    for message in messages:
+    seen = 0
+    for index, message in enumerate(messages):
+        own = 0 if tokens is None else tokens[index]
         if message.kind == "tool_result":
             if agent is None:
                 agent = agent_step(None, len(steps) + 1)
                 steps.append(agent)
             answered(agent, message)
-            continue
-
-        if message.kind == "assistant":
+        elif message.kind == "assistant":
             agent = agent_step(message, len(steps) + 1)
+            if tokens is not None:
+                agent.fields["metrics"] = {"input_tokens": seen, "output_tokens": own}
             steps.append(agent)
-            continue
+        else:
+            agent = None
+            steps.append(plain_step(message, len(steps) + 1))
 
-        agent = None
-        steps.append(plain_step(message, len(steps) + 1))
+        seen += own
+
+    if start_time is not None and steps:
+        steps[0].fields["start_time"] = start_time
 
     return [built.record() for built in steps]
+
+
+def document_records(
+    messages: Sequence[Message],
+    *,
+    trajectory_id: str,
+    body: Document,
+    tokens: Sequence[int] | None = None,
+    start_time: str | None = None,
+) -> list[Record]:
+    """The messages as the records of one trajectories document, each under the contract: the header, the trajectory with `body` and the steps' count, then one record per step.
+
+    The one serialization of the store: the survey's records_of calls it with the run's slot on
+    the body, the runner's harness cells with the cut trajectory's counts and start time.
+
+    Args:
+        messages: the turns, by the module's table.
+        trajectory_id: the trajectory's id in the document.
+        body: the trajectory's fields beside the steps' count: the agent, the depth, the slot.
+        tokens: one count per message, for the agent steps' metrics; None for none.
+        start_time: the first step's start, which the body names as the trajectory's; None for none.
+
+    Raises:
+        RefusalError: a record outside the contract, by its place and kind: a defect of a caller, never a document.
+    """
+
+    steps = steps_of(messages, tokens=tokens, start_time=start_time)
+    trajectory: Document = {**body, "step_count": len(steps)}
+    if steps:
+        trajectory["first_step_id"] = 1
+
+    header = {"schema_version": SCHEMA_VERSION, "document_type": TRAJECTORIES}
+    records: list[Record] = [
+        validated({"type": "meta", "meta": header}, MetaRecord),
+        validated(
+            {
+                "type": "trajectory",
+                "trajectory_id": trajectory_id,
+                "trajectory": trajectory,
+            },
+            TrajectoryRecord,
+        ),
+    ]
+    records.extend(
+        validated(
+            {"type": "step", "trajectory_id": trajectory_id, "step": step}, StepRecord
+        )
+        for step in steps
+    )
+
+    return records
+
+
+def stripped(value: object) -> object:
+    """A value with the bench's key taken out of every extensions map under it: a record through without_slots, a list member by member, a scalar as it is."""
+
+    if isinstance(value, dict):
+        return without_slots(value)
+
+    if isinstance(value, list):
+        return [stripped(item) for item in value]
+
+    return value
+
+
+def without_slots(record: Document) -> Document:
+    """The record with the bench's key taken out of every extensions map, and the map itself where it held nothing else: what a document handed to verbatim carries, since its stores have no field for a foreign key."""
+
+    kept: Document = {}
+    for key, value in record.items():
+        member = value
+        if key == "extensions" and isinstance(value, dict):
+            member = {
+                name: item for name, item in value.items() if name not in SLOT_KEYS
+            }
+            if not member:
+                continue
+
+        kept[key] = stripped(member)
+
+    return kept
+
+
+def trajectory_body(
+    source: str, model: str | None, *, provider: str | None = None
+) -> Document:
+    """A root trajectory's fields before its steps' count: the agent named after the source with the recorded model where there is one, under its provider where one is named, no ancestors, depth zero."""
+
+    agent: Document = {"name": source}
+    if model is not None:
+        recorded: Document = {"name": model}
+        if provider is not None:
+            recorded["provider"] = provider
+        agent["model"] = recorded
+
+    return {"ancestor_trajectory_ids": [], "trajectory_depth": 0, "agent": agent}
 
 
 def records_of(
@@ -252,44 +371,19 @@ def records_of(
         RefusalError: a record outside the contract, by its place and kind: a defect of this writer, never a document.
     """
 
-    trajectory_id = session_id(run.messages)
-    steps = steps_of(run.messages)
     slot = TrajectorySlot(
         writer=BenchWriter(code=code),
         companion=companion,
         **run.model_dump(exclude=NOT_IN_SLOT),
     )
-    agent: Document = {"name": run.source}
-    if run.session_model is not None:
-        agent["model"] = {"name": run.session_model}
-    body: Document = {
-        "ancestor_trajectory_ids": [],
-        "trajectory_depth": 0,
-        "agent": agent,
-        "step_count": len(steps),
-    }
+    body = trajectory_body(run.source, run.session_model)
     if run.ended:
         body["status"] = COMPLETED
-    if steps:
-        body["first_step_id"] = 1
     slotted(body, slot)
 
-    header = {"schema_version": SCHEMA_VERSION, "document_type": TRAJECTORIES}
-    records: list[Record] = [
-        validated({"type": "meta", "meta": header}, MetaRecord),
-        validated(
-            {"type": "trajectory", "trajectory_id": trajectory_id, "trajectory": body},
-            TrajectoryRecord,
-        ),
-    ]
-    records.extend(
-        validated(
-            {"type": "step", "trajectory_id": trajectory_id, "step": step}, StepRecord
-        )
-        for step in steps
+    return document_records(
+        run.messages, trajectory_id=session_id(run.messages), body=body
     )
-
-    return records
 
 
 def document_text(records: Sequence[Record]) -> str:

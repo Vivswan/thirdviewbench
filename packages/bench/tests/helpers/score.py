@@ -22,6 +22,7 @@ from thirdviewbench.contracts.run import (
     Cell,
     Context,
     Generation,
+    PlainCell,
     Position,
     RatePolicy,
     RulePosition,
@@ -49,6 +50,7 @@ from thirdviewbench.run.replay.store import (
     TRAJECTORIES_FILE,
     generation_key,
     generation_path,
+    mode_of,
     store_lines,
     store_record,
 )
@@ -262,12 +264,12 @@ def context_of(
 ) -> Context:
     """The context record of one cell, with the rule or without."""
 
-    messages = messages_of(rule, trajectory, aimed, query)
+    cell = PlainCell(kind="plain", messages=messages_of(rule, trajectory, aimed, query))
 
     return Context(
-        hash=context_hash(messages, "tool"),
+        hash=context_hash(cell, form="tool"),
         tool_turns="tool",
-        messages=messages,
+        cell=cell,
         tokens=measured + 12,
         measured=measured,
         haystack_tokens=0,
@@ -306,7 +308,13 @@ def generation_of(
 
     return Generation(
         key=generation_key(
-            context.hash, model, SAMPLING, CODE, REASONING, NUDGE_SHA256
+            context.hash,
+            model,
+            SAMPLING,
+            CODE,
+            REASONING,
+            NUDGE_SHA256,
+            mode=mode_of(context),
         ),
         context=context.hash,
         endpoint=model.endpoint,

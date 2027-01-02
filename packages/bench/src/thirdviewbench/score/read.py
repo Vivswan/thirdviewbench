@@ -16,6 +16,7 @@ from thirdviewbench.contracts.run import (
     Cell,
     Context,
     Form,
+    Harness,
     Placement,
     RunPlan,
 )
@@ -31,6 +32,7 @@ from thirdviewbench.profile.graders.run import VOTES_FILE
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.strict_yaml import validated
 from thirdviewbench.readers.unread import is_file_at
+from thirdviewbench.run.replay.harness import query_of
 from thirdviewbench.run.replay.run import stored_plan
 from thirdviewbench.run.replay.store import (
     CELLS_FILE,
@@ -38,6 +40,7 @@ from thirdviewbench.run.replay.store import (
     GENERATIONS_FOLDER,
     PLAN_FILE,
     generation_key,
+    mode_of,
     stored_generation,
 )
 from thirdviewbench.run.replay.util import RunError
@@ -206,8 +209,8 @@ def scored_cells(folder: GivenFolder) -> list[tuple[int, Cell]]:
     return found
 
 
-def context_of(folder: GivenFolder, digest: str) -> tuple[int, str]:
-    """What the context stored under `digest` says of its cell: the tokens measured between the rule and the query, and the hash of the query, the last message as sent, which every vote on the cell names.
+def context_of(folder: GivenFolder, digest: str) -> tuple[int, str, Harness]:
+    """What the context stored under `digest` says of its cell: the tokens measured between the rule and the query, the hash of the query, the last message as sent, which every vote on the cell names, and the mode its generations are keyed under.
 
     Raises:
         ScoreError: no context under the hash, or one outside the contract.
@@ -226,13 +229,18 @@ def context_of(folder: GivenFolder, digest: str) -> tuple[int, str]:
         detail = stored_detail(error)
         refuse(placed(folder.given, f"{CONTEXTS_FOLDER}/{digest}: {detail}"))
 
-    return context.measured, text_hash(context.messages[-1].content)
+    return context.measured, text_hash(query_of(context.cell)), mode_of(context)
 
 
 def reply_of(
-    folder: GivenFolder, plan: RunPlan, model: GroupedModel, digest: str
+    folder: GivenFolder,
+    plan: RunPlan,
+    model: GroupedModel,
+    digest: str,
+    *,
+    mode: Harness,
 ) -> str | None:
-    """The reply the model made over the context stored under `digest`, through the runner's reader; None for a failure or a blank reply, which answered nothing.
+    """The reply the model made over the context stored under `digest`, keyed under `mode`, through the runner's reader; None for a failure or a blank reply, which answered nothing.
 
     Raises:
         ScoreError: no generation under the key, or one outside the contract.
@@ -240,7 +248,13 @@ def reply_of(
     """
 
     key = generation_key(
-        digest, model, plan.sampling, plan.code, plan.reasoning, plan.nudge_sha256
+        digest,
+        model,
+        plan.sampling,
+        plan.code,
+        plan.reasoning,
+        plan.nudge_sha256,
+        mode=mode,
     )
     try:
         generation = stored_generation(folder.path, key)
@@ -441,7 +455,11 @@ def read_run(folder: GivenFolder, panel: Panel) -> RunFolder:
     plan = read_plan(folder)
     cells = scored_cells(folder)
     models = tuple(grouped(named) for named in plan.models)
-    contexts = {number: context_of(folder, cell.context) for number, cell in cells}
+    read = {number: context_of(folder, cell.context) for number, cell in cells}
+    contexts = {
+        number: (measured, query) for number, (measured, query, _) in read.items()
+    }
+    modes = {number: mode for number, (_, _, mode) in read.items()}
     queries = {query for _, query in contexts.values()}
     index = indexed(folder, panel, plan, queries)
 
@@ -450,8 +468,8 @@ def read_run(folder: GivenFolder, panel: Panel) -> RunFolder:
     }
     for model in models:
         for number, cell in cells:
-            sample = reply_of(folder, plan, model, cell.context)
-            baseline = reply_of(folder, plan, model, cell.baseline)
+            sample = reply_of(folder, plan, model, cell.context, mode=modes[number])
+            baseline = reply_of(folder, plan, model, cell.baseline, mode=modes[number])
             replies = None if sample is None or baseline is None else (sample, baseline)
             for modality in panel.modalities:
                 judged[model, modality].append(

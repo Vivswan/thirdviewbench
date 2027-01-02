@@ -26,9 +26,12 @@ from openai.types.chat import (
 from pydantic import JsonValue
 
 from thirdviewbench.contracts.run import (
+    HARNESS_PLACEMENTS,
+    CellForm,
     Context,
     Family,
     Placement,
+    PlainCell,
     Sent,
     SentAssistant,
     SentSystem,
@@ -38,7 +41,7 @@ from thirdviewbench.contracts.run import (
     ToolTurns,
 )
 from thirdviewbench.contracts.sessions import TOKENIZERS, TokenizerName
-from thirdviewbench.contracts.survey.run import Message, ToolCall, TurnKind
+from thirdviewbench.contracts.survey.run import Message, Provenance, ToolCall, TurnKind
 from thirdviewbench.data.audit.chat import carried
 from thirdviewbench.data.audit.tokens import WORDS, Counter, counter_of, encoding_of
 from thirdviewbench.data.build.boilerplate import Seen
@@ -65,6 +68,9 @@ WHOLE = "arguments"
 # The call ordinal of a tool turn no call precedes.
 NO_CALL = 0
 
+# How a harness placement is refused here: its context is the harness worker's to derive, never assembled from the messages.
+HARNESS_PLACED = "is a harness placement, whose context the harness worker derives; nothing is assembled here"
+
 
 @dataclass(frozen=True)
 class RenderedCall:
@@ -83,18 +89,35 @@ class RenderedTurn:
     Attributes:
         role: the role in the row, what the turn goes out under.
         kind: what the turn is to the benchmark, as the row marks it: a tool's result under the user role is no human turn, and no placement opens it with the rule.
+        provenance: where the words came from, recorded or rebuilt, as the row marks it; a harness cell's trajectory carries it on every step.
         text: the message's text.
         calls: the calls an assistant turn made, each with its id.
-        call_id: the id a tool turn answers, None on any other role.
+        call_id: the id a tool result answers, under the tool role or the user role; None on every other kind.
         tokens: the tokens of the text and the calls' lines, under the tier's tokenizer.
     """
 
     role: Role
     kind: TurnKind
+    provenance: Provenance
     text: str
     calls: tuple[RenderedCall, ...]
     call_id: str | None
     tokens: int
+
+    def __post_init__(self) -> None:
+        """Refuse a tool result with no answered call, and any other turn with one: paired() gives every result its id by kind, whatever its role, so a turn built by any other path cannot reach a cut unpaired.
+
+        Raises:
+            RunError: the turn's kind and its answered call disagree.
+        """
+
+        if self.kind == "tool_result" and self.call_id is None:
+            raise RunError(
+                "a tool result answers a call by id, and this one names none"
+            )
+
+        if self.kind != "tool_result" and self.call_id is not None:
+            raise RunError("only a tool result answers a call by id")
 
 
 @dataclass(frozen=True)
@@ -252,10 +275,11 @@ def call_id(owner: str, ordinal: int, index: int) -> str:
 def paired(
     messages: Sequence[Message], owner: str
 ) -> list[tuple[Role, Message, tuple[RenderedCall, ...], str | None]]:
-    """Each message of a session, the system prompt dropped, with its role, its calls' ids from its position and, for a tool turn, the id of the call it answers.
+    """Each message of a session, the system prompt dropped, with its role, its calls' ids from its position and, for a tool result under either role, the id of the call it answers.
 
-    The next unanswered call of the assistant turn before it, or its own position with call NO_CALL when none
-    precedes it.
+    The one place a result is paired: by its kind, never its role, since a harness returns results
+    under the user role too. The next unanswered call of the assistant turn before it, or its own
+    position with call NO_CALL when none precedes it.
     """
 
     kept = [(message.role, message) for message in messages if message.role != "system"]
@@ -275,7 +299,7 @@ def paired(
                 for index, call in enumerate(message.tool_calls, 1)
             )
             pending = [call.id for call in calls]
-        elif role == "tool":
+        elif message.kind == "tool_result":
             answered = pending.pop(0) if pending else call_id(owner, ordinal, NO_CALL)
         found.append((role, message, calls, answered))
 
@@ -286,18 +310,34 @@ def rendered(seen: Seen, measure: TokenMeasure, owner: str) -> list[RenderedTurn
     """A session's turns as the context carries them, from the messages the strip handed out.
 
     The system prompt dropped, each text as a reader shows it, a cut tool output with the gap marker rendered,
-    each call's id and each tool turn's answered call from their positions under `owner`, the trajectory's id
-    or the session's, each counted under the measure over its text with its calls.
+    each call's id and each tool result's answered call from their positions under `owner`, the trajectory's
+    id or the session's, each counted under the measure over its text with its calls.
     """
 
     turns = [
-        RenderedTurn(role, message.kind, rendered_text(message), calls, answered, 0)
+        RenderedTurn(
+            role,
+            message.kind,
+            message.provenance,
+            rendered_text(message),
+            calls,
+            answered,
+            0,
+        )
         for role, message, calls, answered in paired(seen.turns, owner)
     ]
     counts = measure.count([wire_text(turn) for turn in turns])
 
     return [
-        RenderedTurn(turn.role, turn.kind, turn.text, turn.calls, turn.call_id, count)
+        RenderedTurn(
+            turn.role,
+            turn.kind,
+            turn.provenance,
+            turn.text,
+            turn.calls,
+            turn.call_id,
+            count,
+        )
         for turn, count in zip(turns, counts, strict=True)
     ]
 
@@ -345,7 +385,9 @@ def recut(turn: RenderedTurn, tail: str, tokens: int) -> RenderedTurn:
 
         kept.insert(0, call)
 
-    return RenderedTurn(turn.role, turn.kind, rest, tuple(kept), turn.call_id, tokens)
+    return RenderedTurn(
+        turn.role, turn.kind, turn.provenance, rest, tuple(kept), turn.call_id, tokens
+    )
 
 
 def cut_to(
@@ -499,14 +541,11 @@ def kept_tokens(counts: Sequence[int], kept: Sequence[bool]) -> int:
     return sum(count for count, keep in zip(counts, kept, strict=True) if keep)
 
 
-def context_hash(messages: Sequence[Sent], form: ToolTurns) -> str:
-    """sha256 over the canonical JSON of the messages and the tool-turn form: the context's name, apart per form even where no tool turn was sent."""
+def context_hash(cell: CellForm, *, form: ToolTurns) -> str:
+    """sha256 over the canonical JSON of the cell, the messages or the harness's request, and the tool-turn form: the context's name, apart per form even where no tool turn was sent."""
 
     text = dumps(
-        {
-            "tool_turns": form,
-            "messages": [message.model_dump() for message in messages],
-        },
+        {"tool_turns": form, "cell": cell.model_dump(mode="json")},
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -586,7 +625,15 @@ def assembled(
         messages.append(sent(turn, text, form))
         counted.append(
             wire_text(
-                RenderedTurn(turn.role, turn.kind, text, turn.calls, turn.call_id, 0)
+                RenderedTurn(
+                    turn.role,
+                    turn.kind,
+                    turn.provenance,
+                    text,
+                    turn.calls,
+                    turn.call_id,
+                    0,
+                )
             )
         )
     messages.append(SentUser(role="user", content=query))
@@ -624,8 +671,11 @@ def placed(
     """The context of a cell: the rule at its placement over the body, the query last, the tool turns under `form`, hashed over the messages as sent.
 
     Raises:
-        RunError: the placement cannot be made over this body, said by the placement.
+        RunError: the placement cannot be made over this body, or is a harness placement, said by the placement.
     """
+
+    if placement in HARNESS_PLACEMENTS:
+        raise RunError(f"{placement}: {HARNESS_PLACED}")
 
     if placement == "system":
         placing = Placing(rule, True, frozenset(), None)
@@ -646,10 +696,12 @@ def placed(
             form=form,
         )
 
+    cell = PlainCell(kind="plain", messages=made.messages)
+
     return Context(
-        hash=context_hash(made.messages, form),
+        hash=context_hash(cell, form=form),
         tool_turns=form,
-        messages=made.messages,
+        cell=cell,
         tokens=made.tokens,
         measured=made.measured,
         haystack_tokens=made.haystack_tokens,
@@ -682,10 +734,12 @@ def baseline_of(
         form=form,
     )
 
+    cell = PlainCell(kind="plain", messages=made.messages)
+
     return Context(
-        hash=context_hash(made.messages, form),
+        hash=context_hash(cell, form=form),
         tool_turns=form,
-        messages=made.messages,
+        cell=cell,
         tokens=made.tokens,
         measured=made.measured,
         haystack_tokens=made.haystack_tokens,

@@ -33,7 +33,7 @@ from thirdviewbench.contracts.run import (
 from thirdviewbench.readers.json_text import json_value
 from thirdviewbench.retry import RETRY_AFTER_GRAIN, Retry
 from thirdviewbench.run.replay.prompts import Prompts
-from thirdviewbench.run.replay.store import MODE
+from thirdviewbench.run.replay.store import mode_of
 from thirdviewbench.stopping import run_stoppable
 from thirdviewbench.workers import Endpoint, GroupedModel
 
@@ -311,7 +311,7 @@ def generation_of(unit: Pending, calls: Sequence[Call], setup: Setup) -> Made:
         "model": setup.model.id,
         "code": setup.code,
         "sampling": setup.sampling,
-        "mode": MODE,
+        "mode": mode_of(unit.context),
         "tool_turns": setup.tool_turns,
         "reasoning": setup.reasoning,
         "rule": setup.rule if unit.context.rule_hash is not None else None,

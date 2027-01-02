@@ -24,3 +24,9 @@ export const SPAWN_BUDGET_MS = SPAWN_IDLE_MS * LOAD_FACTOR;
 
 /** The budget of a test of the render script, each run launching a browser, in milliseconds. */
 export const RENDER_BUDGET_MS = RENDER_IDLE_MS * RENDER_FACTOR;
+
+/** The longest a test of the harness script takes with cores free: packages/gateway/tests/harness.test.ts's first run, which builds the example harness's profile in verbatim's sandbox, 19.3 s at load 16 of 32 cores (2027-01-02). */
+const HARNESS_IDLE_MS = 19_300;
+
+/** The budget of a test of the harness script, each first run building a profile in a sandbox, in milliseconds: the render script's factor, since both are seconds long with cores free. */
+export const HARNESS_BUDGET_MS = HARNESS_IDLE_MS * RENDER_FACTOR;

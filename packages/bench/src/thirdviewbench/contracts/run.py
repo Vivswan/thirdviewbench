@@ -10,6 +10,7 @@ from typing import Annotated, ClassVar, Literal, Self, get_args
 from pydantic import ConfigDict, Field, Strict, model_validator
 
 from thirdviewbench.contracts.code import RunCode
+from thirdviewbench.contracts.harness import SERVED, HarnessContext, Served
 from thirdviewbench.contracts.refusal import (
     TEXT_RULE,
     Contract,
@@ -40,21 +41,43 @@ from thirdviewbench.contracts.root import (
 )
 from thirdviewbench.contracts.sessions import TokenizerName
 
-# The modes a run generates under: replay, the recorded transcript with one final reply generated and no live tool; the four harness modes, a live run under the named harness, which no run makes yet.
-Harness = Literal["replay", "claude-code", "codex", "opencode", "antigravity"]
-HARNESSES: tuple[Harness, ...] = get_args(Harness)
+# The modes a generation is made under: replay, the recorded transcript as the bench assembles it with one final reply
+# generated and no live tool; one of the four harnesses, the request that harness would send at the next turn, derived
+# through verbatim from the same transcript, never a live run.
+Harness = Literal["replay"] | Served
+HARNESSES: tuple[Harness, ...] = ("replay", *SERVED)
 
-# Where the rule sits in the context, text placements alone: the harness placements wait on a project of their own.
-Placement = Literal["system", "first_user_turn", "random_user_turn", "every_user_turn"]
+# Where the rule sits in the context: the four text placements the bench assembles itself, and the five harness placements, each a file the harness reads, laid before verbatim derives the request.
+Placement = Literal[
+    "system",
+    "first_user_turn",
+    "random_user_turn",
+    "every_user_turn",
+    "project_file",
+    "memory_index",
+    "memory_body",
+    "skill",
+    "every_turn_hook",
+]
 PLACEMENTS: tuple[Placement, ...] = get_args(Placement)
 
-# The two families a baseline context is shared by: the rule at the start of the context, or in the middle of the conversation.
-Family = Literal["start", "mid"]
+# The placements verbatim derives: the rule in a file the harness reads, never in the messages the bench assembles.
+HARNESS_PLACEMENTS: frozenset[Placement] = frozenset(
+    {"project_file", "memory_index", "memory_body", "skill", "every_turn_hook"}
+)
+
+# The families a baseline context is shared by: the rule at the start of the context, in the middle of the conversation, or in a file the harness reads, whose baseline is the harness's request with no file laid.
+Family = Literal["start", "mid", "harness"]
 FAMILY_OF: dict[Placement, Family] = {
     "system": "start",
     "first_user_turn": "start",
     "every_user_turn": "start",
     "random_user_turn": "mid",
+    "project_file": "harness",
+    "memory_index": "harness",
+    "memory_body": "harness",
+    "skill": "harness",
+    "every_turn_hook": "harness",
 }
 
 # How the rule stands to the session's prior format, as the run names it.
@@ -91,6 +114,7 @@ RuleName = Annotated[
 class RunReason(Reason):
     """Every reason a run record is refused for by a rule of its contract, each one fixed sentence."""
 
+    EXAMPLE_HARNESS = "is verbatim's example harness, which no run generates under"
     REPLY_AND_FAILURE = "carries a reply and a failure, one or the other is wanted"
     NEITHER_REPLY_NOR_FAILURE = "carries neither a reply nor a failure"
     NUDGE_WITHOUT_REPLY = "carries a nudge that answered and no reply"
@@ -283,17 +307,69 @@ Sent = Annotated[
 ]
 
 
+class PlainCell(Contract):
+    """A context the bench assembled itself: the messages as sent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["plain"]
+    messages: Annotated[list[Sent], Strict(), Field(min_length=1)] = Field(
+        description="The messages in order, the query last, the ids of the tool form among them, so the sent bytes reproduce."
+    )
+
+
+class HarnessCell(Contract):
+    """A context verbatim derived: the request the harness would send at the query, under the model it was derived for, one of the four harnesses a run serves."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["harness"]
+    model: GroupedId = Field(
+        description="The model the request was derived under, as NAME:model; the request follows the model string, so one cell has one context per model."
+    )
+    harness: HarnessContext = Field(
+        description="verbatim's request record for the cell, as the worker returned it."
+    )
+
+    @model_validator(mode="after")
+    def served_harness(self) -> Self:
+        """The harness is one a run serves, never verbatim's example, so the generation's mode is one of the run's.
+
+        Raises:
+            RuleError: the example harness, at the harness's place.
+        """
+
+        if self.harness.harness.name == "example":
+            raise RuleError(("harness",), RunReason.EXAMPLE_HARNESS)
+
+        return self
+
+    @property
+    def mode(self) -> Served:
+        """The harness the cell generates under, the one its request was derived for."""
+
+        name = self.harness.harness.name
+        if name == "example":
+            raise RuleError(("harness",), RunReason.EXAMPLE_HARNESS)
+
+        return name
+
+
+# What a context holds, told apart by kind: the bench's own messages, or the harness's request.
+CellForm = Annotated[PlainCell | HarnessCell, Field(discriminator="kind")]
+
+
 class Context(Contract):
-    """One assembled context, stored by its hash: the messages as sent, the haystack behind them, and the distance measured."""
+    """One assembled context, stored by its hash: what is sent, the bench's messages or the harness's request, the haystack behind it, and the distance measured."""
 
     model_config = ConfigDict(extra="forbid")
 
     hash: Hash = Field(
-        description="sha256 over the messages' canonical JSON, the context's name."
+        description="sha256 over the cell's canonical JSON with the tool-turn form, the context's name."
     )
     tool_turns: ToolTurns = Field(description="How the recorded tool turns went out.")
-    messages: Annotated[list[Sent], Strict(), Field(min_length=1)] = Field(
-        description="The messages in order, the query last, the ids of the tool form among them, so the sent bytes reproduce."
+    cell: CellForm = Field(
+        description="What the context sends: the messages the bench assembled, or the request verbatim derived for the harness."
     )
     tokens: Count = Field(
         description="The tokens of every message, under the tier's tokenizer."

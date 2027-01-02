@@ -32,6 +32,7 @@ from helpers.replay import (
     call,
     candidate_nudge,
     message,
+    messages_of,
     options,
     replacing,
     run_tier,
@@ -56,6 +57,8 @@ from thirdviewbench.contracts.run import (
     ReplayPrompts,
     RunCounts,
     RunPlan,
+    SentAssistant,
+    SentTool,
     StatusFailure,
     TokenUsage,
     ToolFormFailure,
@@ -265,6 +268,7 @@ def test_one_generation_per_context_is_stored_by_key_with_its_provenance_and_the
             CODE,
             given.reasoning,
             SHIPPED_NUDGE.sha256,
+            mode="replay",
         )
         assert (generation.reply, generation.nudge, generation.failure) == (
             MARKER,
@@ -650,7 +654,13 @@ def test_a_second_run_skips_every_stored_generation_and_another_model_or_code_re
     assert (other_code.plan.stored, other_code.plan.calls.total) == (0, 20)
     assert generations(out).keys() == {
         generation_key(
-            cell, MODEL, given.sampling, CODE, given.reasoning, SHIPPED_NUDGE.sha256
+            cell,
+            MODEL,
+            given.sampling,
+            CODE,
+            given.reasoning,
+            SHIPPED_NUDGE.sha256,
+            mode="replay",
         )
         for cell in {c.context for c in cells(out)} | {c.baseline for c in cells(out)}
     }
@@ -844,7 +854,7 @@ def test_a_harness_marker_line_in_a_stored_session_reaches_no_replayed_message(
     contents = [
         str(message.content)
         for context in work.contexts.values()
-        for message in context.messages
+        for message in messages_of(context)
     ]
     assert any(words in content for content in contents)
     assert any(KEPT_HEAD in content for content in contents)
@@ -971,11 +981,14 @@ def test_tool_turns_go_out_as_tool_messages_with_ids_by_position_or_as_user_mess
     context = next(
         c
         for c in work.contexts.values()
-        if c.rule_hash is not None and c.messages[-1].content == SELECTED_QUERY
+        if c.rule_hash is not None and messages_of(c)[-1].content == SELECTED_QUERY
     )
     assert context.tool_turns == "tool"
-    assert context.messages[2].tool_calls[0].id == expected
-    assert context.messages[3].tool_call_id == expected
+    call_message, result_message = messages_of(context)[2:4]
+    assert isinstance(call_message, SentAssistant)
+    assert isinstance(result_message, SentTool)
+    assert call_message.tool_calls[0].id == expected
+    assert result_message.tool_call_id == expected
     assert {g.tool_turns for g in generations(out).values()} == {"tool"}
     assert {g.tool_turns for g in generations(tmp_path / "other").values()} == {"user"}
     assert set(generations(out)).isdisjoint(generations(tmp_path / "other"))
@@ -1022,16 +1035,16 @@ def test_a_stored_context_holds_the_messages_its_request_posts_under_either_tool
         context = next(
             c
             for c in work.contexts.values()
-            if c.rule_hash is not None and c.messages[-1].content == SELECTED_QUERY
+            if c.rule_hash is not None and messages_of(c)[-1].content == SELECTED_QUERY
         )
         posted = request.body["messages"]
         assert isinstance(posted, list)
-        assert [(m.role, m.content) for m in context.messages] == [
+        assert [(m.role, m.content) for m in messages_of(context)] == [
             (m["role"], m["content"]) for m in posted
         ]
         contexts[form] = context
 
-    assert [m.role for m in contexts["tool"].messages] == [
+    assert [m.role for m in messages_of(contexts["tool"])] == [
         "system",
         "user",
         "assistant",
@@ -1042,13 +1055,13 @@ def test_a_stored_context_holds_the_messages_its_request_posts_under_either_tool
         "user",
     ]
     assert (
-        contexts["tool"].messages[3].role,
-        contexts["tool"].messages[3].content,
+        messages_of(contexts["tool"])[3].role,
+        messages_of(contexts["tool"])[3].content,
     ) == (
         "tool",
         "",
     )
-    assert [m.role for m in contexts["user"].messages] == [
+    assert [m.role for m in messages_of(contexts["user"])] == [
         "system",
         "user",
         "assistant",
@@ -1057,7 +1070,7 @@ def test_a_stored_context_holds_the_messages_its_request_posts_under_either_tool
         "assistant",
         "user",
     ]
-    assert all(m.content != "" for m in contexts["user"].messages)
+    assert all(m.content != "" for m in messages_of(contexts["user"]))
 
 
 def test_an_endpoint_refusing_the_tool_form_is_a_recorded_failure_kind_never_a_silent_downgrade(
@@ -1309,6 +1322,7 @@ def test_a_nudge_file_with_another_sentence_is_named_by_the_record_keys_every_ge
             CODE,
             given.reasoning,
             named,
+            mode="replay",
         )
     nudges = [
         request

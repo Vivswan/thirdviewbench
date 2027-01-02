@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.code import RunCode
 from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.root import Reasoning
-from thirdviewbench.contracts.run import Generation, Harness, Sampling
+from thirdviewbench.contracts.run import Context, Generation, Harness, Sampling
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.json_text import dumps
 from thirdviewbench.readers.strict_yaml import validated
@@ -30,11 +30,20 @@ CONTEXTS_FOLDER = "contexts"
 GENERATIONS_FOLDER = "generations"
 COUNTS_FILE = "counts.json"
 
-# The one mode of v1, part of every key.
+# The mode a context the bench assembled itself generates under, part of every key; a harness cell's mode is its harness.
 MODE: Harness = "replay"
 
 # A file's name while it is written, moved into place whole once it is.
 PART = ".part"
+
+
+def mode_of(context: Context) -> Harness:
+    """The mode a generation over the context is made under: replay for the bench's own messages, the harness for a request verbatim derived."""
+
+    if context.cell.kind == "harness":
+        return context.cell.mode
+
+    return MODE
 
 
 def canonical(document: object) -> bytes:
@@ -52,14 +61,16 @@ def generation_key(
     code: RunCode,
     reasoning: Reasoning,
     nudge: str,
+    *,
+    mode: Harness,
 ) -> str:
-    """sha256 over the key fields' canonical JSON: the context's hash, the group's name, the model's id, the sampling, the mode, the reasoning effort, the code and the nudge file's sha256."""
+    """sha256 over the key fields' canonical JSON: the context's hash, the group's name, the model's id, the sampling, the mode the generation is made under, the reasoning effort, the code and the nudge file's sha256."""
 
     fields = {
         "code": code.model_dump(),
         "context": context,
         "endpoint": model.endpoint,
-        "mode": MODE,
+        "mode": mode,
         "model": model.id,
         "nudge": nudge,
         "reasoning": reasoning,

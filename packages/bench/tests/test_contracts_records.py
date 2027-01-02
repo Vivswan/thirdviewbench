@@ -34,6 +34,7 @@ from thirdviewbench.contracts.draft import (
 )
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest
 from thirdviewbench.contracts.emit import AJV_NON_BLANK, for_ajv
+from thirdviewbench.contracts.harness import HarnessContext, HarnessRequest
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.root import (
@@ -1398,6 +1399,8 @@ def test_the_generated_schema_declares_the_stamp_and_the_id_by_json_schema_forma
         (EmbedRequest, DATA / "embed" / "requests.jsonl"),
         (Embedding, DATA / "embed" / "expected.jsonl"),
         (Render, WORKER_DATA / "render" / "render.jsonl"),
+        (HarnessRequest, WORKER_DATA / "harness" / "requests.jsonl"),
+        (HarnessContext, WORKER_DATA / "harness" / "contexts.jsonl"),
         (Vote, DATA / "graders" / "votes.jsonl"),
         (AuditRecord, DATA / "audit" / "records.jsonl"),
         (
@@ -1442,6 +1445,8 @@ def test_the_generated_schema_declares_the_stamp_and_the_id_by_json_schema_forma
         "embed-requests",
         "embeddings",
         "render",
+        "harness-requests",
+        "harness-contexts",
         "votes",
         "audit-records",
         "calibration-records",

@@ -20,7 +20,7 @@ from helpers.root import session_row, write_table
 
 from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.refusal import Given
-from thirdviewbench.contracts.run import ByCount, RatePolicy, Sampling
+from thirdviewbench.contracts.run import ByCount, Context, RatePolicy, Sampling, Sent
 from thirdviewbench.contracts.store import (
     ARGUMENTS,
     SESSIONS_FILE,
@@ -125,6 +125,14 @@ def id_of(ref: str) -> str:
     """The session's id of a reference, <source>/<id>."""
 
     return ref.split("/", 1)[1]
+
+
+def messages_of(context: Context) -> list[Sent]:
+    """The messages of a context the bench assembled itself, the one kind the plain placements make."""
+
+    assert context.cell.kind == "plain"
+
+    return context.cell.messages
 
 
 def call(name: str, **arguments: object) -> ToolCall:

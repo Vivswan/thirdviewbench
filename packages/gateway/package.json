@@ -2,9 +2,10 @@
   "name": "thirdviewbench-gateway",
   "private": true,
   "version": "0.0.0",
-  "description": "The two bun workers the Python command drives, sessions and render, one JSON Lines stream in and one out each, with the modules they share.",
+  "description": "The three bun workers the Python command drives, sessions, render and harness, one JSON Lines stream in and one out each, with the modules they share.",
   "type": "module",
   "exports": {
+    "./harness": "./src/harness/request.mts",
     "./render": "./src/render/replies.mts",
     "./sessions": "./src/sessions/records.mts"
   },
@@ -21,6 +22,7 @@
     "@streamdown/code": "2.0.2",
     "@streamdown/math": "1.1.0",
     "@streamdown/mermaid": "2.0.0",
+    "@vivswan/verbatim": "1.0.0-main.806.20270102.g41161c0",
     "ajv": "8.21.0",
     "ajv-formats": "3.0.1",
     "bun-plugin-tailwind": "0.1.2",

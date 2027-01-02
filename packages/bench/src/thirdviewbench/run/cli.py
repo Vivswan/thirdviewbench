@@ -59,6 +59,7 @@ from thirdviewbench.run.replay.run import (
 )
 from thirdviewbench.run.replay.store import MODE
 from thirdviewbench.run.replay.util import RunError
+from thirdviewbench.workers import StaleGeneratedError
 
 # The rate policy's defaults, which reach the flags alone: the connections at the start, the most the ramp reaches, and the retry settings.
 DEFAULT_PARALLEL = 4
@@ -74,9 +75,7 @@ DEFAULT_REASONING: Reasoning = "none"
 
 
 # How a harness mode is refused: by kind, the word given left out.
-HARNESS_WAITS = (
-    "is a harness mode, which no run makes yet; replay is the one mode that runs"
-)
+HARNESS_WAITS = "is a harness mode, a live run, which no run makes; replay is the one mode that runs, its harness cells through --placement"
 
 
 def harness(text: str) -> str:
@@ -230,7 +229,7 @@ def run_benchmark(args: argparse.Namespace) -> None:
         counts = run(options, work)
     except OSError as failure:
         raise SystemExit(f"run: {why(failure)}") from failure
-    except RunError as refused:
+    except (RunError, StaleGeneratedError) as refused:
         raise SystemExit(f"run: {refused}") from refused
 
     print(counts.model_dump_json(indent=2))
@@ -256,7 +255,8 @@ def add_run(commands: Commands) -> None:
         required=True,
         help=(
             "the mode: replay, the recorded transcript with one final reply generated and no live tool; "
-            f"{', '.join(word for word in HARNESSES if word != MODE)}, the harness modes, which no run makes yet"
+            f"{', '.join(word for word in HARNESSES if word != MODE)}, the harness modes, a live run under the "
+            "named harness, which no run makes; a harness cell comes under replay through --placement"
         ),
     )
     parser.add_argument(
@@ -319,7 +319,12 @@ def add_run(commands: Commands) -> None:
         choices=list(PLACEMENTS),
         action="append",
         required=True,
-        help="where the rule sits: the system message, the first user turn, the user turn that begins the context to the distance with one whole episode before it, or every user turn; repeatable",
+        help=(
+            "where the rule sits: the system message, the first user turn, the user turn that begins the context "
+            "to the distance with one whole episode before it, or every user turn, assembled here; or a file the "
+            "model's harness reads, derived through verbatim's harness worker per model: the project file, the "
+            "memory index, the memory body, a skill, an every-turn hook; repeatable"
+        ),
     )
     parser.add_argument(
         "--distance",

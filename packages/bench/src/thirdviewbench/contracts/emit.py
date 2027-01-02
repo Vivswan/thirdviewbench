@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from thirdviewbench.contracts.claude_code import CLAUDE_CODE_MARKERS, ClaudeCodeMarkers
 from thirdviewbench.contracts.codex import CODEX_MARKERS, CodexMarkers
 from thirdviewbench.contracts.failure_line import FailureLine
+from thirdviewbench.contracts.harness import HarnessContext, HarnessRequest
 from thirdviewbench.contracts.refusal import refuse
 from thirdviewbench.contracts.render import Render, RenderRequest
 from thirdviewbench.contracts.root import CONTROL, MODEL_ID, NON_BLANK
@@ -78,6 +79,10 @@ SCHEMAS: dict[str, Exports] = {
         ("stopTableSchema", StopTable),
     ],
     "render": [("renderRequestSchema", RenderRequest), ("renderSchema", Render)],
+    "harness": [
+        ("harnessRequestSchema", HarnessRequest),
+        ("harnessContextSchema", HarnessContext),
+    ],
     "failure_line": [("failureLineSchema", FailureLine)],
     "claude_code": [("claudeCodeMarkersSchema", ClaudeCodeMarkers)],
     "codex": [("codexMarkersSchema", CodexMarkers)],

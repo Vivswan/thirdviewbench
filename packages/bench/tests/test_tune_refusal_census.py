@@ -85,14 +85,21 @@ SOURCE = Path(tune.__file__).parents[2]
 WHOLE_MODULES = (SOURCE / "arguments.py", SOURCE / "code.py", SOURCE / "client.py")
 
 # The functions that assemble the classify request's text, the reply and its window, which the call posts and no line
-# carries, the call's own three that spell the questions, the state and an image into the body, and the runner's three
+# carries, the call's own three that spell the questions, the state and an image into the body, the runner's three
 # that open a user turn with the rule, spell a call as the record's text and cut a turn at its start, the context's own
-# text: their f-strings are no sinks, their raises and prints are.
+# text, and the harness driver's four that lay the rule as the placement's file and spell a call of the harness's request
+# as the record's text: their f-strings are no sinks, their raises and prints are.
 REQUEST_BUILDERS = {
     "data/audit/run.py": ("marker_of", "span_lines", "window_of"),
     "data/audit/classify.py": ("question_lines", "prompt", "data_url"),
     "data/audit/walk.py": ("requests_file",),
     "run/replay/contexts.py": ("opened_with", "call_line", "recut"),
+    "run/replay/harness.py": (
+        "skill_text",
+        "hook_settings",
+        "placement_files",
+        "part_texts",
+    ),
 }
 
 # The contracts modules the audit and the tune read records through: their models' fields are the text and the paths the taint follows, and their text fields' names taint an unknown root's attribute of that name.
@@ -101,7 +108,7 @@ RECORD_MODULES = ("audit", "tune", "sessions", "classify", "questions", "calibra
 # The contracts modules the runner, the scoring and the pack read records through: their models are read by type and their
 # constructions guarded, but their fields' names join no by-name list, since id, session and endpoint among them would taint
 # every unknown root of the audit.
-TYPED_MODULES = ("run", "votes", "score", "pack")
+TYPED_MODULES = ("run", "harness", "votes", "score", "pack")
 
 # The patterns of a figure: a str field constrained to one is no text. A trajectory's position and the tier file's hash
 # are figures: the plan records the hash and the runner's lines name the tier as given; a session's id is the SHA-256 of its
@@ -329,6 +336,8 @@ REQUESTS = (
     "ClassifyRequest",
     "SessionsRequest",
     "RenderRequest",
+    "HarnessRequest",
+    "PlacementFile",
     "PredicateQuestion",
     "ChoiceQuestion",
     "Choice",
@@ -344,6 +353,8 @@ STORED_TEXT = (
     "SentAssistant",
     "SentTool",
     "SentToolCall",
+    "PlainCell",
+    "HarnessCell",
     "Context",
     "Nudge",
     "Generation",

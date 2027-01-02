@@ -335,6 +335,7 @@ def generation_gone(folder: Path) -> None:
         CODE,
         REASONING,
         NUDGE_SHA256,
+        mode="replay",
     )
     (folder / GENERATIONS_FOLDER / f"{key}.json").unlink()
 
@@ -368,6 +369,7 @@ def planted_reply(folder: Path) -> None:
         CODE,
         REASONING,
         NUDGE_SHA256,
+        mode="replay",
     )
     path = folder / GENERATIONS_FOLDER / f"{key}.json"
     generation = json.loads(path.read_text(encoding="utf-8"))
@@ -491,7 +493,9 @@ def test_a_missing_generation_and_context_are_named_by_their_hash_and_the_kind(
 
     folder = copied(tmp_path, score_runs / "agentic-named")
     cell = first_cell(folder)
-    key = generation_key(cell.context, MODEL_A, SAMPLING, CODE, REASONING, NUDGE_SHA256)
+    key = generation_key(
+        cell.context, MODEL_A, SAMPLING, CODE, REASONING, NUDGE_SHA256, mode="replay"
+    )
     generation_gone(folder)
 
     with pytest.raises(

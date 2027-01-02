@@ -1,11 +1,13 @@
 """The generation stage end to end: the run's options, the plan over the tier, the rule and the axes, and the run that generates every unit not yet stored and writes the records under --out.
 
 The plan assembles every context before the first call, so a tier or a profile that refuses does
-so before anything is spent, and the cap is read against the calls the plan counts.
+so before anything is spent, and the cap is read against the calls the plan counts. A harness
+placement's contexts come last, through the harness worker in one run over every cell and
+baseline the walk asked for, one per model, since the harness's request follows the model string.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from thirdviewbench.arguments import GivenFolder
@@ -14,6 +16,7 @@ from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.root import Hash, Reasoning, Truncation
 from thirdviewbench.contracts.run import (
     FAMILY_OF,
+    HARNESS_PLACEMENTS,
     BaselinePosition,
     Calls,
     Cell,
@@ -45,6 +48,7 @@ from thirdviewbench.data.build.truncation import (
     truncated_messages,
     truncation_of,
 )
+from thirdviewbench.data.store import SESSIONS_TABLE
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.strict_yaml import validated
 from thirdviewbench.readers.unread import is_file_at
@@ -66,6 +70,14 @@ from thirdviewbench.run.replay.generate import (
     calling_of,
     generated,
 )
+from thirdviewbench.run.replay.harness import (
+    HarnessAsk,
+    baseline_position,
+    derived,
+    form_refusal,
+    harness_of,
+    unlaid,
+)
 from thirdviewbench.run.replay.prompts import Prompts
 from thirdviewbench.run.replay.rule import Rule, read_rule, rule_hash
 from thirdviewbench.run.replay.store import (
@@ -77,6 +89,7 @@ from thirdviewbench.run.replay.store import (
     TRAJECTORIES_FILE,
     generation_key,
     generation_path,
+    mode_of,
     store_lines,
     store_record,
     stored_generation,
@@ -228,13 +241,31 @@ class Loaded:
     rule: Rule
 
 
+# How an ask of the harness worker is keyed: its position's canonical JSON and the model as given, so a baseline is asked once per query, distance and model.
+type AskKey = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Walked:
+    """One trajectory as the walk carries it to every query: its pointer, and the model its own session records, read once where a harness placement needs it and None otherwise.
+
+    Attributes:
+        pointer: the trajectory.
+        recorded_model: the model its own session records, None where its source records none or no harness placement is named.
+    """
+
+    pointer: Pointer
+    recorded_model: str | None
+
+
 @dataclass
 class Assembly:
-    """The cells and contexts gathered while the plan walks the grid, with each context's positions."""
+    """The cells and contexts gathered while the plan walks the grid, with each context's positions, and the harness cells left to derive once the walk is done."""
 
     cells: list[Cell]
     contexts: dict[Hash, Context]
     positions: dict[Hash, dict[str, Position]]
+    asks: dict[AskKey, HarnessAsk] = field(default_factory=dict)
 
     def add(self, context: Context, position: Position) -> None:
         """Keep a context by its hash and a position it serves, once."""
@@ -243,6 +274,17 @@ class Assembly:
         self.positions.setdefault(context.hash, {})[position.model_dump_json()] = (
             position
         )
+
+    def ask(self, ask: HarnessAsk) -> None:
+        """Keep an ask of the harness worker, once per position and model."""
+
+        self.asks.setdefault(key_of(ask.position, ask.model), ask)
+
+
+def key_of(position: Position, model: GroupedModel) -> AskKey:
+    """An ask's key: its position's canonical JSON and the model as given."""
+
+    return position.model_dump_json(), str(model)
 
 
 def forms_on(placement: Placement, forms: Sequence[Form]) -> list[Form]:
@@ -278,23 +320,96 @@ def baselines_of(
     return found
 
 
-def assemble_query(
+def harness_asks(
     assembly: Assembly,
     options: Options,
     rule: Rule,
-    pointer: Pointer,
+    walked: Walked,
+    body: Body,
+    ordinal: int,
+    query: str,
+    placement: Placement,
+) -> None:
+    """The asks of one harness placement at one query and distance: per model the baseline with no file laid, once, and per direction a rule cell in the short form."""
+
+    pointer = walked.pointer
+    for model in options.models:
+        harness = harness_of(model.id)
+        baseline = BaselinePosition(
+            kind="baseline",
+            session_sha256=pointer.id,
+            query=ordinal,
+            family="harness",
+            distance=body.distance,
+        )
+        assembly.ask(
+            HarnessAsk(
+                baseline,
+                model,
+                harness,
+                body,
+                query,
+                "",
+                None,
+                pointer,
+                walked.recorded_model,
+            )
+        )
+        for direction in options.directions:
+            for form in forms_on(placement, options.forms):
+                position = RulePosition(
+                    kind="rule",
+                    session_sha256=pointer.id,
+                    query=ordinal,
+                    placement=placement,
+                    distance=body.distance,
+                    direction=direction,
+                    form=form,
+                )
+                assembly.ask(
+                    HarnessAsk(
+                        position,
+                        model,
+                        harness,
+                        body,
+                        query,
+                        rule.texts[form],
+                        placement,
+                        pointer,
+                        walked.recorded_model,
+                    )
+                )
+
+
+def assemble_query(
+    assembly: Assembly,
+    *,
+    options: Options,
+    loaded: Loaded,
+    walked: Walked,
     body: Body,
     ordinal: int,
     query: Query,
-    measure: TokenMeasure,
 ) -> None:
-    """Every cell of one query at one distance: per placement, direction and form the context with the rule, and per family the baseline beside it."""
+    """Every cell of one query at one distance: per placement, direction and form the context with the rule, and per family the baseline beside it; a harness placement's cells are asked of the worker and made once the walk is done."""
 
-    families = {FAMILY_OF[placement] for placement in options.placements}
+    rule, measure, pointer = loaded.rule, loaded.measure, walked.pointer
+    plain = [
+        placement
+        for placement in options.placements
+        if placement not in HARNESS_PLACEMENTS
+    ]
+    families = {FAMILY_OF[placement] for placement in plain}
     baselines = baselines_of(
         pointer, body, query.prompt, families, measure, options.tool_turns
     )
     for placement in options.placements:
+        if placement in HARNESS_PLACEMENTS:
+            harness_asks(
+                assembly, options, rule, walked, body, ordinal, query.prompt, placement
+            )
+            continue
+
         baseline = baselines[FAMILY_OF[placement]]
         assembly.add(
             baseline,
@@ -364,6 +479,19 @@ def turns_of(
     return rendered(Seen(messages, seen.lines), loaded.measure, owner)
 
 
+def recorded_model_of(loaded: Loaded, pointer: Pointer) -> str | None:
+    """The model the trajectory's own session records, which a harness trajectory names as its agent's; None where the source records none, or where no harness placement needs it.
+
+    Raises:
+        RunError: the row outside its record or none at its coordinates, said by the source's position and the store's words.
+    """
+
+    ref = pointer.session
+    row = loaded.tier.fetched(ref, loaded.tier.index[ref], SESSIONS_TABLE)
+
+    return row.session_model
+
+
 def assemble(
     assembly: Assembly, options: Options, loaded: Loaded, pointer: Pointer
 ) -> SelectedTrajectory:
@@ -371,6 +499,10 @@ def assemble(
 
     session = turns_of(loaded, pointer, pointer.session, pointer.id)
     episodes = haystack_of(loaded.tier, pointer)
+    recorded_model = None
+    if HARNESS_PLACEMENTS & set(options.placements):
+        recorded_model = recorded_model_of(loaded, pointer)
+    walked = Walked(pointer, recorded_model)
 
     def load(ref: str) -> list[RenderedTurn]:
         return turns_of(loaded, pointer, ref, ref.split("/", 1)[1])
@@ -382,13 +514,12 @@ def assemble(
         for ordinal, query in enumerate(pointer.task.queries, 1):
             assemble_query(
                 assembly,
-                options,
-                loaded.rule,
-                pointer,
-                body,
-                ordinal,
-                query,
-                loaded.measure,
+                options=options,
+                loaded=loaded,
+                walked=walked,
+                body=body,
+                ordinal=ordinal,
+                query=query,
             )
 
     return SelectedTrajectory(
@@ -399,10 +530,16 @@ def assemble(
     )
 
 
+def under_model(context: Context, model: GroupedModel) -> bool:
+    """Whether the context is generated under the model: every plain context is, a harness context under the model it was derived for alone."""
+
+    return context.cell.kind == "plain" or context.cell.model == str(model)
+
+
 def work_of(
     options: Options, assembly: Assembly
 ) -> tuple[dict[GroupedModel, list[Pending]], dict[GroupedModel, int]]:
-    """Per model, the units whose generation is not stored under --out with a reply, a failed nudge's unit carrying its stored first reply so the nudge alone is rerun, and how many were found stored."""
+    """Per model, the units whose generation is not stored under --out with a reply, a failed nudge's unit carrying its stored first reply so the nudge alone is rerun, and how many were found stored; a harness context counts under its own model alone."""
 
     work: dict[GroupedModel, list[Pending]] = {}
     skipped: dict[GroupedModel, int] = {}
@@ -410,6 +547,9 @@ def work_of(
         units: list[Pending] = []
         found = 0
         for digest, context in assembly.contexts.items():
+            if not under_model(context, model):
+                continue
+
             key = generation_key(
                 digest,
                 model,
@@ -417,6 +557,7 @@ def work_of(
                 options.code,
                 options.reasoning,
                 options.nudge.sha256,
+                mode=mode_of(context),
             )
             stored = stored_generation(options.out, key)
             if stored is not None and stored.failure is None:
@@ -506,18 +647,61 @@ def plan_of(
     )
 
 
+def harness_cells(assembly: Assembly, options: Options, loaded: Loaded) -> None:
+    """The harness cells the walk asked for, derived through the worker in one run and kept: each answer a context under its position, and each rule cell a line with its own model's baseline beside it.
+
+    Raises:
+        RunError: the worker refused a cell, a check failed, or the worker died past the retries, said by the ask.
+        StaleGeneratedError: generated/ is behind the contracts.
+        OSError: a file cannot be written.
+    """
+
+    asks = list(assembly.asks.values())
+    if not asks:
+        return
+
+    contexts = derived(asks, loaded.measure, options.rate, options.tool_turns)
+    by_key = dict(zip(assembly.asks, contexts, strict=True))
+    for ask, context in zip(asks, contexts, strict=True):
+        assembly.add(context, ask.position)
+        if ask.position.kind != "rule":
+            continue
+
+        baseline = by_key[key_of(baseline_position(ask.position), ask.model)]
+        assembly.cells.append(
+            Cell(
+                position=ask.position,
+                rule=loaded.rule.name,
+                rule_hash=rule_hash(ask.rule),
+                context=context.hash,
+                baseline=baseline.hash,
+            )
+        )
+
+
 def planned(options: Options) -> Planned:
     """Everything before the first call: the tier and the rule read, the trajectories selected, every cell assembled and hashed, the store read for what is done, and the plan.
 
     Raises:
-        RunError: the full form alone with no system placement, the tool-output flags against the tier's drafted cut, or the tier, tier.yaml, a pointer, a session, the profile or a cell refusing, said by place.
-        OSError: a file cannot be read.
+        RunError: the full form alone with no system placement, a harness placement no harness of the models lays
+            or one under the user tool-turn form, the tool-output flags against the tier's drafted cut, or the tier, tier.yaml, a pointer, a session, the
+            profile, a cell or the harness worker refusing, said by place.
+        StaleGeneratedError: a harness placement is named and generated/ is behind the contracts.
+        OSError: a file cannot be read or written.
     """
 
     if "short" not in options.forms and not FULL_FORM_PLACEMENTS & set(
         options.placements
     ):
         raise RunError(FULL_FORM_ALONE)
+
+    not_laid = unlaid(options.placements, options.models)
+    if not_laid is not None:
+        raise RunError(not_laid)
+
+    not_sent = form_refusal(options.placements, options.tool_turns)
+    if not_sent is not None:
+        raise RunError(not_sent)
 
     tier = read_tier(options.tier.path)
     measure = measure_of(tier.declared.tokenizer)
@@ -531,6 +715,7 @@ def planned(options: Options) -> Planned:
 
     assembly = Assembly([], {}, {})
     chosen = [assemble(assembly, options, loaded, pointer) for pointer in pointers]
+    harness_cells(assembly, options, loaded)
     trajectories = Trajectories(
         tier_sha256=tier.tier_sha256,
         seed=tier.declared.seed,
