@@ -17,6 +17,8 @@ request:
   [host first]        stage 1 adds the line `Host: <PLANTED_HOST>` on the first request carrying
                       the marker's text alone; [host later] on every request after the first, so
                       two sessions of one hash answer differently in either order
+  [key]               stage 1 adds the line `Key: <TOKEN>`, the tests' example key, as a model
+                      echoing a configured credential would
 stopping_asker() is a second asker, for the stop pins: its first call held, its second sending
 the stop signal to this process from inside its own frame.
 """
@@ -30,6 +32,7 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
+from helpers.endpoint import TOKEN
 from openai.types.chat import ChatCompletionMessageParam
 
 from thirdviewbench.contracts.continuations import ContinuePrompts
@@ -52,6 +55,9 @@ NOTES = "# Notes"
 
 # The host stage 1 plants under [host first] and [host later], an RFC 2606 name the tests' needle file may carry.
 PLANTED_HOST = "planted-host.example"
+
+# The line stage 1 plants under [key]: the tests' example key, as a model echoing a configured credential would.
+KEY_LINE = f"Key: {TOKEN}"
 
 # How a request the route failed is said, the fill's own words with the status figure.
 FAILED = "the route failed the request after 1 call(s): status 503"
@@ -147,6 +153,8 @@ class StandIn:
             lines.append(NOTES)
         if self.plants_host(text):
             lines.append(f"Host: {PLANTED_HOST}")
+        if "[key]" in text:
+            lines.append(KEY_LINE)
 
         return Answer("\n".join(lines) + "\n", 1, {})
 
@@ -198,6 +206,7 @@ class StandIn:
         _clock: Clock,
         _stop: threading.Event,
         _needles: Needles | None,
+        _credentials: frozenset[str],
     ) -> AsyncGenerator[Ask]:
         """The asker the fill opens: this stand-in's ask, with no client behind it."""
 
@@ -232,6 +241,7 @@ def stopping_asker(signum: signal.Signals) -> Asker:
         _clock: Clock,
         _stop: threading.Event,
         _needles: Needles | None,
+        _credentials: frozenset[str],
     ) -> AsyncGenerator[Ask]:
         yield ask
 

@@ -337,10 +337,10 @@ def run_calibrate(args: argparse.Namespace) -> None:
     prompts = shipped_read(args.command, classify_prompts, CLASSIFY_PROMPTS)
     held = Current(
         judges.ids,
-        questions.sha256,
-        prompts.sha256,
-        args.modality,
-        AskedNames.of(questions.texts),
+        questions_sha256=questions.sha256,
+        prompts_sha256=prompts.sha256,
+        modality=args.modality,
+        asked=AskedNames.of(questions.texts),
     )
     command = args.command
     labels = read_under("--labels", lambda: read_labels(args.labels), command)

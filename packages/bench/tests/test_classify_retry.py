@@ -641,7 +641,14 @@ def outcome_after(answers: list[Answer], retry: Retry = RETRY) -> Outcome:
     """The retry loop's own outcome for one request answered through the route under `retry`: what every caller's record is read from."""
 
     route = Route(list(answers), RESPONSES)
-    posting = Posting(CHAT, ENDPOINT, retry, StillClock().clock(), threading.Event())
+    posting = Posting(
+        CHAT,
+        ENDPOINT,
+        retry,
+        StillClock().clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
     request = Request(
         CHAT, [ChatCompletionUserMessageParam(role="user", content="planted")]

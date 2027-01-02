@@ -151,7 +151,14 @@ def exchanged(
 
     route = Route(list(answers), RESPONSES)
     still = clock if clock is not None else StillClock()
-    posting = Posting(model, endpoint, retry, still.clock(), threading.Event())
+    posting = Posting(
+        model,
+        endpoint,
+        retry,
+        still.clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(endpoint, env, route.client())
 
     records = list(classified(client, posting, PROMPTS, requests, window))

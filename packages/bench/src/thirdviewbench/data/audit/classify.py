@@ -408,7 +408,12 @@ async def answered(
         return unanswered_record(outcome.attempts, posting.model, outcome.failure, None)
 
     try:
-        reply = reply_of(outcome.reply, posting.endpoint.api)
+        reply = reply_of(
+            outcome.reply,
+            posting.endpoint.api,
+            needles=posting.needles,
+            credentials=posting.credentials,
+        )
         return answered_record(answers(reply, request), outcome.attempts, posting.model)
     except UnusableReplyError as unusable:
         return unanswered_record(

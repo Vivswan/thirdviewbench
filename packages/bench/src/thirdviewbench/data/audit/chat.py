@@ -24,7 +24,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from functools import partial
 from http import HTTPStatus
 from typing import Literal, NewType, assert_never, get_args
@@ -80,7 +80,7 @@ from thirdviewbench.readers.json_text import (
     JSONTextError,
     json_value,
 )
-from thirdviewbench.readers.needles import Needles
+from thirdviewbench.readers.needles import Needles, met
 from thirdviewbench.retry import FullJitter, Retry, retry_after_seconds
 from thirdviewbench.stopping import retrieved
 from thirdviewbench.workers import LONE_SURROGATE, Api, Endpoint
@@ -135,6 +135,18 @@ CUT = "..."
 # a CSI sequence, ESC [ or its C1 byte with the parameter and intermediate bytes and the final byte; a control string,
 # DCS, SOS, OSC, PM or APC by ESC or its C1 byte, to its ST (ESC \ or the C1 byte) or BEL; any other ESC with
 # intermediate bytes and a final byte.
+# The grammar is written by hand under the library rule, with this case from a probe of 2027-01-02 over the pins' forms: the 7-bit CSI,
+# a word-adjacent CSI, the 8-bit CSI, OSC to BEL, OSC to ST, OSC under the 8-bit ST, DCS, SOS, PM and APC to ST, the 8-bit DCS, an
+# unterminated CSI at the end and before a space. What each candidate left behind, per version:
+#   re 2.2.1 (the stdlib) and regex 2027.1.1: the same output on every form, so re stands;
+#   strip-ansi 0.1.1: the 7-bit CSI removed and every other form left whole (the 8-bit CSI, every control string, the 8-bit DCS, the
+#     unterminated CSI), the words glued (`userXdenied`);
+#   rich 15.0.0, Text.from_ansi().plain: the 7-bit CSI, OSC to ST and a two-byte escape removed; every control string's payload kept as
+#     text (`8;;http://x`, `1$q`, `sos`, `pm`, `apc`), the 8-bit forms left whole, the word after an unterminated CSI swallowed, the
+#     words glued; its strip_control_codes removes C0 bytes alone;
+#   ansiparser 1.3.2 (the registry's name; `ansiparse` is not in it), new_screen().put().parse().to_formatted_string(): the 7-bit CSI
+#     removed and every other form left whole, the word after an unterminated CSI swallowed, the words glued.
+# No candidate covers the control strings, the 8-bit forms or the separator the check below needs, so none is taken.
 ESCAPE_SEQUENCE = re.compile(
     r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
     r"|(?:\x1b[PX\]^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)"
@@ -144,7 +156,9 @@ ESCAPE_SEQUENCE = re.compile(
 # A stop word as a route writes one, finish_reason on chat and the status or the incomplete reason on responses: one short token, so a line carries a word of the route's own set and never a text.
 STOP_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 
-# The two texts of the route's own a line may carry, each made by one function alone, which the tune census holds them to: what the route said of the request, scrubbed()'s, and its stop word, stop_word()'s.
+# The two texts of the route's own a line may carry: what the route said of the request, scrubbed()'s, and its stop word, stop_word()'s.
+# Each is made by that one function alone, which the tune census holds it to, and held by withheld() to the needles and
+# the configured credentials before it leaves.
 ErrorLine = NewType("ErrorLine", str)
 StopReason = NewType("StopReason", str)
 
@@ -159,7 +173,8 @@ class Posting:
         retry: the retry settings: how many calls after the first, and the wait's schedule.
         clock: where the waits are slept and the reset instants read.
         stop: set once the run wants nothing more, which ends a wait early.
-        needles: the needle file's entries a line kept of the route's error message is scrubbed through, None for no file.
+        needles: the needle file's entries a text kept of the route's is held against, None for no file.
+        credentials: the configured credentials the run's clients send, which no text kept of the route's may carry, given by keyword at every construction from credentials_of() alone; never logged, never in a record.
     """
 
     model: str
@@ -168,6 +183,8 @@ class Posting:
     clock: Clock
     stop: threading.Event
     needles: Needles | None = None
+    _: KW_ONLY
+    credentials: frozenset[str]
 
 
 def has_words(content: object) -> bool:
@@ -413,8 +430,36 @@ def cut(text: str) -> str:
     return text[: SAID_WIDTH - len(CUT)] + CUT
 
 
-def scrubbed(needles: Needles | None, raw: str) -> ErrorLine:
-    """The raw first line of what the route said as the ErrorLine that leaves: its canonical text cut to the width, or the house form naming a needle's kind and id when one of `needles` is met in the raw line, the canonical text or the cut.
+def withheld(
+    needles: Needles | None,
+    credentials: frozenset[str],
+    clean: str,
+    forms: Sequence[str],
+    carrying: str,
+) -> str:
+    """The text a maker publishes: `clean` itself when no form of it carries a configured credential or a needle, else `<carrying> <what it carries>` in met()'s words, never the value.
+
+    The forms are the text as the route gave it, canonical and cut, each read through met(), so
+    what the cut or the cleaning removed still counts; the credentials are read before the
+    needles, under a needle file or none. The replacement passes the same check, and when even
+    it carries one, a credential spelled like these words, the text is `withheld` alone.
+    """
+
+    for form in forms:
+        hit = met(form, needles, credentials)
+        if hit is not None:
+            replacement = f"{carrying} {hit.words}"
+            if met(replacement, needles, credentials) is not None:
+                return "withheld"
+            return replacement
+
+    return clean
+
+
+def scrubbed(
+    raw: str, *, needles: Needles | None, credentials: frozenset[str]
+) -> ErrorLine:
+    """The raw first line of what the route said as the ErrorLine that leaves: its canonical text cut to the width, or `a line carrying <what withheld() met>` over the raw line, the canonical text and the cut.
 
     The canonical text is where a needle is looked for: control sequences made spaces whole,
     controls spaces, whitespace collapsed, so no rendering can unmake a needle's context (a
@@ -423,28 +468,29 @@ def scrubbed(needles: Needles | None, raw: str) -> ErrorLine:
     one). The raw line is checked too, the matcher's own reading of a colour code before a
     needle a second net at no cost. The cut deletes from the canonical text alone, and the check
     runs once more on what leaves, since a deletion can open a boundary a glued letter closed.
-    This function alone makes an ErrorLine, and builds it as its last statement, so no
-    transformation runs after the check.
+    This function alone makes an ErrorLine, at one site, its last statement, from the check's
+    result alone, so no path returns one unchecked and no transformation runs after the check.
     """
 
     text = canonical(raw)
     line = cut(text)
-    if needles is not None:
-        for form in (raw, text, line):
-            entry = needles.met_in(form)
-            if entry is not None:
-                return ErrorLine(f"a line carrying the needle {entry.kind} {entry.id}")
+    published = withheld(
+        needles, credentials, line, (raw, text, line), "a line carrying"
+    )
 
-    return ErrorLine(line)
+    return ErrorLine(published)
 
 
-def said_of(error: BaseException, needles: Needles | None) -> ErrorLine | None:
+def said_of(
+    error: BaseException, *, needles: Needles | None, credentials: frozenset[str]
+) -> ErrorLine | None:
     """What the route said about the request in `error`'s answer, as a held line may carry it; None when `error` is no answer of the route or its answer carried no message.
 
     The first line that says something of the error object's message, or of a plain-text body,
-    handed raw to scrubbed(), which makes the ErrorLine or the needle's house form. The provider's
-    words are about the request and never its content: a size limit, a content rejection or a
-    malformed part, which the status alone cannot tell apart.
+    handed raw to scrubbed(), which makes the ErrorLine or the house form of what withheld()
+    met, a credential or a needle. The provider's words are about the request and never its
+    content: a size limit, a content rejection or a malformed part, which the status alone
+    cannot tell apart.
     """
 
     if not isinstance(error, APIStatusError):
@@ -459,7 +505,7 @@ def said_of(error: BaseException, needles: Needles | None) -> ErrorLine | None:
     if said is None:
         return None
 
-    return scrubbed(needles, said)
+    return scrubbed(said, needles=needles, credentials=credentials)
 
 
 class HeldError(Exception):
@@ -578,13 +624,14 @@ def sleep_of(clock: Clock, stop: threading.Event) -> Callable[[float], Awaitable
 
 
 async def with_retries(
-    call: Callable[[], Awaitable[httpx2.Response]], posting: Posting
+    call: Callable[[], Awaitable[httpx2.Response]], *, posting: Posting
 ) -> Outcome:
     """`call` through tenacity's loop under the posting's retry settings: made again after each failure the policy retries until it succeeds or the attempts are spent, one more than the retries.
 
     The outcome is the reply, the spent failure, the hold, or a status the policy does not retry
     as the failure, each with every call made and the retried calls by kind; a failure carries
-    what the route said in its last answer too, said_of()'s reading under the posting's needles.
+    what the route said in its last answer too, said_of()'s reading under the posting's needles
+    and credentials.
 
     Each wait is the route's Retry-After within the cap in the schedule's place, else the
     schedule's jittered window, slept through the posting's clock off the event loop. A send
@@ -630,7 +677,7 @@ async def with_retries(
         refuse(RunStoppedError())
     except APIError as error:
         attempts = retrying.statistics["attempt_number"]
-        said = said_of(error, posting.needles)
+        said = said_of(error, needles=posting.needles, credentials=posting.credentials)
         spent = retried_failure(error)
         if spent is not None:
             asked_last = decided.asked_last()
@@ -843,7 +890,7 @@ async def posted(request: Request, client: AsyncOpenAI, posting: Posting) -> Out
 
     send = partial(sent, request, client, posting.endpoint.api)
 
-    return await with_retries(send, posting)
+    return await with_retries(send, posting=posting)
 
 
 def unfenced(text: str) -> str:
@@ -967,29 +1014,42 @@ def is_function_call(call: object) -> bool:
     )
 
 
-def stop_word(value: object) -> StopReason | None:
-    """The route's stop word when `value` is one short token of STOP_WORD's shape, None for anything else, absent or not. This function alone makes a StopReason."""
+def stop_word(
+    value: object, *, needles: Needles | None, credentials: frozenset[str]
+) -> StopReason | None:
+    """The route's stop word when `value` is one short token of STOP_WORD's shape, None for anything else, absent or not. This function alone makes a StopReason, at one site, its last statement, from the check's result alone.
 
-    if isinstance(value, str) and STOP_WORD.fullmatch(value) is not None:
-        return StopReason(value)
+    A token withheld() meets a credential or a needle in leaves as `withheld for <what it met>`.
+    """
 
-    return None
+    if not isinstance(value, str) or STOP_WORD.fullmatch(value) is None:
+        return None
+
+    published = withheld(needles, credentials, value, (value,), "withheld for")
+
+    return StopReason(published)
 
 
-def responses_stop(reply: dict[str, object]) -> StopReason | None:
-    """The Responses API's stop word: the incomplete reason when the reply names one, else its status, each as stop_word() reads it."""
+def responses_stop(
+    reply: dict[str, object], *, needles: Needles | None, credentials: frozenset[str]
+) -> StopReason | None:
+    """The Responses API's stop word: the incomplete reason when the reply names one, else its status, each as stop_word() reads it under the needles and the credentials."""
 
     details = reply.get("incomplete_details")
     if isinstance(details, dict):
-        reason = stop_word(details.get("reason"))
+        reason = stop_word(
+            details.get("reason"), needles=needles, credentials=credentials
+        )
         if reason is not None:
             return reason
 
-    return stop_word(reply.get("status"))
+    return stop_word(reply.get("status"), needles=needles, credentials=credentials)
 
 
-def chat_reply(reply: object) -> Reply:
-    """The reply read off the chat completion's envelope: a first choice whose content and refusal are text or absent, its function tool calls or none, its finish_reason as the stop word, a model name, and the usage.
+def chat_reply(
+    reply: object, *, needles: Needles | None, credentials: frozenset[str]
+) -> Reply:
+    """The reply read off the chat completion's envelope: a first choice whose content and refusal are text or absent, its function tool calls or none, its finish_reason as the stop word under the needles and the credentials, a model name, and the usage.
 
     An empty refusal is none, so the content beside it stands.
 
@@ -1009,7 +1069,9 @@ def chat_reply(reply: object) -> Reply:
     content = message.get("content")
     refusal = message.get("refusal")
     model = response.get("model")
-    stop = stop_word(choices[0].get("finish_reason"))
+    stop = stop_word(
+        choices[0].get("finish_reason"), needles=needles, credentials=credentials
+    )
     calls = message.get("tool_calls")
     if calls is None:
         calls = []
@@ -1097,7 +1159,9 @@ def function_calls(response: Response) -> tuple[ReplyCall, ...]:
     return tuple(calls)
 
 
-def responses_reply(reply: object) -> Reply:
+def responses_reply(
+    reply: object, *, needles: Needles | None, credentials: frozenset[str]
+) -> Reply:
     """The reply read off the Responses API's envelope through the SDK's own type: its output_text, the refusal parts beside it, its function_call items, its status or incomplete reason as the stop word, a model name, and the usage under the API's names.
 
     The SDK builds its Response without validating it, as its client does, so an output it cannot
@@ -1133,12 +1197,18 @@ def responses_reply(reply: object) -> Reply:
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         calls=calls,
-        stop=responses_stop(reply),
+        stop=responses_stop(reply, needles=needles, credentials=credentials),
     )
 
 
-def reply_of(response: httpx2.Response, api: Api) -> Reply:
-    """The route's reply: the body read through the house loader on either API, then its envelope by the API, the one reading whose text every caller parses its own way.
+def reply_of(
+    response: httpx2.Response,
+    api: Api,
+    *,
+    needles: Needles | None,
+    credentials: frozenset[str],
+) -> Reply:
+    """The route's reply: the body read through the house loader on either API, then its envelope by the API, its stop word held to the needles and the configured credentials, the one reading whose text every caller parses its own way.
 
     Raises:
         UnusableReplyError: the body is empty, not JSON or past the bounds, or the reply is outside its API's shape, by its kind.
@@ -1147,9 +1217,9 @@ def reply_of(response: httpx2.Response, api: Api) -> Reply:
     reply = loaded(response)
     match api:
         case "chat":
-            return chat_reply(reply)
+            return chat_reply(reply, needles=needles, credentials=credentials)
         case "responses":
-            return responses_reply(reply)
+            return responses_reply(reply, needles=needles, credentials=credentials)
         case _:
             assert_never(api)
 
@@ -1165,7 +1235,7 @@ def failed_words(outcome: Failed) -> str:
 
 
 def no_text_words(reply: Reply) -> str:
-    """NO_TEXT with what the reply held in the text's place, fixed words with figures: its stop word or none, and the block kinds, the tool calls counted and a refusal named, never their text."""
+    """NO_TEXT with what the reply held in the text's place, fixed words with figures: its stop word, withheld where it met a credential or a needle, or none, and the block kinds, the tool calls counted and a refusal named, never their text."""
 
     stop = "no stop word" if reply.stop is None else f"stop {reply.stop}"
     kinds = []

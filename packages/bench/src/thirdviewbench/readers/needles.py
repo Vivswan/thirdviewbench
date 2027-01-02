@@ -186,6 +186,33 @@ class Needles:
         return None
 
 
+@dataclass(frozen=True)
+class Met:
+    """What a text was met carrying, in the words every place says it by: `the needle <kind> <id>`, or `the endpoint's credential`; never the value, never a variable's name."""
+
+    words: str
+
+
+def met(text: str, needles: Needles | None, credentials: Collection[str]) -> Met | None:
+    """The first thing `text` carries, a configured credential before a needle: a credential's value or its variable's name in any reading of the text, else the first needle entry met; None when it carries none, and under no needles none but a credential.
+
+    The one check every kept or printed text passes: a maker's line, a row's strings at the
+    row's maker, a held record's strings at its writer, a printed line at its printer. A
+    credential is matched as written, case and all, as a key is and as its variable's name is
+    spelled; the readings are the text's own forms, not a control-sequence-stripped one.
+    """
+
+    for reading in readings(text):
+        if any(secret in reading for secret in credentials):
+            return Met("the endpoint's credential")
+
+    if needles is None:
+        return None
+    entry = needles.met_in(text)
+
+    return None if entry is None else Met(f"the needle {entry.kind} {entry.id}")
+
+
 def fields_fault(record: dict[object, object]) -> str | None:
     """Why the object has not an entry's fields, in fixed words, None when it has them: the three and no other."""
 

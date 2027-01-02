@@ -16,6 +16,7 @@ the stored row, the row's input names which text went, and a text the strip empt
 """
 
 import hashlib
+import os
 import threading
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -30,6 +31,7 @@ import tiktoken
 from pydantic import BaseModel
 
 from thirdviewbench.arguments import GivenFolder, placed_at
+from thirdviewbench.client import credentials_of
 from thirdviewbench.contracts.embed import Embedding, EmbedRequest, Vector
 from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.root import Input, SessionId
@@ -545,12 +547,14 @@ def filled(source: Relative, root: Path, options: Options) -> Filled:
         calls = 0
         outgoing = Outgoing(batches)
         if batches:
+            credentials = credentials_of(options.endpoints.values(), os.environ)
             posting = Posting(
                 options.model.id,
                 options.endpoints[options.model.endpoint],
                 options.retry,
                 options.clock,
                 options.stop,
+                credentials=credentials,
             )
             answered = options.calls.embed(posting, outgoing, options.window)
             # One record per request in request order, as many as the source handed out: fewer than the batches after a halt.

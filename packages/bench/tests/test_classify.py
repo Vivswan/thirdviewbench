@@ -458,7 +458,14 @@ def test_an_image_that_cannot_be_read_is_refused_by_its_position_and_the_systems
         update={"images": [str(DATA / "dot.png"), missing]}
     )
     route = Route([OK], RESPONSES)
-    posting = Posting(CHAT, ENDPOINT, Retry(), StillClock().clock(), threading.Event())
+    posting = Posting(
+        CHAT,
+        ENDPOINT,
+        Retry(),
+        StillClock().clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
 
     records = classified(client, posting, TEXTS, [TEXT_REQUEST, request], 1)
@@ -914,7 +921,9 @@ def test_a_run_stopped_during_a_wait_leaves_that_request_unanswered_and_keeps_th
 
     route.handle = holding
     clock = StillClock(on_sleep=lambda event: event.set())
-    posting = Posting(CHAT, ENDPOINT, Retry(), clock.clock(), stop)
+    posting = Posting(
+        CHAT, ENDPOINT, Retry(), clock.clock(), stop, credentials=frozenset()
+    )
     client = client_of(ENDPOINT, ENV, route.client())
 
     records = list(classified(client, posting, TEXTS, [held, TEXT_REQUEST], 2))
@@ -960,7 +969,9 @@ def test_a_stop_during_a_call_keeps_that_calls_answer_and_the_source_sends_nothi
 
             yield request
 
-    posting = Posting(CHAT, ENDPOINT, Retry(), StillClock().clock(), stop)
+    posting = Posting(
+        CHAT, ENDPOINT, Retry(), StillClock().clock(), stop, credentials=frozenset()
+    )
     client = client_of(ENDPOINT, ENV, route.client())
 
     records = list(classified(client, posting, TEXTS, until_stopped(), 1))
@@ -979,7 +990,14 @@ def test_two_images_that_cannot_be_read_in_one_window_refuse_the_first_and_leave
 
     missing = [str(tmp_path / "planted-folder" / f"missing-{n}.png") for n in (1, 2)]
     requests = [IMAGE_REQUEST.model_copy(update={"images": [path]}) for path in missing]
-    posting = Posting(CHAT, ENDPOINT, Retry(), StillClock().clock(), threading.Event())
+    posting = Posting(
+        CHAT,
+        ENDPOINT,
+        Retry(),
+        StillClock().clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, Route([OK, OK], RESPONSES).client())
 
     # The refusal's words are kept and the exception dropped: its traceback would hold the window's frame, and with it the calls in flight, past the collection below.

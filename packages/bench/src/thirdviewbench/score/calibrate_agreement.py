@@ -14,7 +14,7 @@ enters no row set and no verdict.
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 
 from thirdviewbench.contracts.calibration_gate import (
     Agreement,
@@ -163,6 +163,7 @@ class Current:
     """
 
     panel: tuple[GroupedModel, ...]
+    _: KW_ONLY
     questions_sha256: str
     prompts_sha256: str
     modality: Modality

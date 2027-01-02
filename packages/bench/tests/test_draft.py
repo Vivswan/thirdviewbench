@@ -514,7 +514,14 @@ def test_requests_go_out_up_to_the_window_at_once_and_the_records_come_back_in_r
 
     route = NamedRoute({"a": [TEXT], "b": [FACTS], "c": [TEXT]})
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
-    posting = Posting(MODEL, ENDPOINT, RETRY, StillClock().clock(), threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        StillClock().clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
 
     records = list(drafted(client, posting, requests, 2))
@@ -656,7 +663,14 @@ def test_a_refusal_with_others_in_flight_drains_the_window_so_every_answer_paid_
     )
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
     still = StillClock()
-    posting = Posting(MODEL, ENDPOINT, RETRY, still.clock(), threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        still.clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
     records: list[object] = []
     drafting = drafted(client, posting, requests, 3)
@@ -807,7 +821,14 @@ def test_a_settled_refusal_halts_the_retries_pending_in_flight_and_keeps_every_a
         until=[sleeping],
     )
     still = StillClock(until_refused)
-    posting = Posting(MODEL, ENDPOINT, RETRY, still.clock(), threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        still.clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
     records: list[object] = []
@@ -830,7 +851,14 @@ def test_a_retry_pending_in_flight_posts_while_no_call_in_the_window_has_refused
 
     route = NamedRoute({"a": [TEXT], "b": [UNAVAILABLE, FACTS], "c": [TEXT]})
     still = StillClock()
-    posting = Posting(MODEL, ENDPOINT, RETRY, still.clock(), threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        still.clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
 
@@ -871,7 +899,14 @@ def test_a_request_not_yet_sent_when_a_refusal_settles_never_leaves_the_client(
     route = NamedRoute(
         {"a": [Canned("message-string.json")], "b": [FACTS], "c": [TEXT]}
     )
-    posting = Posting(MODEL, ENDPOINT, RETRY, StillClock().clock(), threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        StillClock().clock(),
+        threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client(at_the_door))
     requests = [TEXT_REQUEST, FACTS_REQUEST, REASONED_REQUEST]
     records: list[object] = []

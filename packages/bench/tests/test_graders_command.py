@@ -1033,7 +1033,14 @@ def test_a_call_the_runner_hands_up_is_no_answer_and_every_answer_still_arrives(
     options = options_for(tmp_path)
     ask = checklist.asks(a_rendered("sample"), LINES, READER, PRODUCTION.texts)[0]
     stop = threading.Event()
-    posting = Posting("judge-1", ENDPOINTS[GROUP], options.retry, options.clock, stop)
+    posting = Posting(
+        "judge-1",
+        ENDPOINTS[GROUP],
+        options.retry,
+        options.clock,
+        stop,
+        credentials=frozenset(),
+    )
     arrived: list[int] = []
 
     through(
@@ -1096,7 +1103,12 @@ def test_a_worker_outside_the_runs_protocol_is_a_failure_named_by_kind(
         ask = checklist.asks(a_rendered("sample"), LINES, READER, PRODUCTION.texts)[0]
         stop = threading.Event()
         posting = Posting(
-            "judge-1", ENDPOINTS[GROUP], options.retry, options.clock, stop
+            "judge-1",
+            ENDPOINTS[GROUP],
+            options.retry,
+            options.clock,
+            stop,
+            credentials=frozenset(),
         )
         with pytest.raises(GradeError) as failure:
             through(

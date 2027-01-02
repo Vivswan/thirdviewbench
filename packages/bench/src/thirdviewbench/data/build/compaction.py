@@ -115,7 +115,7 @@ class Answer:
 
 @dataclass(frozen=True)
 class NoAnswer:
-    """A request the route answered with nothing usable: why, in fixed words with a figure, the calls made, and the retried ones by kind."""
+    """A request the route answered with nothing usable: why, in fixed words with a figure, plus the provider's first line or the reply's stop word where the route gave one, the calls made, and the retried ones by kind."""
 
     words: str
     attempts: int
@@ -139,7 +139,11 @@ class Continued:
 
 @dataclass(frozen=True)
 class Unfit:
-    """A session held back: why, by stage, checkpoint and position in fixed words, the checkpoints made before it, the text the check refused when one did, the calls made, and the retried ones by kind."""
+    """A session held back: why, the checkpoints made before it, the text the check refused when one did, the calls made, and the retried ones by kind.
+
+    Why is the stage, the checkpoint and the position in fixed words, plus the provider's first
+    line or the reply's stop word for a held route call.
+    """
 
     reason: str
     checkpoints: list[Checkpoint]

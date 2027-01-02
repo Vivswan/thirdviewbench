@@ -199,7 +199,7 @@ async def posted(
 
     send = partial(client.post, ROUTE, body=body, cast_to=httpx2.Response)
 
-    return await with_retries(send, posting)
+    return await with_retries(send, posting=posting)
 
 
 async def replied(

@@ -4,6 +4,7 @@ One request per question, each answer kept the moment the judge's worker writes 
 turn behind a held or lost request, and one vote per answer published whole to votes.jsonl.
 """
 
+import os
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -14,6 +15,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from thirdviewbench.arguments import GivenFolder, PlacedError, scratch_or_out
+from thirdviewbench.client import credentials_of
 from thirdviewbench.contracts.classify import Classification, ClassifyPrompts
 from thirdviewbench.contracts.code import RunCode
 from thirdviewbench.contracts.refusal import RefusalError, first_problem, refuse
@@ -573,8 +575,14 @@ def judged(
         )
 
     stop = threading.Event()
+    credentials = credentials_of(options.endpoints.values(), os.environ)
     posting = Posting(
-        judge.id, options.endpoints[judge.endpoint], options.retry, options.clock, stop
+        judge.id,
+        options.endpoints[judge.endpoint],
+        options.retry,
+        options.clock,
+        stop,
+        credentials=credentials,
     )
     through(
         options,

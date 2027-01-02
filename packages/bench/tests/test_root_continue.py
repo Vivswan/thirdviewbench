@@ -150,6 +150,7 @@ TIER_OF_TIER = {**TIER_DOCUMENT, "tokenizer": "words", "seed": 7}
 # The name and the email among the needles the house's tests plant, as a route's error line may carry one, and how a line carrying each is said.
 PLANTED_NAME = PLANTED["name"]
 PLANTED_EMAIL = PLANTED["email"]
+PLANTED_HANDLE = PLANTED["handle"]
 NEEDLE_SAID = f"a line carrying the needle name {needle_id('name', PLANTED_NAME)}"
 EMAIL_SAID = f"a line carrying the needle email {needle_id('email', PLANTED_EMAIL)}"
 
@@ -295,8 +296,9 @@ def options_of(
     work: Path,
     compactors: Sequence[Compactor] = COMPACTORS,
     reviewers: Sequence[GroupedModel] | None = None,
+    credentials: frozenset[str] = frozenset(),
 ) -> ContinueOptions:
-    """The fill's options over the scratch tier with the stand-in's asker, both groups and the reviewers the compactors unless given."""
+    """The fill's options over the scratch tier with the stand-in's asker, both groups, the reviewers the compactors unless given, and no configured credential unless given."""
 
     return ContinueOptions(
         root=tier,
@@ -306,6 +308,7 @@ def options_of(
         prompts=read_set(prompts, ContinuePrompts),
         work=GivenFolder(Given(str(work)), work),
         calls=ContinueCalls(asker=stand_in.asker),
+        credentials=credentials,
     )
 
 
@@ -390,6 +393,7 @@ def routed_asker(route: Route) -> Asker:
         clock: Clock,
         stop: threading.Event,
         needles: Needles | None,
+        credentials: frozenset[str],
     ) -> AsyncGenerator[Ask]:
         client = client_of(ENDPOINT, {KEY_VARIABLE: TOKEN}, http_client=route.client())
 
@@ -397,7 +401,13 @@ def routed_asker(route: Route) -> Asker:
             model: GroupedModel, messages: Sequence[ChatCompletionMessageParam]
         ) -> fill.Answer | fill.NoAnswer:
             posting = Posting(
-                model.id, endpoints[model.endpoint], retry, clock, stop, needles
+                model.id,
+                endpoints[model.endpoint],
+                retry,
+                clock,
+                stop,
+                needles,
+                credentials=credentials,
             )
             return await asked(client, posting, messages)
 
@@ -1780,6 +1790,7 @@ def test_the_real_ask_posts_the_messages_and_reads_the_reply_or_its_lack(
         RETRY.__class__(retries=0, uniform=RETRY.uniform),
         StillClock().clock(),
         threading.Event(),
+        credentials=frozenset(),
     )
 
     async def three() -> list[object]:
@@ -1864,6 +1875,7 @@ def test_a_request_carries_the_messages_with_words_or_a_tool_call_on_either_rout
                 Retry(retries=0, uniform=TOP),
                 StillClock().clock(),
                 threading.Event(),
+                credentials=frozenset(),
             )
             try:
                 await chat.posted(
@@ -1925,8 +1937,9 @@ def asked_over(
     count: int = 1,
     endpoint: Endpoint = ENDPOINT,
     needles: Needles | None = None,
+    credentials: frozenset[str] = frozenset(),
 ) -> list[fill.NoAnswer]:
-    """`asked` over the route's answers in order, one request per answer on one client, under no retries and the needles given: every answer the lack of one, which these pins plant."""
+    """`asked` over the route's answers in order, one request per answer on one client, under no retries, the needles and the credentials given: every answer the lack of one, which these pins plant."""
 
     client = client_of(endpoint, {KEY_VARIABLE: TOKEN}, http_client=route.client())
     posting = Posting(
@@ -1936,6 +1949,7 @@ def asked_over(
         StillClock().clock(),
         threading.Event(),
         needles,
+        credentials=credentials,
     )
     messages = [ChatCompletionUserMessageParam(role="user", content="Fix the pager.")]
 
@@ -2187,6 +2201,7 @@ def test_a_held_record_and_the_problem_line_carry_the_routes_first_line(
         parallel=1,
         calls=ContinueCalls(asker=routed_asker(route)),
         needles=read_needles(needle_file(tmp_path), STORE_KINDS),
+        credentials=frozenset(),
     )
 
     filled = continue_tier(options)

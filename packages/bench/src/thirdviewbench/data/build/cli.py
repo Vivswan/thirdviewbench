@@ -7,9 +7,10 @@
 """
 
 import argparse
+import os
 import re
 import sys
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -40,6 +41,7 @@ from thirdviewbench.arguments import (
     placed_at,
     refusal,
 )
+from thirdviewbench.client import credentials_of
 from thirdviewbench.code import CodeError
 from thirdviewbench.contracts.build import BuildReport, CheckReport
 from thirdviewbench.contracts.continuations import ContinuePrompts
@@ -66,6 +68,7 @@ from thirdviewbench.data.build.compaction import Compactor
 from thirdviewbench.data.build.continuations import (
     DEFAULT_PARALLEL,
     ContinueOptions,
+    clean_line,
     continue_tier,
 )
 from thirdviewbench.data.build.draft.cli import add_draft
@@ -106,20 +109,29 @@ def line_err(text: str) -> None:
     print(one_line(text), file=sys.stderr)
 
 
-def end_on_problems(problems: list[str], where: str) -> None:
-    """Each problem on its own stderr line and the count last, every line through line_err, then exit 1; nothing at all when there is none.
+def as_is(line: str) -> str:
+    """A line printed as the command words it, the printer of every command but the one with a check of its own."""
+
+    return line
+
+
+def end_on_problems(
+    problems: list[str], where: str, *, said: Callable[[str], str] = as_is
+) -> None:
+    """Each problem on its own stderr line and the count last, every line through `said` then line_err, then exit 1; nothing at all when there is none.
 
     Args:
         problems: one line each, as the command words them.
         where: what the count closes with after "problem(s)": under a tier.
+        said: the command's printer, what every line passes before it is printed; the line as it is for every command but root continue, whose lines pass its check.
     """
 
     if not problems:
         return
 
     for problem in problems:
-        line_err(problem)
-    line_err(f"{len(problems)} problem(s) {where}")
+        line_err(said(problem))
+    line_err(said(f"{len(problems)} problem(s) {where}"))
     raise SystemExit(1)
 
 
@@ -523,11 +535,24 @@ def run_root_continue(args: argparse.Namespace) -> None:
     """Fill the continuations file of every source under args.root through the two stages, and print the run: one line per source on stdout, tier.yaml's line last, one line per problem on stderr with the count last, exit 1 on any.
 
     A source's line carries its retried calls by kind and the landed rows the re-judge held,
-    each clause only when its count is above zero.
+    each clause only when its count is above zero. The configured credentials are read once
+    here, from the groups' flags and this process's environment, for the asker's clients and
+    for the check every record and every printed line pass. The one printer: every line this
+    command prints, a source's, the tier file's, a problem, the count and a refusal's, passes
+    printed(), clean_line() over the needles and the credentials as far as they were read when
+    the line is printed.
     """
 
     compactors: list[Compactor] = args.compactors
+    needles: Needles | None = None
+    credentials: frozenset[str] = frozenset()
+
+    def printed(line: str) -> str:
+        return clean_line(line, needles, credentials)
+
     try:
+        needles = pointed_needles(args.command)
+        credentials = credentials_of(args.endpoints.values(), os.environ)
         options = ContinueOptions(
             root=args.root,
             compactors=compactors,
@@ -540,28 +565,31 @@ def run_root_continue(args: argparse.Namespace) -> None:
             retry=Retry(
                 retries=args.retries, backoff=args.backoff, cap=args.backoff_cap
             ),
-            needles=pointed_needles(args.command),
+            needles=needles,
+            credentials=credentials,
         )
         filled = continue_tier(options)
     except OSError as failure:
-        line_err(f"root continue: {os_words(failure)}")
+        line_err(printed(f"root continue: {os_words(failure)}"))
         raise SystemExit(1) from failure
     except ValueError as error:
-        line_err(f"root continue: {error}")
+        line_err(printed(f"root continue: {error}"))
         raise SystemExit(1) from error
 
     for outcome in filled.outcomes:
         line_out(
-            f"{outcome.source}: {outcome.sessions} session(s), {outcome.kept} kept, "
-            f"{outcome.landed} landed, {outcome.held} held, {outcome.calls} call(s)"
-            f"{retried_clause(outcome.retried_by_kind)}"
-            f"{rejudged_clause(outcome.rejudged)}"
+            printed(
+                f"{outcome.source}: {outcome.sessions} session(s), {outcome.kept} kept, "
+                f"{outcome.landed} landed, {outcome.held} held, {outcome.calls} call(s)"
+                f"{retried_clause(outcome.retried_by_kind)}"
+                f"{rejudged_clause(outcome.rejudged)}"
+            )
         )
     pinned = "pinned" if filled.pinned else "unchanged"
-    line_out(f"{TIER_FILE}: continuations {pinned}")
+    line_out(printed(f"{TIER_FILE}: continuations {pinned}"))
 
     problems = [problem for outcome in filled.outcomes for problem in outcome.problems]
-    end_on_problems(problems, f"under {args.root.given}")
+    end_on_problems(problems, f"under {args.root.given}", said=printed)
 
 
 def add_root(commands: Commands) -> None:
@@ -772,11 +800,16 @@ def add_root(commands: Commands) -> None:
         "stage once; a second failure, a fact of the session's trajectory the text states and its input does "
         "not, or a reply the route did not give, holds the session: no row, and its record under --work. "
         "The record's reason carries the route's own error line for a status the retries leave alone, its "
-        f"first line cut at {SAID_WIDTH} characters and scrubbed through the needle file {NEEDLE_FILE} names, "
-        "and a reply with no text its stop word and block kinds. A row whose text carries a needle of that "
-        "file holds the session too, said by the row's field and the needle's kind and id; a rerun re-judges "
-        "every landed row against the file before its new work, and a row carrying one leaves the table for "
-        f"its session to be continued again. {NEEDLE_FILE} unset or empty names no file: no scrub, no gate."
+        f"first line cut at {SAID_WIDTH} characters and held to the needle file {NEEDLE_FILE} names and to the "
+        "endpoint groups' configured credentials, and a reply with no text its stop word, held the same, and "
+        "block kinds. A row whose text carries a needle of that file or a configured credential holds the "
+        "session too, said by the row's field and what it carries, the needle's kind and id or the endpoint's "
+        "credential, never the text; a header value counts as a credential when it is token-shaped, sixteen "
+        "characters or more, and the key value and the two variables' names always do; a rerun re-judges every "
+        "landed row against the file and the credentials before its new work, "
+        "and a row carrying one leaves the table for its session to be continued again. Every held record and "
+        f"every printed line pass the same check. {NEEDLE_FILE} unset or empty names no file: no needle gate; the "
+        "credentials gate every run."
     )
     continue_action.add_argument(
         "root",

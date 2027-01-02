@@ -8,8 +8,9 @@ transport.
 """
 
 import logging
+import re
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 
 import httpx2
@@ -98,6 +99,41 @@ def headers_of_variable(flag: str, text: str) -> dict[str, str]:
         )
 
     return parsed
+
+
+# The shape of a header value that is a secret: a run of sixteen or more token characters, as a bearer token, a session key or a JWT is spelled; a shorter value is a language tag, a content type or a name.
+TOKEN_RUN = re.compile(r"[A-Za-z0-9._~+-]{16,}")
+
+
+def credentials_of(
+    endpoints: Iterable[Endpoint], env: Mapping[str, str]
+) -> frozenset[str]:
+    """Every configured credential the clients of `endpoints` send, by value and by the variable's name, so a text the route wrote can be held against them; never logged and never in a record.
+
+    Each group's key value and the names of its two variables, which a gateway's message can
+    spell as readily as a value, are credentials whatever their shape. A header VALUE is a
+    credential when it is token-shaped: a run of sixteen or more letters, digits or the
+    characters `._~+-` (a bearer token, a session key, a JWT), each such run of the value; a
+    shorter value, a language tag, a content type, a tenant name, is no secret, and a text
+    carrying it is ordinary, so it is not matched. All are read through the readers client_of()
+    reads them with.
+
+    Raises:
+        ValueError: as client_of() raises for a variable that is unset or empty or a headers variable outside its shape, naming the flag and the variable, never a value.
+    """
+
+    values: set[str] = set()
+    for endpoint in endpoints:
+        values.add(endpoint.api_key_env)
+        values.add(variable(API_KEY_ENV_FLAG, endpoint.api_key_env, env))
+        if endpoint.headers_env is not None:
+            values.add(endpoint.headers_env)
+            text = variable(HEADERS_ENV_FLAG, endpoint.headers_env, env)
+            headers = headers_of_variable(HEADERS_ENV_FLAG, text)
+            for value in headers.values():
+                values.update(TOKEN_RUN.findall(value))
+
+    return frozenset(values)
 
 
 def client_of(

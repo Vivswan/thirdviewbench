@@ -198,7 +198,14 @@ def exchanged(
 
     route = Route(list(answers), RESPONSES)
     still = StillClock()
-    posting = Posting(MODEL, ENDPOINT, RETRY, still.clock(), stop or threading.Event())
+    posting = Posting(
+        MODEL,
+        ENDPOINT,
+        RETRY,
+        still.clock(),
+        stop or threading.Event(),
+        credentials=frozenset(),
+    )
     client = client_of(ENDPOINT, ENV, route.client())
 
     records = list(embedded(client, posting, requests, window))
@@ -440,7 +447,12 @@ def test_requests_go_out_up_to_the_window_at_once_and_the_records_come_back_in_r
     for window in (2, 1):
         route = DelayedRoute()
         posting = Posting(
-            MODEL, ENDPOINT, RETRY, StillClock().clock(), threading.Event()
+            MODEL,
+            ENDPOINT,
+            RETRY,
+            StillClock().clock(),
+            threading.Event(),
+            credentials=frozenset(),
         )
         client = client_of(ENDPOINT, ENV, route.client())
 

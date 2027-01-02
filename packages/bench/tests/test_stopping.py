@@ -1234,8 +1234,9 @@ def test_a_stop_inside_one_of_root_continues_calls_in_flight_ends_the_run_on_one
     """A stop that lands inside one of root continue's calls in flight, another still pending under the same gather, must end the run on "root continue: interrupted" alone with the signal's exit.
 
     The fill's asker is the stop pins': its first call held, its second sending the signal from
-    its own frame. The command runs in a child, as every command-level stop pin's does: main()'s
-    end at once marks its process's worker registry for good, and in the test process that mark
+    its own frame. The command runs in a child, as the command-level stop pins of the non-drained
+    exit arm do, while the two drained stop pins run in process safely: on this arm main()'s end
+    at once marks its process's worker registry for good, and in the test process that mark
     would terminate every sessions worker a later test starts. A task asyncio logs in the child
     reaches stderr as a second line.
     """

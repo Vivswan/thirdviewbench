@@ -9,15 +9,22 @@ among --compactors, else one dealt to it by the tier's seed, and under a reviewe
 family among --reviewers, else the compactor itself. A session the stages hold back lands no row:
 its reason and what was made go under the work folder as <work>/<tier>/<source>/<session>.json,
 the file removed once the session lands, and a reason carrying the route's own error line has it
-scrubbed through the needles the options name. The same needles gate the table: every string of
-a row is read for one at the row's maker, and every landed row is read again before a run's new
-work, a row carrying one leaving the table and its session held, so a text the pack's scan
-would stop never reaches the file; and they gate the work folder, where every held record is
-written through one writer that keeps no text carrying one, whatever held the session, and
-which is settled whole after every source is in: the records of the held hashes absent from
-the tables and no other, a source the tier no longer lists included, a source the run did not
-read left alone. Under no needles the fill writes as it reads. tier.yaml gains the continuation
-spec the prompts file makes, once every source is filled, so root check holds every row to it.
+scrubbed through the needles the options name and the configured credentials. The same needles
+and credentials gate the table: every string of a row is read for one at the row's maker, and
+every landed row is read again before a run's new work, a row carrying one leaving the table and
+its session held, so a text the pack's scan would stop never reaches the file; they gate the
+work folder, where every held record is written through one writer that keeps no text carrying
+one, whatever held the session, and which is settled whole after every source is in: the records
+of the held hashes absent from the tables and no other, a source the tier no longer lists
+included, a source the run did not read left alone; and they gate the command's lines, each
+printed through the same check. The guarantee is the boundary's: no held record, no row and no
+printed line carries a configured credential or a needle of the run's file, because the one
+writer, the one row maker and the one printer check every string with met(), whatever produced
+the text; how a text was made is no part of it. A credential is matched as written, case and
+all, as a key is; a text that hides one inside a control sequence or in a decomposed Unicode
+form is a construction no ordinary run produces and is outside this check, recorded. Under no
+needles the fill reads for the credentials alone. tier.yaml gains the continuation spec the
+prompts file makes, once every source is filled, so root check holds every row to it.
 """
 
 import asyncio
@@ -27,7 +34,7 @@ import re
 import threading
 from collections.abc import AsyncGenerator, Callable, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
 from pathlib import Path
 from types import FrameType
 from typing import NoReturn
@@ -108,7 +115,7 @@ from thirdviewbench.data.store import (
 )
 from thirdviewbench.pack.leaks import strings_in
 from thirdviewbench.readers.json_text import dumps
-from thirdviewbench.readers.needles import Needles
+from thirdviewbench.readers.needles import Needles, met
 from thirdviewbench.readers.question_sets import SetSource
 from thirdviewbench.readers.strict_yaml import parsed
 from thirdviewbench.readers.unread import is_folder_at, is_there
@@ -133,15 +140,15 @@ STALE_PROMPT = "prompt_sha256 is not the tier file's for its style"
 STALE_REVIEWER_PROMPT = "reviewer_prompt_sha256 is not the tier file's"
 STALE_FACTS = "facts_sha256 is not the hash over its trajectory's facts"
 
-# How a string of a row that carries a needle is said after its place, the pack's scan's words for the same hit: the kind and the id, never the value.
-CARRIES = "carries the needle"
+# How a string that carries something is said after its place, then met()'s words for what it carries: the needle's kind and id, or the endpoint's credential, never the value.
+CARRIES = "carries"
 
 # The stem of a held record's file, the session's hash: what the settlement removes under the work folder, never another file.
 RECORD_NAME = re.compile(rf"^{SHA256_HEX}$")
 
-# What opens an asker for one run: every group's client made from the flags and this process's environment, the needles a line kept of the route's is scrubbed through, closed with the run; the fill's, or a test's stand-in.
+# What opens an asker for one run: every group's client made from the flags and this process's environment, the needles and the configured credentials a line kept of the route's is held to, closed with the run; the fill's, or a test's stand-in.
 type Asker = Callable[
-    [Endpoints, Retry, Clock, threading.Event, Needles | None],
+    [Endpoints, Retry, Clock, threading.Event, Needles | None, frozenset[str]],
     AbstractAsyncContextManager[Ask],
 ]
 
@@ -151,7 +158,11 @@ async def asked(
     posting: Posting,
     messages: Sequence[ChatCompletionMessageParam],
 ) -> Answer | NoAnswer:
-    """One request posted on the group's API under the retry settings: the reply's text, or why there is none in fixed words with the figure, the calls made and the retried ones by kind beside either.
+    """One request posted on the group's API under the retry settings: the reply's text, or why there is none, the calls made and the retried ones by kind beside either.
+
+    Why there is none is fixed words with the figure, plus the provider's first line for a failed
+    status and the reply's stop word for one with no text, each held to the needles and the
+    configured credentials in the posting seam.
 
     A reply outside its API's shape, one with no text or a refusal in the text's place, and a
     failure or hold the route answered, each make no answer; the reading's own faults past its
@@ -177,7 +188,12 @@ async def asked(
         )
 
     try:
-        reply = reply_of(outcome.reply, posting.endpoint.api)
+        reply = reply_of(
+            outcome.reply,
+            posting.endpoint.api,
+            needles=posting.needles,
+            credentials=posting.credentials,
+        )
     except UnusableReplyError as unusable:
         return NoAnswer(unusable.words, outcome.attempts, outcome.retried_by_kind)
     except (RefusalError, *READING_FAULTS):
@@ -196,8 +212,12 @@ async def chat_asker(
     clock: Clock,
     stop: threading.Event,
     needles: Needles | None,
+    credentials: frozenset[str],
 ) -> AsyncGenerator[Ask]:
-    """The run's asker: one client per group, made from its flags and this process's environment before the first call, each request posted on the model's group under the retry settings and the needles, and every client closed with the run.
+    """The run's asker: one client per group, made from its flags and this process's environment before the first call, each request posted on the model's group, and every client closed with the run.
+
+    A request is posted under the retry settings, the needles and the configured credentials the
+    clients send, the set the command read once from the same flags and environment.
 
     Raises:
         ValueError: a group's flags cannot be posted under, as client_of() refuses them, before any request.
@@ -211,7 +231,13 @@ async def chat_asker(
         model: GroupedModel, messages: Sequence[ChatCompletionMessageParam]
     ) -> Answer | NoAnswer:
         posting = Posting(
-            model.id, endpoints[model.endpoint], retry, clock, stop, needles
+            model.id,
+            endpoints[model.endpoint],
+            retry,
+            clock,
+            stop,
+            needles,
+            credentials=credentials,
         )
         return await asked(clients[model.endpoint], posting, messages)
 
@@ -231,12 +257,13 @@ class ContinueCalls:
 
 @dataclass(frozen=True)
 class ContinueOptions:
-    """One fill's command line, with what no flag sets: the asker a test replaces, the clock, the stop and the needles.
+    """One fill's command line, with what no flag sets: the asker a test replaces, the clock, the stop, the needles and the configured credentials.
 
-    The needles are what a held reason's route line is scrubbed through and what every string of
-    a row is held to, at its maker and again over the landed rows on each run; none without a
-    file, which gates nothing. The compactors, the endpoint groups and the prompts file have no
-    default.
+    The needles and the credentials are what a held reason's route line is scrubbed through and
+    what every string of a row, of a held record and of a printed line is held to; the needles
+    none without a file, which gates nothing; the credentials the set credentials_of() reads
+    from the groups' flags and the environment, given at every construction. The compactors,
+    the endpoint groups and the prompts file have no default.
     """
 
     root: GivenFolder
@@ -251,6 +278,8 @@ class ContinueOptions:
     clock: Clock = field(default_factory=Clock)
     stop: threading.Event = field(default_factory=threading.Event)
     needles: Needles | None = None
+    _: KW_ONLY
+    credentials: frozenset[str]
 
     def __post_init__(self) -> None:
         """Refuse a model on no group named, so no fill starts outside the groups, and a parallel under one session."""
@@ -482,30 +511,27 @@ def row_of(
     )
 
 
-def needle_hold(row: ContinuationRow, needles: Needles | None) -> Unfit | None:
-    """The session held for the first string of the row that carries a needle, no call counted; None when no string carries one, and under no needles.
+def carried_hold(
+    row: ContinuationRow, needles: Needles | None, credentials: frozenset[str]
+) -> Unfit | None:
+    """The session held for the first string of the row that carries a configured credential or a needle, no call counted; None when no string carries one.
 
-    The reason is the renderer's place over the row's contract, then the entry's kind and id;
-    the hold carries the row's checkpoints, which the record's writer cuts to the clean ones,
-    and no text. Every string of the row's JSON form is read, walked as the pack's scan walks a
-    record and placed as it places a hit, so the same hit is said by the same line there and a
-    field the row gains tomorrow is read with no change here.
+    The reason is the renderer's place over the row's contract, then met()'s words for what it
+    carries; the hold carries the row's checkpoints, which the record's writer cuts to the clean
+    ones, and no text. Every string of the row's JSON form is read, walked as the pack's scan
+    walks a record and placed as it places a hit, so the same hit is said by the same line there
+    and a field the row gains tomorrow is read with no change here.
     """
-
-    if needles is None:
-        return None
 
     document = row.model_dump(mode="json")
     for loc, text in strings_in(document):
-        entry = needles.met_in(text)
-        if entry is None:
+        hit = met(text, needles, credentials)
+        if hit is None:
             continue
 
         where = located(loc, document, ContinuationRow, None).line
 
-        return Unfit(
-            f"{where}: {CARRIES} {entry.kind} {entry.id}", row.checkpoints, None, 0, {}
-        )
+        return Unfit(f"{where}: {CARRIES} {hit.words}", row.checkpoints, None, 0, {})
 
     return None
 
@@ -517,12 +543,12 @@ def row_or_unfit(
     facts: Facts,
     made: Continued,
     needles: Needles | None,
+    credentials: frozenset[str],
 ) -> ContinuationRow | Unfit:
-    """The continued session's row, or the session held back: its checkpoints together outside the row's contract, by the contract's place and kind, or a string of the row carrying a needle, by its place, kind and id.
+    """The continued session's row, or the session held back: its checkpoints together outside the row's contract, by the contract's place and kind, or a string of the row carrying a credential or a needle, by its place and met()'s words.
 
-    The one maker of a row the table takes, so every string a row stores passes the needle
-    check here, the calls the session made beside the hold; one session's fault costs that
-    session alone.
+    The one maker of a row the table takes, so every string a row stores passes the check here,
+    the calls the session made beside the hold; one session's fault costs that session alone.
     """
 
     try:
@@ -536,7 +562,7 @@ def row_or_unfit(
             made.retried_by_kind,
         )
 
-    held = needle_hold(row, needles)
+    held = carried_hold(row, needles, credentials)
     if held is None:
         return row
 
@@ -561,30 +587,32 @@ def held_record(
 
 
 def clean_record(
-    held: HeldContinuation, needles: Needles | None, at: RowPlace
+    held: HeldContinuation,
+    *,
+    needles: Needles | None,
+    credentials: frozenset[str],
+    at: RowPlace,
 ) -> HeldContinuation:
-    """The record as the work folder may hold it: its checkpoints cut before the first whose strings carry a needle, its refused text None when it carries one; the record as given under no needles.
+    """The record as the work folder may hold it: its checkpoints cut before the first whose strings carry a configured credential or a needle, its refused text None when it carries one.
 
-    Every string of the record's JSON form is read through the pack's walk, so the record that
-    leaves holds no needle in any text by construction, whatever route held the session. The
-    record's identity and reason name the operator's own flags and folders and the fill's fixed
-    words, so a needle there is the needle file contradicting the run, refused at the row's place
-    by position: the source's name is one of those values, and the place never carries what the
-    refusal reports.
+    Every string of the record's JSON form is read through the pack's walk and met(), so the
+    record that leaves holds no credential and no needle in any text by construction, whatever
+    route held the session and whatever made the text. The record's identity and reason name the
+    operator's own flags and folders and the fill's fixed words, with a route's line already held
+    to the same check, so a hit there is the needle file or the credentials contradicting the
+    run, refused at the row's place by position: the source's name is one of those values, and
+    the place never carries what the refusal reports.
 
     Raises:
-        ValueError: a string outside the texts carries a needle, by the row's place by position, the needle's kind and id and the renderer's place, never a value; nothing is written.
+        ValueError: a string outside the texts carries a credential or a needle, by the row's place by position, met()'s words and the renderer's place, never a value; nothing is written.
     """
-
-    if needles is None:
-        return held
 
     document = held.model_dump(mode="json")
     cut = len(held.checkpoints)
     rejected = held.rejected
     for loc, text in strings_in(document):
-        entry = needles.met_in(text)
-        if entry is None:
+        hit = met(text, needles, credentials)
+        if hit is None:
             continue
 
         match loc:
@@ -595,7 +623,7 @@ def clean_record(
             case _:
                 where = located(loc, document, HeldContinuation, None).line
                 raise ValueError(
-                    f"{at.by_position()}: the held record {CARRIES} {entry.kind} {entry.id} at {where}"
+                    f"{at.by_position()}: the held record {CARRIES} {hit.words} at {where}"
                 )
 
     return held.model_copy(
@@ -609,20 +637,46 @@ def held_written(
     given: Given,
     held: HeldContinuation,
     needles: Needles | None,
+    credentials: frozenset[str],
 ) -> None:
     """The held record written at `record` under the work folder, as clean_record() leaves it, its folders made, the write said at the row under the work folder as the operator gave it.
 
-    The one writer of a held record, so every text a record keeps passed the needle check here.
+    The one writer of a held record, so every text a record keeps passed the check here.
 
     Raises:
-        ValueError: the record's identity carries a needle, as clean_record() refuses it.
+        ValueError: the record's identity carries a credential or a needle, as clean_record() refuses it.
         OSError: the record cannot be written, said at the row under `given`.
     """
 
-    clean = clean_record(held, needles, at)
+    clean = clean_record(held, needles=needles, credentials=credentials, at=at)
     with placed_at(f"{at.by_name()} under {given}"):
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(clean.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
+def clean_line(line: str, needles: Needles | None, credentials: frozenset[str]) -> str:
+    """The line as the command prints it: itself when no reading of it carries a configured credential or a needle; else its place, the words before the first `: ` when those carry none, and met()'s words for what it carries, never the text.
+
+    The one printer's check, over every line of the run: a source's line, the tier file's and
+    each problem. A problem is a held reason or a gate's own words, each held to this check
+    already, so a hit here is the needle file or the credentials contradicting the run's own
+    names. The replacement passes the same check before it is printed, and when even it
+    carries one, a credential spelled like the fill's own words, the line is `a line withheld`
+    and nothing else, so no fixed wording of this check can print what it withholds.
+    """
+
+    hit = met(line, needles, credentials)
+    if hit is None:
+        return line
+
+    place, _, _ = line.partition(": ")
+    replacement = f"a line withheld, it {CARRIES} {hit.words}"
+    if met(place, needles, credentials) is None:
+        replacement = f"{place}: {replacement}"
+    if met(replacement, needles, credentials) is not None:
+        return "a line withheld"
+
+    return replacement
 
 
 def work_settled(
@@ -631,6 +685,7 @@ def work_settled(
     outcomes: Sequence[SourceFill],
     needles: Needles | None,
     given: Given,
+    credentials: frozenset[str],
 ) -> None:
     """The tier's work folder after the run: the records of the held hashes absent from the tables, and no other, whatever a hash or a source went through.
 
@@ -638,7 +693,8 @@ def work_settled(
     source the run read whose hash its fill does not want, is removed; a source the run did not
     read, with no sessions file or a table the reader refused, keeps its records, the one
     exception, since the run knows nothing of its held hashes; every wanted record is written
-    through the needle-cut writer, said at its attempt. One rule over the listing, the fills'
+    through the one writer, cut to the texts carrying no credential and no needle, said at its
+    row. One rule over the listing, the fills'
     final rows and their held sets, so no path through a run leaves a record a table contradicts.
 
     The tier's folder under the work folder is addressed by the root's name and never said by
@@ -647,7 +703,7 @@ def work_settled(
     at its row under the same.
 
     Raises:
-        ValueError: a record's identity carries a needle, as clean_record() refuses it.
+        ValueError: a record's identity carries a credential or a needle, as clean_record() refuses it.
         OSError: a record cannot be removed, said at the work folder, or written, said at its row.
     """
 
@@ -672,7 +728,14 @@ def work_settled(
 
     for name, records in wanted.items():
         for digest, (at, record) in records.items():
-            held_written(folder / name / f"{digest}.json", at, given, record, needles)
+            held_written(
+                folder / name / f"{digest}.json",
+                at,
+                given,
+                record,
+                needles,
+                credentials,
+            )
 
 
 def rejudged(
@@ -681,9 +744,10 @@ def rejudged(
     sessions: Sequence[SessionRow],
     rows: Sequence[ContinuationRow],
     needles: Needles | None,
+    credentials: frozenset[str],
     problems: list[str],
 ) -> list[str]:
-    """Every landed row of a session in the table re-judged against the run's needles before the new work: the session of each row that carries one, in row order; empty under no needles.
+    """Every landed row of a session in the table re-judged against the run's needles and credentials before the new work: the session of each row that carries one, in row order.
 
     A hit is said at the table's own row, so the row leaves the rewrite and the fill continues
     the session again, whose outcome settles its record. A row of a session the table no longer
@@ -696,7 +760,7 @@ def rejudged(
         if row.session_sha256 not in in_table:
             continue
 
-        unfit = needle_hold(row, needles)
+        unfit = carried_hold(row, needles, credentials)
         if unfit is None:
             continue
 
@@ -762,7 +826,7 @@ async def filled(
     counter: Callable[[Sequence[str]], list[int]],
     ask: Ask,
 ) -> SourceFill:
-    """One source's fill: every landed row re-judged against the needles, the sessions without a current row continued, the file rewritten whole when the rows to write differ from the rows read, and the records the work folder is to hold handed back.
+    """One source's fill: every landed row re-judged against the needles and the credentials, the sessions without a current row continued, and the file rewritten whole when the rows to write differ from the rows read.
 
     The rows to write are the current rows and the new ones, one per session hash in the
     sessions' order; they differ when one landed, one left for a needle, one lost its session or
@@ -810,6 +874,7 @@ async def filled(
             sessions=sessions,
             rows=rows,
             needles=options.needles,
+            credentials=options.credentials,
             problems=problems,
         )
         by_session = {row.session_sha256: row for row in rows}
@@ -859,6 +924,7 @@ async def filled(
                     facts.get(session.session_sha256, NO_FACTS),
                     outcome,
                     options.needles,
+                    options.credentials,
                 )
             unfit = outcome if isinstance(outcome, Unfit) else row
             if isinstance(unfit, Unfit):
@@ -967,7 +1033,12 @@ async def filled_all(
     """Every source filled in order through one asker, opened for the run and closed with it."""
 
     async with options.calls.asker(
-        options.endpoints, options.retry, options.clock, options.stop, options.needles
+        options.endpoints,
+        options.retry,
+        options.clock,
+        options.stop,
+        options.needles,
+        options.credentials,
     ) as ask:
         return [
             await filled(
@@ -1032,6 +1103,7 @@ def continue_tier(options: ContinueOptions) -> TierFill:
         outcomes,
         options.needles,
         options.work.given,
+        options.credentials,
     )
     if not any(outcome.kept + outcome.landed for outcome in outcomes):
         return TierFill(outcomes, False)

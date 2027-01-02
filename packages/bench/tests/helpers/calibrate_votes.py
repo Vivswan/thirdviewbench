@@ -297,8 +297,8 @@ def current(
 
     return Current(
         tuple(grouped(judge) for judge in judges),
-        source.sha256,
-        classify_shipped().sha256,
-        modality,
-        AskedNames.of(source.texts),
+        questions_sha256=source.sha256,
+        prompts_sha256=classify_shipped().sha256,
+        modality=modality,
+        asked=AskedNames.of(source.texts),
     )

@@ -299,7 +299,12 @@ async def replied(
         return unanswered_record(request, model, outcome.attempts, failure, None)
 
     try:
-        reply = reply_of(outcome.reply, posting.endpoint.api)
+        reply = reply_of(
+            outcome.reply,
+            posting.endpoint.api,
+            needles=posting.needles,
+            credentials=posting.credentials,
+        )
         got = read(reply, request)
         if isinstance(got, DraftFailure):
             return unanswered_record(request, model, outcome.attempts, got, None)

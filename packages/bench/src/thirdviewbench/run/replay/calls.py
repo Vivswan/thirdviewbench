@@ -296,8 +296,9 @@ def outcome_of(response: httpx2.Response, api: Api) -> Answered | PlainFailure:
     carries the kind alone, and nothing of the body reaches a line.
     """
 
+    # The replay publishes no stop word and holds no needle file: its record keeps the reply's text by design, under --out.
     try:
-        reply = reply_of(response, api)
+        reply = reply_of(response, api, needles=None, credentials=frozenset())
         usage = usage_of(reply)
         text = reply_text(reply)
     except UnusableReplyError, RefusalError:
