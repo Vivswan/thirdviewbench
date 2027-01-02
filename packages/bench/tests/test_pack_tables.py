@@ -174,8 +174,8 @@ def shapes(columns: list[Column]) -> list[tuple[str, str, bool, bool]]:
     ]
 
 
-# The second members of the planted unions, named: a direct `Literal[...] | Literal[...]` is one Literal at runtime, which
-# would pin nothing of the union branch.
+# The second members of the planted unions, named: ruff's PYI030 rewrites a direct `Literal[...] | Literal[...]` into one
+# Literal, which would pin nothing of the union branch; the aliases keep the union.
 Second = Literal["claude-code", "codex"]
 Number = Literal[1]
 Flat = Literal["replay", "claude-code", "codex", "opencode", "antigravity"]
@@ -217,8 +217,9 @@ def test_a_union_of_literals_sharing_one_scalar_packs_as_that_scalar_column() ->
     """The wire format never depends on how a Literal is spelled: a union of string Literals is the plain string column with the four flags of a bare Literal, with or without None beside it; a union mixing two scalars still goes to the JSON fallback.
 
     Landing 332 spelled a record's mode as such a union and the column fell to JSON; the byte pins
-    caught it, and they stand unchanged here. The planted unions are unions at runtime, read first,
-    so each pin goes red with the union branch gone.
+    caught it, and they stand unchanged here. The planted unions are unions at runtime, read first;
+    Spelled and SpelledOptional go red with the union branch gone, Mixed and FlatOptional keep
+    their shapes.
     """
 
     for model in (Spelled, Mixed, SpelledOptional, FlatOptional):

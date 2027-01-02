@@ -22,8 +22,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Literal, assert_never
 
+import yaml
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionContentPartImageParam,
@@ -64,6 +65,7 @@ from thirdviewbench.contracts.run import (
     Context,
     HarnessCell,
     Placement,
+    PlainCell,
     Position,
     RatePolicy,
     RulePosition,
@@ -163,6 +165,10 @@ UNLAID: dict[tuple[Placement, Served], Why] = {
     ("every_turn_hook", "antigravity"): NO_HOOK,
 }
 
+# How the skill's frontmatter is refused when PyYAML's own reading of it differs from what was written: a defect of the
+# serializer, never of a rule, said in fixed words.
+SKILL_UNWRITTEN = "the skill's frontmatter does not read back as written"
+
 # How a harness placement under the user tool-turn form is refused: the harness's request goes out as verbatim rendered it, its calls in the API's structure, which the user form would respell.
 USER_FORM_REFUSED = "--tool-turns user: a harness placement sends the harness's request as rendered, under the tool form alone"
 
@@ -221,6 +227,7 @@ class HarnessRefusal(StrEnum):
     INEXACT = "the profile is not exact under the continuous history"
     WORKER_REFUSED = "the harness worker refused the cell, exit {0}"
     WORKER_LEFT = "the harness worker left no answer past the retries, exit {0}"
+    WORKER_FAILED = "the harness worker failed past the last cell, exit {0}"
 
 
 def refusal(
@@ -295,11 +302,19 @@ def baseline_position(position: RulePosition) -> BaselinePosition:
 
 
 def skill_text(rule: str) -> str:
-    """A SKILL.md whose description is the rule's first line and whose body is the rule whole."""
+    """A SKILL.md whose frontmatter names the skill and describes it by the rule's first line, the mapping serialized through PyYAML and read back, never quoted by hand, so a heading marker or a colon in the line reads back whole; the body is the rule.
+
+    Raises:
+        RunError: the frontmatter does not read back as written, in fixed words.
+    """
 
     line = rule.splitlines()[0] if rule else ""
+    front = {"name": SKILL_NAME, "description": line}
+    text = yaml.safe_dump(front, sort_keys=False, allow_unicode=False)
+    if yaml.safe_load(text) != front:
+        raise RunError(SKILL_UNWRITTEN)
 
-    return f"---\nname: {SKILL_NAME}\ndescription: {line}\n---\n\n{rule}\n"
+    return f"---\n{text}---\n\n{rule}\n"
 
 
 def hook_settings(rule: str) -> str:
@@ -678,13 +693,21 @@ def harness_context(
     )
 
 
-def refused_index(start: int, answered: int, report: FailureLine | None) -> int:
-    """Which ask a worker failure names: the refused request's, counted from the ask the run began at, or the first ask left unanswered when the worker left with no line naming one."""
+def refused_index(
+    start: int, *, answered: int, report: FailureLine | None, count: int
+) -> int | None:
+    """Which ask a worker failure names: the refused request's, counted from the ask the run began at; the first ask left unanswered when the worker left naming none; None when it named none and every ask was answered, a failure past the last cell."""
 
     if report is not None and report.request is not None:
         return start + report.request - 1
 
-    return answered
+    return answered if answered < count else None
+
+
+def worker_failure(code: int) -> RunError:
+    """The refusal of a worker failure that names no cell: the worker failed past the last answer, its own form with no place, placement or model, since no ask is behind it."""
+
+    return RunError(HarnessRefusal.WORKER_FAILED.format(code))
 
 
 def worker_kind(report: FailureLine | None) -> HarnessRefusal:
@@ -767,7 +790,13 @@ def derived(
                 with attempting:
                     attempt()
         except WorkerError as error:
-            ask = asks[refused_index(started[0], len(contexts), error.report)]
+            index = refused_index(
+                started[0], answered=len(contexts), report=error.report, count=len(asks)
+            )
+            if index is None:
+                refuse(worker_failure(error.code))
+
+            ask = asks[index]
             place = ask.pointer.place()
             endpoint = ask.model.endpoint
             refuse(
@@ -785,20 +814,23 @@ def derived(
 
 
 def query_of(cell: CellForm) -> str:
-    """The query as the cell sent it: the plain cell's last message, or the harness request's turn, the last message's text parts the turn rendered."""
+    """The query as the cell sent it: the plain cell's last message, or the harness request's turn, the last message's text parts the turn rendered; a cell of any other kind is unreachable by the contract and refused here."""
 
-    if cell.kind == "plain":
-        return cell.messages[-1].content
+    match cell:
+        case PlainCell():
+            return cell.messages[-1].content
+        case HarnessCell():
+            last = cell.harness.messages[-1]
+            own = [
+                part.text
+                for part in last.parts
+                if isinstance(part, TextPart)
+                and (part.origin is None or isinstance(part.origin, TurnOrigin))
+            ]
 
-    last = cell.harness.messages[-1]
-    own = [
-        part.text
-        for part in last.parts
-        if isinstance(part, TextPart)
-        and (part.origin is None or isinstance(part.origin, TurnOrigin))
-    ]
-
-    return PART_SEPARATOR.join(own)
+            return PART_SEPARATOR.join(own)
+        case _:
+            assert_never(cell)
 
 
 def image_param(part: Part) -> ChatCompletionContentPartImageParam | None:

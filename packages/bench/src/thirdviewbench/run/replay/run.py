@@ -9,6 +9,7 @@ baseline the walk asked for, one per model, since the harness's request follows 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import assert_never
 
 from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.code import RunCode
@@ -24,8 +25,10 @@ from thirdviewbench.contracts.run import (
     Direction,
     Family,
     Form,
+    HarnessCell,
     ModelCounts,
     Placement,
+    PlainCell,
     Position,
     RatePolicy,
     RulePosition,
@@ -531,9 +534,16 @@ def assemble(
 
 
 def under_model(context: Context, model: GroupedModel) -> bool:
-    """Whether the context is generated under the model: every plain context is, a harness context under the model it was derived for alone."""
+    """Whether the context is generated under the model: every plain context is, a harness context under the model it was derived for alone; a cell of any other kind is unreachable by the contract and refused here."""
 
-    return context.cell.kind == "plain" or context.cell.model == str(model)
+    cell = context.cell
+    match cell:
+        case PlainCell():
+            return True
+        case HarnessCell():
+            return cell.model == str(model)
+        case _:
+            assert_never(cell)
 
 
 def work_of(

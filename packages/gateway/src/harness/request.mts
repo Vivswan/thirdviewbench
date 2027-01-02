@@ -5,9 +5,11 @@
 // through packages/gateway/generated/harness.schema.ts.
 //
 // One request at a time over one fixed root: the workspace and the user home sit at fixed paths under
-// the root, emptied before each request and removed after the run, so the working directory the
-// harness prints is the same in every run and a context's hash reproduces; the worker makes and
-// removes those two folders by name and nothing else under the root. verbatim's cache sits under the bench's own cache
+// the root, so the working directory the harness prints is the same in every run and a context's hash
+// reproduces. The worker removes what it laid and nothing else: each request's files once it is
+// answered, and the folders it made once the run is done; the cleanup's only input is the list of
+// paths this run laid, empty until the first lay, never a reserved name, so content already under
+// the root is the caller's and stays. verbatim's cache sits under the bench's own cache
 // folder, keyed by the verified version, so a bump fetches beside the old one; the shell is bash,
 // which every harness's derive accepts. The derive runs no harness binary: it reads the stored
 // profile; the first need of a harness fetches its binary into the cache and builds the profile,
@@ -187,53 +189,74 @@ export async function* readRequests(
   }
 }
 
-/**
- * Remove the two folders the worker made under the root, by name, and the root itself where nothing
- * else is left in it; a root the caller named with content of its own keeps that content, and a root
- * never made is left as it is.
- *
- * @throws {HarnessError} a folder cannot be removed or the root cannot be read, by the system's words for its kind
- */
-function removedPlacement(root: string): void {
-  for (const folder of [WORKSPACE, USER_HOME])
-    onDisk("remove the workspace and the user home", () =>
-      fs.rmSync(join(root, folder), { recursive: true, force: true }),
-    );
-  const left = onDisk("read the root", () => (fs.existsSync(root) ? fs.readdirSync(root) : null));
-  if (left !== null && left.length === 0) onDisk("remove the root", () => fs.rmdirSync(root));
+/** The workspace and the user home under the root, and every path this run laid, in the order laid: the cleanup's only input. */
+interface Placement {
+  readonly workspace: string;
+  readonly userHome: string;
+  readonly laid: string[];
 }
 
-/**
- * The workspace and the user home under the root, each made fresh and empty.
- *
- * @throws {HarnessError} a folder cannot be emptied or made, by the system's words for its kind
- */
-function freshPlacement(root: string): { workspace: string; userHome: string } {
-  const workspace = join(root, WORKSPACE);
-  const userHome = join(root, USER_HOME);
-  for (const folder of [workspace, userHome]) {
-    onDisk("empty the workspace and the user home", () =>
-      fs.rmSync(folder, { recursive: true, force: true }),
-    );
-    onDisk("make the workspace and the user home", () => fs.mkdirSync(folder, { recursive: true }));
+/** Make `path` with every missing parent, each folder made recorded as laid; a folder already there is the caller's, left as it is and never recorded. */
+function madeFolder(path: string, laid: string[]): void {
+  const missing: string[] = [];
+  for (let current = path; !fs.existsSync(current); current = dirname(current))
+    missing.unshift(current);
+  for (const folder of missing) {
+    fs.mkdirSync(folder);
+    laid.push(folder);
   }
-
-  return { workspace, userHome };
 }
 
 /**
- * Lay each file of the request under its root, folders made on the way.
+ * The placement under the root: the workspace and the user home made where missing and recorded as
+ * laid, content already there left as the caller's.
  *
- * @throws {HarnessError} a file cannot be written, by the system's words for its kind
+ * @throws {HarnessError} a folder cannot be made, by the system's words for its kind
  */
-function laid(request: HarnessRequest, workspace: string, userHome: string): void {
+function openedPlacement(root: string): Placement {
+  const placement: Placement = {
+    workspace: join(root, WORKSPACE),
+    userHome: join(root, USER_HOME),
+    laid: [],
+  };
+  onDisk("make the workspace and the user home", () => {
+    madeFolder(placement.workspace, placement.laid);
+    madeFolder(placement.userHome, placement.laid);
+  });
+
+  return placement;
+}
+
+/**
+ * Lay each file of the request under its root, folders made on the way, every path recorded as laid
+ * once it exists. A file is created and never overwritten: a caller's file already at the placement
+ * path is a refusal by the place and the system's words for the kind, its bytes untouched.
+ *
+ * @throws {HarnessError} a file cannot be created, or one is already there, by the system's words for its kind
+ */
+function laid(request: HarnessRequest, placement: Placement): void {
   for (const file of request.files) {
-    const path = join(file.home === "workspace" ? workspace : userHome, file.path);
+    const path = join(
+      file.home === "workspace" ? placement.workspace : placement.userHome,
+      file.path,
+    );
     onDisk("lay the placement", () => {
-      fs.mkdirSync(dirname(path), { recursive: true });
-      fs.writeFileSync(path, file.content, "utf8");
+      madeFolder(dirname(path), placement.laid);
+      fs.writeFileSync(path, file.content, { encoding: "utf8", flag: "wx" });
+      placement.laid.push(path);
     });
   }
+}
+
+/**
+ * Remove what this run laid from entry `from` on, the last laid first: a file, or a folder this run
+ * made with whatever came into it since; nothing else under the root is touched.
+ *
+ * @throws {HarnessError} a path cannot be removed, by the system's words for its kind
+ */
+function removedLaid(placement: Placement, from: number): void {
+  for (const path of placement.laid.splice(from).reverse())
+    onDisk("remove what was laid", () => fs.rmSync(path, { recursive: true, force: true }));
 }
 
 /** Whether an error carries a code, as the OS's errors do. */
@@ -252,14 +275,14 @@ export function kindOf(error: unknown): string {
   return "the derive failed";
 }
 
-/** The answer for one request: the placement emptied and the files laid, the request derived, mapped and its profile read, checked against the contract. */
+/** The answer for one request: the files laid, the request derived, mapped and its profile read, checked against the contract. */
 async function answered(
   request: HarnessRequest,
-  roots: Roots,
+  placement: Placement,
   verbatim: Verbatim,
 ): Promise<HarnessContext> {
-  const { workspace, userHome } = freshPlacement(roots.root);
-  laid(request, workspace, userHome);
+  const { workspace, userHome } = placement;
+  laid(request, placement);
   let harness = settled.get(request.harness);
   if (harness === undefined) {
     harness = verbatim.resolveHarness({ harness: { name: request.harness } });
@@ -304,13 +327,53 @@ async function answered(
   return answer;
 }
 
+/** A request's failure as the run refuses it: a HarnessError of the worker's own with the request's position, any other error by its kind. */
+function refusalOf(error: unknown, number: number): HarnessError {
+  if (error instanceof HarnessError) return new HarnessError(error.message, number);
+
+  return new HarnessError(kindOf(error), number);
+}
+
+/** What one request came to: its answer, or the refusal the run ends on. */
+type Outcome = { readonly answer: HarnessContext } | { readonly failure: HarnessError };
+
+/**
+ * One request answered and its files removed again, whichever way the derive went: the derive's own
+ * refusal outranks a removal's, and on a clean derive a removal that fails is the request's refusal.
+ *
+ * @throws {HarnessError} the derive failed, its answer is outside the contract, or what was laid cannot be removed
+ */
+async function answeredAndCleared(
+  request: HarnessRequest,
+  placement: Placement,
+  verbatim: Verbatim,
+  number: number,
+): Promise<HarnessContext> {
+  const from = placement.laid.length;
+  const outcome: Outcome = await answered(request, placement, verbatim).then(
+    (answer) => ({ answer }),
+    (error: unknown) => ({ failure: refusalOf(error, number) }),
+  );
+  let removal: unknown = null;
+  try {
+    removedLaid(placement, from);
+  } catch (error) {
+    removal = error;
+  }
+  if ("failure" in outcome) throw outcome.failure;
+  if (removal !== null) throw removal;
+
+  return outcome.answer;
+}
+
 /**
  * The answers to `requests`, one per request in order, each derived after the one before it; a
- * failure on one request ends the run on it, named by its position and its kind alone. The
- * placement's folders are removed on every way out; a removal that fails is the run's refusal on a
- * clean run and never outranks a refusal the run already carries.
+ * failure on one request ends the run on it, named by its position and its kind alone. Each
+ * request's files are removed once it is answered and the folders this run made once the run is
+ * done, nothing else; a removal that fails is the run's refusal on a clean run and never outranks a
+ * refusal the run already carries.
  *
- * @throws {HarnessError} a request's derive failed, its answer is outside the contract, or the placement cannot be removed
+ * @throws {HarnessError} a request's derive failed, its answer is outside the contract, or what was laid cannot be removed
  */
 export async function* contextsOf(
   requests: AsyncIterable<HarnessRequest>,
@@ -318,26 +381,28 @@ export async function* contextsOf(
 ): AsyncGenerator<HarnessContext> {
   const verbatim = await libraryUnder(roots);
   let number = 0;
+  let placement: Placement | null = null;
   let failure: unknown = null;
   try {
     for await (const request of requests) {
       number += 1;
       try {
-        yield await answered(request, roots, verbatim);
+        placement ??= openedPlacement(roots.root);
       } catch (error) {
-        if (error instanceof HarnessError) throw new HarnessError(error.message, number);
-
-        throw new HarnessError(kindOf(error), number);
+        throw refusalOf(error, number);
       }
+      yield await answeredAndCleared(request, placement, verbatim, number);
     }
   } catch (error) {
     failure = error;
   } finally {
-    try {
-      removedPlacement(roots.root);
-    } catch (error) {
-      // The run's own refusal stands; on a clean run the removal's is the run's.
-      failure ??= error;
+    if (placement !== null) {
+      try {
+        removedLaid(placement, 0);
+      } catch (error) {
+        // The run's own refusal stands; on a clean run the removal's is the run's.
+        failure ??= error;
+      }
     }
   }
   if (failure !== null) throw failure;

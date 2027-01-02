@@ -38,6 +38,8 @@ from thirdviewbench.contracts.root import Reasoning
 from thirdviewbench.contracts.run import (
     Context,
     Failure,
+    HarnessCell,
+    PlainCell,
     PlainFailure,
     Sent,
     SentAssistant,
@@ -185,14 +187,16 @@ def wire_of(
 ) -> tuple[list[ChatCompletionMessageParam], list[ChatCompletionFunctionToolParam]]:
     """The context's messages as the SDK's params and the tools declared with them, by the cell's kind: the bench's messages with the transcript's tool names, or the harness's request with the tools it sends."""
 
-    if context.cell.kind == "harness":
-        return harness_messages(context.cell.harness), harness_tools(
-            context.cell.harness
-        )
-
-    return [
-        message_param(message) for message in context.cell.messages
-    ], declared_tools(context.cell.messages)
+    cell = context.cell
+    match cell:
+        case HarnessCell():
+            return harness_messages(cell.harness), harness_tools(cell.harness)
+        case PlainCell():
+            return [
+                message_param(message) for message in cell.messages
+            ], declared_tools(cell.messages)
+        case _:
+            assert_never(cell)
 
 
 def refused_tool_choice(error: APIStatusError) -> bool:

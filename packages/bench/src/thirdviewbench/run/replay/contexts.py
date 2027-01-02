@@ -362,27 +362,6 @@ def tokens_of(turns: Sequence[RenderedTurn]) -> int:
     return sum(turn.tokens for turn in turns)
 
 
-def cut_text(place: str, text: str, keep: int, measure: TokenMeasure) -> str:
-    """The text's tail that counts exactly `keep` tokens: cut at the tokenizer's own boundaries, then re-counted and moved until it lands.
-
-    Raises:
-        RunError: no cut within MOST_CUTS lands on the count, said by the trajectory's place.
-    """
-
-    raw = keep
-    for _ in range(MOST_CUTS):
-        candidate = measure.tail(text, raw)
-        got = measure.count([candidate])[0]
-        if got == keep:
-            return candidate
-
-        raw += keep - got
-
-    raise RunError(
-        f"{place}: no cut of a message lands on {keep} tokens under the tokenizer"
-    )
-
-
 def cut_kept(cut: TruncatedText, rest: str) -> TruncatedText | None:
     """The stored cut as `rest`, the end of its rendering the body's cut kept, still holds it: its head cut to what is left of it, empty where the body's cut landed inside the marker, None where the tail alone is left and the turn is a plain text now.
 
@@ -413,24 +392,43 @@ def cut_kept(cut: TruncatedText, rest: str) -> TruncatedText | None:
     )
 
 
-def recut(turn: RenderedTurn, tail: str, tokens: int) -> RenderedTurn:
-    """A turn cut at its start to `tail`: the calls whose lines survive whole at the tail's end stay calls, the rest of the tail is the text, so a partly cut call rides as text and its tool turn's id answers no call.
+def recut(
+    place: str, *, turn: RenderedTurn, keep: int, measure: TokenMeasure
+) -> RenderedTurn:
+    """The turn cut at its start to exactly `keep` tokens, its calls decided by the measure's counts and never by the shape of the cut text: the longest run of whole calls at the end within `keep` stays, the rest of the budget the tail of what precedes it.
 
-    A stored cut is re-read over the text kept, through cut_kept.
+    That tail is the text with any partly cut call's line, cut under the measure and moved until
+    the whole turn lands on `keep`, so a partly cut call rides as text and its result answers no
+    call, under every counter alike; a stored cut is re-read over the text kept, through cut_kept.
+
+    Raises:
+        RunError: no cut within MOST_CUTS lands on the count, said by the trajectory's place.
     """
 
-    kept: list[RenderedCall] = []
-    rest = tail
-    for call in reversed(turn.calls):
-        line = call_line(call)
-        if rest == line:
-            rest = ""
-        elif rest.endswith(f"\n{line}"):
-            rest = rest[: -len(line) - 1]
-        else:
+    lines = [call_line(call) for call in turn.calls]
+    survivors = 0
+    for count in range(1, len(lines) + 1):
+        if measure.count(["\n".join(lines[-count:])])[0] > keep:
             break
 
-        kept.insert(0, call)
+        survivors = count
+
+    suffix = lines[len(lines) - survivors :]
+    head = "\n".join(
+        ([turn.text] if turn.text else []) + lines[: len(lines) - survivors]
+    )
+    raw = keep - (measure.count(["\n".join(suffix)])[0] if suffix else 0)
+    for _ in range(MOST_CUTS):
+        rest = measure.tail(head, raw) if raw > 0 else ""
+        got = measure.count(["\n".join(([rest] if rest else []) + suffix)])[0]
+        if got == keep:
+            break
+
+        raw += keep - got
+    else:
+        raise RunError(
+            f"{place}: no cut of a message lands on {keep} tokens under the tokenizer"
+        )
 
     cut = None if turn.cut is None else cut_kept(turn.cut, rest)
 
@@ -439,9 +437,9 @@ def recut(turn: RenderedTurn, tail: str, tokens: int) -> RenderedTurn:
         turn.kind,
         turn.provenance,
         rest,
-        tuple(kept),
+        turn.calls[len(turn.calls) - survivors :],
         turn.call_id,
-        tokens,
+        keep,
         cut,
     )
 
@@ -461,10 +459,11 @@ def cut_to(
         return remaining
 
     first = remaining[0]
-    first_keep = keep - (total - first.tokens)
-    tail = cut_text(place, wire_text(first), first_keep, measure)
 
-    return [recut(first, tail, first_keep), *remaining[1:]]
+    return [
+        recut(place, turn=first, keep=keep - (total - first.tokens), measure=measure),
+        *remaining[1:],
+    ]
 
 
 def body_of(

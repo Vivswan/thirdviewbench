@@ -3,7 +3,9 @@
 // in the map, the profile reads exact, two runs give one byte-identical record, a request outside its
 // contract is refused by its line before anything is laid, a derive verbatim refuses names the request
 // and never a path of the scratch roots, a root that is no folder keeps the run's own refusal in the
-// system's words, and the roots hold nothing once the run is done. The first run builds the example's
+// system's words, content already under the root is the caller's and stays whatever the run meets, a
+// caller's file at a placement path refuses the lay with its bytes untouched, and the roots hold nothing
+// of the worker's once the run is done. The first run builds the example's
 // profile in verbatim's sandbox, about 20 s; the rest read it from the module's scratch cache.
 
 import { expect, setDefaultTimeout, test } from "bun:test";
@@ -134,6 +136,56 @@ test("a requests file that cannot be read is refused by the system's words with 
   expect(line.error as string).not.toContain(folder.path);
 });
 
+test("content already under the root is the caller's: it survives an empty requests file, a line that is no JSON, a climbing path and a derive, and only what the worker laid goes", async () => {
+  const root = join(folder.path, "owned");
+  for (const home of ["workspace", "home"]) {
+    mkdirSync(join(root, home), { recursive: true });
+    writeFileSync(join(root, home, "keep.md"), "the caller's own");
+  }
+  writeFileSync(join(root, "other.txt"), "the caller's own");
+  const flags = ["--cache", CACHE, "--root", root];
+  const owned = (): string =>
+    ["", "workspace", "home"]
+      .map((home) => readdirSync(join(root, home)).sort().join(","))
+      .join("|");
+  const before = owned();
+  expect(before).toBe("home,other.txt,workspace|keep.md|keep.md");
+
+  const empty = await run(SCRIPT, [...flags, requestsFile("empty.jsonl", "")]);
+  expect([empty.exitCode, empty.stdout, empty.stderr, owned()]).toEqual([0, "", "", before]);
+  const broken = await run(SCRIPT, [...flags, requestsFile("broken.jsonl", "{\n")]);
+  expect([broken.exitCode, owned()]).toEqual([1, before]);
+  const climbing = request([{ home: "user", path: "../outside.md", content: "x" }]);
+  const climb = await run(SCRIPT, [...flags, requestsFile("climb-owned.jsonl", climbing)]);
+  expect([climb.exitCode, owned()]).toEqual([1, before]);
+  const derived = await run(SCRIPT, [...flags, requestsFile("owned.jsonl", request())]);
+  expect([derived.exitCode, derived.stderr, owned()]).toEqual([0, "", before]);
+  expect(readFileSync(join(root, "workspace", "keep.md"), "utf8")).toBe("the caller's own");
+});
+
+test("a caller's file at the placement path is never overwritten: the lay is refused by place and kind and the bytes survive, on a derive and on a failed one alike", async () => {
+  const root = join(folder.path, "occupied");
+  mkdirSync(join(root, "workspace"), { recursive: true });
+  const occupied = join(root, "workspace", "AGENTS.md");
+  writeFileSync(occupied, "the caller's own rule\n");
+  const flags = ["--cache", CACHE, "--root", root];
+
+  for (const [name, text] of [
+    ["occupied.jsonl", request()],
+    ["occupied-failing.jsonl", request(undefined, join(folder.path, "absent.atif.jsonl"))],
+  ] as const) {
+    const refused = await run(SCRIPT, [...flags, requestsFile(name, text)]);
+
+    expect([refused.exitCode, refused.stdout]).toEqual([1, ""]);
+    const line = JSON.parse(refused.stderr) as Record<string, unknown>;
+    expect(line).toMatchObject({ kind: "refused", request: 1 });
+    expect(line.error).toBe("cannot lay the placement: File exists");
+    expect(line.error as string).not.toContain(root);
+    expect(readFileSync(occupied, "utf8")).toBe("the caller's own rule\n");
+    expect(readdirSync(root)).toEqual(["workspace"]);
+  }
+});
+
 test("the worker removes the two folders it made by name and leaves the root's own content", async () => {
   mkdirSync(WORKSPACE_ROOT, { recursive: true });
   writeFileSync(join(WORKSPACE_ROOT, "other.txt"), "the caller's own");
@@ -145,7 +197,8 @@ test("the worker removes the two folders it made by name and leaves the root's o
   const emptied = await run(SCRIPT, [...FLAGS, requestsFile("again.jsonl", request())]);
 
   expect(emptied.exitCode).toBe(0);
-  expect(existsSync(WORKSPACE_ROOT)).toBe(false);
+  // The root was the caller's: it stays, empty; the two folders the worker made are gone.
+  expect(readdirSync(WORKSPACE_ROOT)).toEqual([]);
   expect(readdirSync(join(CACHE, "verbatim")).sort()).toEqual(["binaries", "profiles"]);
 });
 
@@ -163,7 +216,7 @@ test("a root that is no folder is refused by the system's words for its kind, th
   expect([refused.exitCode, refused.stdout]).toEqual([1, ""]);
   const line = JSON.parse(refused.stderr) as Record<string, unknown>;
   expect(line).toMatchObject({ kind: "refused", request: 1 });
-  expect(line.error).toBe("cannot empty the workspace and the user home: Not a directory");
+  expect(line.error).toBe("cannot make the workspace and the user home: Not a directory");
   expect(line.error as string).not.toContain(folder.path);
   expect(readFileSync(file, "utf8")).toBe("the caller's own");
 });

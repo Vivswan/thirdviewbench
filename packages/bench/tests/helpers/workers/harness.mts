@@ -15,6 +15,7 @@
 //   [omit rule]     the laid files' text is left out of the system prompt, so the rule check fails
 //   [name home]     the system prompt names this machine's home folder, so the home check fails
 //   [inexact]       the profile reads inexact
+//   [fail after]    every request is answered, then a failure line naming no request ends the run, exit 1
 // A marker sits in the turn text alone, which the real worker would send as the turn; the answer's
 // turn carries the text with the marker taken off.
 
@@ -31,7 +32,7 @@ import { firing } from "./counts.ts";
 const DIES_MARKER = /\[die(?: x(?<count>\d+))?\]/;
 
 /** Every marker, to take off the turn the answer carries. */
-const MARKERS = /\s*\[(?:refuse|die(?: x\d+)?|omit step|omit rule|name home|inexact)\]/g;
+const MARKERS = /\s*\[(?:refuse|die(?: x\d+)?|omit step|omit rule|name home|inexact|fail after)\]/g;
 
 /** The version the stand-in claims for itself and for verbatim: example values, never a release. */
 const HARNESS_VERSION = "0.0.0";
@@ -140,9 +141,11 @@ function answerOf(request: HarnessRequest): HarnessContext {
 async function main(path: string): Promise<void> {
   const controller = new AbortController();
   let number = 0;
+  let failAfter = false;
   for await (const line of readLines(path, controller.signal)) {
     number += 1;
     const request = requestOf(line);
+    failAfter ||= request.turn.includes("[fail after]");
     if (firing(DIES_MARKER, request.turn) !== undefined) {
       console.error("the stand-in died before answering");
       process.exit(3);
@@ -161,6 +164,17 @@ async function main(path: string): Promise<void> {
     }
 
     await writeRecord(answerOf(request));
+  }
+
+  if (failAfter) {
+    const report: FailureLine = {
+      error: "cannot remove what was laid: Permission denied",
+      path,
+      kind: "refused",
+      request: null,
+    };
+    console.error(JSON.stringify(report));
+    process.exitCode = 1;
   }
 }
 

@@ -8,13 +8,21 @@ generation under another model, effort, code or nudge file is never reused, sinc
 import hashlib
 from collections.abc import Iterable
 from pathlib import Path
+from typing import assert_never
 
 from pydantic import BaseModel
 
 from thirdviewbench.contracts.code import RunCode
 from thirdviewbench.contracts.refusal import RefusalError, refuse, stored_detail
 from thirdviewbench.contracts.root import Reasoning
-from thirdviewbench.contracts.run import Context, Generation, Harness, Sampling
+from thirdviewbench.contracts.run import (
+    Context,
+    Generation,
+    Harness,
+    HarnessCell,
+    PlainCell,
+    Sampling,
+)
 from thirdviewbench.readers.json_line import JsonLineError, loaded_json
 from thirdviewbench.readers.json_text import dumps
 from thirdviewbench.readers.strict_yaml import validated
@@ -38,12 +46,16 @@ PART = ".part"
 
 
 def mode_of(context: Context) -> Harness:
-    """The mode a generation over the context is made under: replay for the bench's own messages, the harness for a request verbatim derived."""
+    """The mode a generation over the context is made under: replay for the bench's own messages, the harness for a request verbatim derived; a cell of any other kind is unreachable by the contract and refused here."""
 
-    if context.cell.kind == "harness":
-        return context.cell.mode
-
-    return MODE
+    cell = context.cell
+    match cell:
+        case PlainCell():
+            return MODE
+        case HarnessCell():
+            return cell.mode
+        case _:
+            assert_never(cell)
 
 
 def canonical(document: object) -> bytes:

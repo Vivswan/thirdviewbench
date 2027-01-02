@@ -85,10 +85,10 @@ if (import.meta.main) {
   await command(HELP)
     .option(
       "--root <dir>",
-      "the folder the workspace and the user home are laid under, as workspace/ and home/, each " +
-        "emptied before each request and removed after the run, so the working directory the " +
-        "harness prints is the same in every run; the worker makes and removes those two folders " +
-        "by name and nothing else under the folder, which it removes only once empty (default: " +
+      "the folder the workspace and the user home are laid under, as workspace/ and home/, so the " +
+        "working directory the harness prints is the same in every run; the worker removes what " +
+        "it laid and nothing else, each request's files once answered and the folders it made " +
+        "once the run is done, and content already under the folder stays (default: " +
         "thirdviewbench-harness under the OS temp dir)",
       ROOTS.root,
     )

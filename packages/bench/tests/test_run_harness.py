@@ -7,11 +7,14 @@ tests/harness.test.ts.
 
 import json
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
+import yaml
 from helpers.endpoint import ENDPOINT, grouped
 from helpers.replay import (
     FIRST,
@@ -46,6 +49,7 @@ from thirdviewbench.contracts.run import (
     SentSystem,
     SentUser,
 )
+from thirdviewbench.contracts.sessions import TokenizerName
 from thirdviewbench.contracts.survey.run import (
     Message,
     MessageRole,
@@ -63,6 +67,7 @@ from thirdviewbench.data.survey.sources.records import (
     rendered_text,
 )
 from thirdviewbench.run.replay import harness as harness_module
+from thirdviewbench.run.replay.calls import wire_of
 from thirdviewbench.run.replay.contexts import (
     Body,
     RenderedTurn,
@@ -92,6 +97,7 @@ from thirdviewbench.run.replay.harness import (
     placement_files,
     query_of,
     request_of,
+    skill_text,
     steps_of,
     unlaid,
     written_turns,
@@ -441,58 +447,84 @@ def test_a_result_with_no_open_call_is_left_out_of_the_harness_trajectory() -> N
     assert haystack_steps(Body(0, turns, [], 0, 0, False, [])) == set()
 
 
+@pytest.mark.parametrize("tokenizer", ["words", "o200k_base"])
 @pytest.mark.parametrize(
     ("first_role", "second_role"),
     [("tool", "tool"), ("user", "user"), ("user", "tool")],
 )
-def test_a_cut_that_takes_a_call_leaves_the_surviving_call_its_own_result(
-    first_role: MessageRole, second_role: MessageRole
+def test_a_cut_at_every_distance_keeps_each_surviving_call_its_own_result_under_either_counter(
+    tokenizer: TokenizerName, first_role: MessageRole, second_role: MessageRole
 ) -> None:
-    """Two calls on one assistant turn, answered under either result role and paired by kind where the turns are rendered: a cut that takes the first call leaves the second its own result.
+    """Two calls on one assistant turn, answered under either result role: at every cut under the words counter and under a tiktoken one, the surviving calls are a run of whole calls at the end, each with its own result by id, never one dropped or astray.
 
-    Cut to the second call's line, the second keeps SECOND and FIRST is left out; cut past both,
-    no result stays; uncut, both stay in order. Each pair is read back by id from the written
-    turns and as the writer's action outputs, where a result sits on the action of its own call;
-    a turn cut to no words and no call is no message.
+    The cut turn counts exactly what was asked; its calls are the longest fitting run of whole
+    calls at the end, counted here independently of the cut, never read off the shape of the cut
+    text, which the words counter re-joins with spaces; a partly cut call rides as text with no
+    result; a turn cut to no words and no call, keep 0 among them, is no message. Each pair is
+    read back by id from the written turns and as the writer's action outputs. The words counter
+    lands every cut; a tiktoken cut that lands on no count is refused by the trajectory's place,
+    never a drop.
     """
 
-    turns = turns_of(
-        [
-            message("user", "human", "Read both."),
-            message(
-                "assistant",
-                "assistant",
-                "Reading both.",
-                ToolCall(name="Read", arguments={"path": "a"}),
-                ToolCall(name="Read", arguments={"path": "b"}),
-            ),
-            message(first_role, "tool_result", "FIRST"),
-            message(second_role, "tool_result", "SECOND"),
-            message("user", "human", "And now?"),
-        ]
+    measure = measure_of(tokenizer)
+    turns = rendered(
+        stripped_messages(
+            [
+                message("user", "human", "Read both files."),
+                message(
+                    "assistant",
+                    "assistant",
+                    "Reading both.",
+                    ToolCall(name="Read", arguments={"path": "the first file"}),
+                    ToolCall(name="Read", arguments={"path": "the second file"}),
+                ),
+                message(first_role, "tool_result", "FIRST"),
+                message(second_role, "tool_result", "SECOND"),
+                message("user", "human", "And now?"),
+            ]
+        ),
+        measure,
+        "t-0009",
     )
     assistant = turns[1]
-    cuts = [
-        (wire_text(assistant), ["a", "b"], ["FIRST", "SECOND"]),
-        (assistant.calls[1].text, ["b"], ["SECOND"]),
-        ("", [], []),
-    ]
+    lines = [call.text for call in assistant.calls]
+    texts = {"the first file": "FIRST", "the second file": "SECOND"}
+    seen: set[int] = set()
 
-    for tail, paths, texts in cuts:
-        kept = written_turns([turns[0], recut(assistant, tail, 1), *turns[2:]])
-        # The complete cut keeps the two human turns alone: the assistant turn cut to no words and no call is no
-        # message, and no empty agent step is written for it.
+    for keep in range(assistant.tokens):
+        # The calls that must survive, counted here and not read off the cut: the longest run of whole calls at the
+        # end whose lines fit in the budget.
+        expected = max(
+            count
+            for count in range(len(lines) + 1)
+            if measure.count(["\n".join(lines[len(lines) - count :])])[0] <= keep
+        )
+        try:
+            cut = recut("trajectory 1 of 1", turn=assistant, keep=keep, measure=measure)
+        except RunError as refused:
+            assert tokenizer != "words"
+            assert str(refused).startswith(
+                "trajectory 1 of 1: no cut of a message lands on "
+            )
+            continue
+
+        assert measure.count([wire_text(cut)])[0] == keep
+        assert cut.tokens == keep
+        assert cut.calls == assistant.calls[len(assistant.calls) - expected :]
+        paths = [str(call.arguments["path"]) for call in assistant.calls][
+            len(assistant.calls) - expected :
+        ]
+        seen.add(len(paths))
+        kept = written_turns([turns[0], cut, *turns[2:]])
         assert [t.kind for t in kept] == [
             "human",
-            *(["assistant"] if paths else []),
-            *(["tool_result"] * len(texts)),
+            *(["assistant"] if cut.text or cut.calls else []),
+            *(["tool_result"] * len(paths)),
             "human",
         ]
-        calls = [call for t in kept if t.kind == "assistant" for call in t.calls]
         results = [t for t in kept if t.kind == "tool_result"]
-        assert [call.arguments["path"] for call in calls] == paths
-        assert [t.call_id for t in results] == [call.id for call in calls]
-        assert [t.text for t in results] == texts
+        assert [t.call_id for t in results] == [call.id for call in cut.calls]
+        assert [t.text for t in results] == [texts[path] for path in paths]
         records = document_records(
             [message_of(t, t.text) for t in kept],
             trajectory_id="t",
@@ -504,9 +536,40 @@ def test_a_cut_that_takes_a_call_leaves_the_surviving_call_its_own_result(
             if isinstance(record, StepRecord)
             for action in record.step.actions or []
         ]
-        assert outputs == [
-            (path, [text]) for path, text in zip(paths, texts, strict=True)
-        ]
+        assert outputs == [(path, [texts[path]]) for path in paths]
+
+    # The enumeration met the three shapes: no call, the second alone, both.
+    assert seen == {0, 1, 2}
+
+
+@pytest.mark.parametrize("line", ["# one item per line", "rule: one item per line"])
+def test_the_skill_frontmatter_reads_back_the_rules_first_line_whatever_it_holds(
+    line: str,
+) -> None:
+    """The skill's description is the rule's first line through PyYAML, never quoted by hand: a heading marker and a colon-space, which an unquoted scalar loses or breaks on, read back as the line, and the body is the rule whole."""
+
+    text = skill_text(f"{line}\nno prose around it")
+    opening, front, body = text.split("---\n")
+
+    assert opening == ""
+    assert yaml.safe_load(front) == {"name": "reader-rule", "description": line}
+    assert body == f"\n{line}\nno prose around it\n"
+
+
+def test_a_cell_of_a_kind_outside_the_union_is_refused_by_every_consumer() -> None:
+    """Every consumer of a context's cell narrows the union by a match that ends in assert_never, so a kind the contract does not know fails loudly at each instead of falling to a default."""
+
+    planted = cast("Context", SimpleNamespace(cell=SimpleNamespace(kind="other")))
+    consumers: list[Callable[[], object]] = [
+        lambda: mode_of(planted),
+        lambda: under_model(planted, MODEL),
+        lambda: wire_of(planted),
+        lambda: query_of(planted.cell),
+    ]
+
+    for consumer in consumers:
+        with pytest.raises(AssertionError):
+            consumer()
 
 
 def test_the_worker_request_names_the_file_the_harness_the_model_the_turn_and_the_files(
@@ -838,6 +901,23 @@ def test_a_refusal_ends_the_plan_on_the_ask_by_its_kind_and_the_workers_exit_cod
         "trajectory 1 of 2: project_file under model example:stand-in-model: the harness "
         "worker refused the cell, exit 1"
     )
+    assert list(scratch_temp.iterdir()) == []
+
+
+def test_a_worker_failure_past_the_last_cell_is_refused_in_its_own_form_with_no_ask(
+    tmp_path: Path, scratch_temp: Path
+) -> None:
+    """A worker that answers every cell and then fails with a line naming no request has no ask behind it: the plan ends in the failure's own form, the fixed kind and the exit code, never an index past the asks."""
+
+    root = run_tier(tmp_path)
+    measure, turns = session_turns(root)
+    asks = [ask_of(root, turns, query=f"{QUERY} [fail after]")]
+    rate = options(tmp_path / "out", ENDPOINT).rate
+
+    with pytest.raises(RunError) as refused:
+        derived(asks, measure, rate, "tool", script=STAND_IN)
+
+    assert str(refused.value) == "the harness worker failed past the last cell, exit 1"
     assert list(scratch_temp.iterdir()) == []
 
 
