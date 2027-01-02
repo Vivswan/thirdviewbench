@@ -1,9 +1,5 @@
-# Findings already in main's history, one per line as commit:path:rule:line. The pack's leak-kind
-# table holds hand-written credential shapes on purpose; its lines carry gitleaks:allow from the
-# commit after the pack landed, and these six entries cover the commit that introduced them.
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:411
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:415
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:aws-access-token:416
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:494
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:generic-api-key:498
-2151869593b5e983642731b76564abf682adfada:tests/test_pack_tables.py:aws-access-token:826
+# Findings already in main's history, one per line as commit:path:rule:line.
+# a626ab9c wrote a credential-shaped test literal at this line; eeb155be replaced it with a short
+# literal repeated at run time, and the line is gone at the tip. The entry excuses that one commit's
+# line and nothing else.
+a626ab9c450b4b325b47243f474b1e3cb7a793cf:packages/bench/tests/test_root_continue_credentials.py:generic-api-key:296

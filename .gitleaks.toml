@@ -26,3 +26,18 @@ condition = "AND"
 regexTarget = "match"
 paths = ['''(^|/)tests/data/survey/[^/]+/(summaries\.jsonl|shortlist\.json)$''']
 regexes = ['''^(task|repository)_key"\s*:\s*"[0-9a-f]{16}"$''']
+
+# Two environment-variable names as keyword arguments on one line
+# (api_key_env=KEY_VARIABLE, headers_env=HEADERS_VARIABLE): the generic rule
+# reads KEY as its keyword, the comma as the operator and the second argument
+# as a 28-character secret past its entropy floor. SCOPE: this excuses a
+# reading whose secret is an uppercase identifier assigned to a snake_case
+# name in a test module; a value with a lowercase letter, a leading digit or
+# any other character stays a finding.
+[[allowlists]]
+description = "environment-variable names as keyword-argument values in test modules"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(^|/)tests/.*\.py$''']
+regexes = ['''^[a-z_]+=[A-Z][A-Z0-9_]+$''']
