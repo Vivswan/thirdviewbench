@@ -14,7 +14,6 @@ from test_root_continue import (
     CLAUDE,
     GEMINI,
     GPT,
-    GPT_WINDOW,
     OTHER,
     TIER_OF_TIER,
     held_at,
@@ -170,7 +169,7 @@ def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live(
     assert posted[0] > limit - pair_words
     assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [
         2 * pairs_fit,
-        30,
+        len(long.messages),
     ]
 
 
@@ -192,8 +191,8 @@ def test_a_turn_that_cannot_fit_beside_the_prompt_holds_the_session_before_any_p
         [("user", ask), ("assistant", forty)], "gpt-5", upstream="session-0002"
     )
     prompts, path = prompts_at(tmp_path / "prompts.yaml")
-    runs = (("exhausted", exhausted, short), ("wide", GPT, wide))
-    for name, compactor, row in runs:
+    runs = (("exhausted", exhausted, short, 1, ask), ("wide", GPT, wide, 2, forty))
+    for name, compactor, row, position, text in runs:
         tier = tier_at(tmp_path / name / "public", [row])
         stand_in = StandIn(prompts)
 
@@ -213,16 +212,12 @@ def test_a_turn_that_cannot_fit_beside_the_prompt_holds_the_session_before_any_p
         held = held_at(tmp_path / name / "work", tier, row)
         assert held is not None
         assert held.checkpoints == []
-        if name == "exhausted":
-            assert held.reason == (
-                f"turn 1 alone exceeds the window {prompt_words} by {len(ask.split())} "
-                "tokens with the fixed part"
-            )
-        else:
-            assert held.reason == (
-                f"turn 2 alone exceeds the window {GPT_WINDOW} by "
-                f"{prompt_words + len(forty.split()) - GPT_WINDOW} tokens with the fixed part"
-            )
+        window = compactor.window
+        assert window is not None
+        assert held.reason == (
+            f"turn {position} alone exceeds the window {window} by "
+            f"{prompt_words + len(text.split()) - window} tokens with the fixed part"
+        )
 
 
 def test_the_window_is_cut_by_the_wire_text_and_the_marks_by_the_stored_count(

@@ -1072,7 +1072,7 @@ def continue_tier(options: ContinueOptions) -> TierFill:
     that held every session pins nothing.
 
     Raises:
-        ValueError: tier.yaml is refused, a group's flags cannot be posted under, a held record's identity carries a needle, or tier.yaml with the spec would not read back.
+        ValueError: tier.yaml is refused, a group's flags cannot be posted under, a held record's identity carries a configured credential or a needle of the run's file, or tier.yaml with the spec would not read back.
         OSError: the tier cannot be listed, or a file cannot be read or written.
     """
 

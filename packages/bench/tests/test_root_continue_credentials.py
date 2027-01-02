@@ -1,7 +1,7 @@
 """The configured credentials at root continue's boundary: no held record, no row and no printed line carries one, by value or by the variable's name, whatever made the text.
 
-The pins of integration read 54's fix-forward, beside test_root_continue.py's (that module is
-over the repository's warn line, so these live here and read its scratch-tier helpers): the
+The pins of integration read 54's fix-forward, a module of their own by theme beside
+test_root_continue.py, whose scratch-tier helpers they read: the
 makers withholding a route's line and a stop word carrying the key or its variable's name,
 through the production asker; the set credentials_of() reads; and the boundary itself, the
 row's maker, the record's writer and the command's printer, on a text a model echoed.

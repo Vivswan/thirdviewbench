@@ -419,10 +419,15 @@ def window_cap(model_id: str) -> int | None:
     Each figure is the most tokens one request may carry, in the provider's own count: the
     documented input limit where the provider states one; the context window less the max output
     where it states those two; and the measured limit, dated, with the provider's own line, where
-    the route's refusal differs from the page. The pages were read 2027-01-02:
+    the route's refusal differs from the page; a provider that states none of these has no row, so
+    its models stay uncapped. The pages were read 2027-01-02:
       Anthropic, "Claude Opus 5.5": context window 1M tokens, max output 128K; the route's
         refusals of 2027-01-01 and 2027-01-02 read `prompt is too long: N tokens > 1000000 maximum`,
-        so the enforced limit is the window, 1,000,000.
+        so the enforced limit is the window, 1,000,000; its page "Context windows", under
+        "Context window overflow behavior", says the prompt-alone check is the one refusal on 4.5
+        and newer, a prompt plus max_tokens over the window being accepted and, if generation then
+        reaches the context window limit, the reply stopped with model_context_window_exceeded,
+        and the route sends no max_tokens.
       Google, "Gemini Neon": context window 1,048,576, unified input and output, max output 65,536;
         the route's refusal of 2027-01-02 read `prompt token count of 1026985 exceeds the limit of
         983040`, the window less the max output, 983,040.

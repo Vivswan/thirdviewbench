@@ -3,7 +3,7 @@
 Stage 1, the compactor, sends the window's turns as the chat messages, the checkpoint before
 them as the first user turn when there is one, and the style's prompt as the final user turn;
 the whole request stays within the compactor's window in the tier's tokenizer's count, the
-operator's window under the model's documented cap, counting what the route carries; a turn
+operator's window under the model's input limit, counting what the route carries; a turn
 that cannot fit beside the prompt alone holds the session before any call, and one that cannot
 fit beside the prompt and the checkpoint before its pass holds before that pass, the earlier
 checkpoints kept; the reply is the checkpoint's text. Stage 2, the reviewer, sends the
@@ -57,7 +57,7 @@ STAGE_TWO = "stage 2"
 
 @dataclass(frozen=True)
 class Compactor(GroupedModel):
-    """A stage-1 model as --compactors names one, NAME:model[:window]: the model on its group, and the window in tokens each of its requests stays within, lowered to the model's documented cap (window_cap) when the table holds one.
+    """A stage-1 model as --compactors names one, NAME:model[:window]: the model on its group, and the window in tokens each of its requests stays within, lowered to the model's input limit (window_cap) when the table holds one.
 
     Attributes:
         window: the most tokens one stage-1 request holds, the pass's turns with the checkpoint

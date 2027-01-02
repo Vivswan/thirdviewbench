@@ -1476,7 +1476,7 @@ def test_the_command_prints_one_line_per_source_then_the_tier_file_and_the_probl
         str(tier.path),
         "--compactors",
         "example:claude-compactor",
-        "other:gpt-compactor:45",
+        f"other:gpt-compactor:{GPT_WINDOW}",
         "--prompts",
         str(path),
         "--work",
