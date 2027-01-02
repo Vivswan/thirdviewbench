@@ -33,7 +33,7 @@ import thirdviewbench.data.build.check.embeddings as embeddings_module
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.store import EmbeddingRow, TierFile
-from thirdviewbench.data.build.embeddings import near_pairs, unit_vectors
+from thirdviewbench.data.build.embed.embeddings import near_pairs, unit_vectors
 from thirdviewbench.data.store import EMBEDDINGS_TABLE, StoreError, read_rows, schema_of
 
 # The public tier's two sources and the personal tier's one, as a pair line labels a session.

@@ -73,8 +73,8 @@ from thirdviewbench.contracts.sessions import lowercase_uuid
 from thirdviewbench.data import build
 from thirdviewbench.data.audit.call import retry
 from thirdviewbench.data.audit.walk import walk
-from thirdviewbench.data.build.compaction import Compactor
-from thirdviewbench.data.build.listing import Listed, Relative
+from thirdviewbench.data.build.continuations.compaction import Compactor
+from thirdviewbench.data.build.folder.listing import Listed, Relative
 from thirdviewbench.readers.needles import NEEDLE_ID
 from thirdviewbench.testing import contracts_modules
 from thirdviewbench.workers import GroupedModel
@@ -87,7 +87,7 @@ SOURCE = PACKAGE.parents[1]
 CONTENT_BUILDERS: dict[str, tuple[str, ...] | None] = {
     "data/build/draft/prompts.py": None,
     "data/build/draft/pipeline.py": ("query_round", "fact_round", "batch_id", "judged"),
-    "data/build/hashes.py": ("folder_hash",),
+    "data/build/folder/hashes.py": ("folder_hash",),
 }
 
 # The functions whose one print is the command's report, a record the operator asked for whole and the data thread reads, not a line: a dump of a record there is no sink.

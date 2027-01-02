@@ -32,13 +32,13 @@ from thirdviewbench.data.build.check.records import (
     earlier_row,
 )
 from thirdviewbench.data.build.check.tier_file import declared_of
-from thirdviewbench.data.build.continuations import (
+from thirdviewbench.data.build.continuations.continuations import (
     NO_FACTS,
     Facts,
     facts_of,
     stale_fields,
 )
-from thirdviewbench.data.build.listing import Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listing, Relative
 
 # How a file of continuations stands with no spec in tier.yaml to hold its rows' prompts to, how the rows stand with no tier.yaml read to hold them to, and how the gate stands with no continuations file under sources/.
 NO_SPEC = "tier.yaml pins no continuation spec"

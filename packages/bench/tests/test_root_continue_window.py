@@ -42,14 +42,14 @@ from thirdviewbench.contracts.root import (
 from thirdviewbench.contracts.store import SessionRow, ToolCall
 from thirdviewbench.data.audit.call.chat import Request
 from thirdviewbench.data.audit.call.tokens import counter_of
-from thirdviewbench.data.build.compaction import (
+from thirdviewbench.data.build.continuations.compaction import (
     Compactor,
     WireTurn,
     first_over,
     over_window,
     window_end,
 )
-from thirdviewbench.data.build.continuations import continue_tier
+from thirdviewbench.data.build.continuations.continuations import continue_tier
 from thirdviewbench.workers import GroupedModel
 
 

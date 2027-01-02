@@ -3,15 +3,15 @@
 from thirdviewbench.contracts.build import Hold, Problem, TierFacts, facts_held
 from thirdviewbench.contracts.root import Truncation
 from thirdviewbench.contracts.store import TIER_FILE, TierFile
-from thirdviewbench.data.build.documents import license_bytes, source_document
-from thirdviewbench.data.build.records import Kept, first_per_source
-from thirdviewbench.data.build.tier import (
+from thirdviewbench.data.build.build.records import Kept, first_per_source
+from thirdviewbench.data.build.build.tier import (
     SURVEY_FIELDS,
     Held,
     Known,
     Tier,
     derived_in,
 )
+from thirdviewbench.data.build.folder.documents import license_bytes, source_document
 
 # How a line says where a session's id already sits when it is under another source: a folder of the tier, or a line of the input.
 UNDER_THE_FOLDER = "another source's folder"

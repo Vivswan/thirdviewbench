@@ -26,7 +26,6 @@ from thirdviewbench.contracts.root import (
 from thirdviewbench.data.audit.call.retry import Clock, Retry
 from thirdviewbench.data.audit.call.tokens import REFERENCE
 from thirdviewbench.data.audit.walk.walk import Log, Reading
-from thirdviewbench.data.build import truncation
 from thirdviewbench.data.build.draft.input import (
     LogsInput,
     Picks,
@@ -48,6 +47,7 @@ from thirdviewbench.data.build.draft.stages import (
     Scripts,
 )
 from thirdviewbench.data.build.draft.staging import NO_SOURCE
+from thirdviewbench.data.build.text import truncation
 from thirdviewbench.readers.needles import KINDS, NeedleKind, Needles
 from thirdviewbench.workers import (
     Endpoints,

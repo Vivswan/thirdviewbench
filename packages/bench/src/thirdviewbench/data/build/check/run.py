@@ -11,6 +11,7 @@ from thirdviewbench.data.build.check.embeddings import (
 )
 from thirdviewbench.data.build.check.ignore import ignored
 from thirdviewbench.data.build.check.layout import layout
+from thirdviewbench.data.build.check.notices import notice_problems
 from thirdviewbench.data.build.check.readers import one_line, parsed_files
 from thirdviewbench.data.build.check.records import (
     PROFILES_FOLDER,
@@ -37,8 +38,7 @@ from thirdviewbench.data.build.check.tier_file import (
     tier_file,
 )
 from thirdviewbench.data.build.check.trajectories import trajectories
-from thirdviewbench.data.build.listing import Listing, listing_of
-from thirdviewbench.data.build.notices import notice_problems
+from thirdviewbench.data.build.folder.listing import Listing, listing_of
 from thirdviewbench.profile.resolve import profiles_tier
 from thirdviewbench.readers.unread import is_folder_at
 

@@ -36,13 +36,14 @@ from helpers.endpoint import ENDPOINT_ARGV
 from helpers.pack_store import NEEDLES as PLANTED
 from helpers.pack_store import needle_file
 
+import thirdviewbench
 from thirdviewbench.arguments import NEEDLE_FILE, GivenFolder
 from thirdviewbench.contracts.continuations import HeldContinuation
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.store import CONTINUATIONS_FILE, SESSIONS_FILE
-from thirdviewbench.data.build import continuations as fill
-from thirdviewbench.data.build.compaction import Compactor
-from thirdviewbench.data.build.continuations import (
+from thirdviewbench.data.build.continuations import continuations as fill
+from thirdviewbench.data.build.continuations.compaction import Compactor
+from thirdviewbench.data.build.continuations.continuations import (
     ContinueCalls,
     ContinueOptions,
     continue_tier,
@@ -900,10 +901,10 @@ def test_the_continuations_table_has_one_writer_whose_rows_pass_the_needle_gate(
     land rows the gate never read.
     """
 
-    package = Path(fill.__file__).resolve().parents[2]
+    package = Path(thirdviewbench.__file__).resolve().parent
 
     assert table_writers(package, "CONTINUATIONS_TABLE") == {
-        ("data/build/continuations.py", "filled")
+        ("data/build/continuations/continuations.py", "filled")
     }
 
 

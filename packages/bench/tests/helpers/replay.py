@@ -34,7 +34,7 @@ from thirdviewbench.contracts.store import (
     ToolCall,
 )
 from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole
-from thirdviewbench.data.build.truncation import TruncationFlags
+from thirdviewbench.data.build.text.truncation import TruncationFlags
 from thirdviewbench.data.store import SESSIONS_TABLE, TASKS_TABLE
 from thirdviewbench.run.replay.generate import Calling, Pending, Setup, calling_of
 from thirdviewbench.run.replay.prompts import shipped

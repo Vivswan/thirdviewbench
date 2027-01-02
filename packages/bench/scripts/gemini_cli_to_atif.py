@@ -98,7 +98,7 @@ from thirdviewbench.contracts.atif import (
     TrajectoryRecord,
 )
 from thirdviewbench.contracts.refusal import RefusalError
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey.sources.formats.atif import problems_at
 from thirdviewbench.data.survey.sources.records import (
     Call,

@@ -28,8 +28,8 @@ from thirdviewbench.data.build.check.records import (
     Outcome,
     Tables,
 )
-from thirdviewbench.data.build.embeddings import near_pairs, unit_vectors
-from thirdviewbench.data.build.listing import Listed, Listing, Relative
+from thirdviewbench.data.build.embed.embeddings import near_pairs, unit_vectors
+from thirdviewbench.data.build.folder.listing import Listed, Listing, Relative
 from thirdviewbench.data.store import (
     EMBEDDINGS_TABLE,
     SESSIONS_TABLE,

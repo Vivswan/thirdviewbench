@@ -9,7 +9,7 @@ no text answer.
 
 from thirdviewbench.contracts.classify import ClassifyRequest
 from thirdviewbench.contracts.votes import Side, SkimQuestion
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.graders.questions import (
     GraderSet,
     query_line,

@@ -22,12 +22,12 @@ from helpers.root_draft import identified
 from thirdviewbench.contracts.build import NamedAgenticSource, Picked
 from thirdviewbench.contracts.survey.hub import DiskFiles
 from thirdviewbench.contracts.survey.shortlist import PickKind
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.census import Census
 from thirdviewbench.data.build.draft.input import Session
 from thirdviewbench.data.build.draft.records import PickTally, RefusedSession
 from thirdviewbench.data.build.draft.run import draft
 from thirdviewbench.data.build.draft.writer import Done
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.data.survey.atif_store import FOLDER
 from thirdviewbench.data.survey.sources.records import run_named
 

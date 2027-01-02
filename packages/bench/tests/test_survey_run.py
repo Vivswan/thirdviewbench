@@ -41,7 +41,7 @@ from thirdviewbench.contracts.survey.run import Message, Run, ToolCall
 from thirdviewbench.contracts.survey.summary import HandCheckRun, RunSummary
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.audit.call.tokens import WORDS
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey import cli
 from thirdviewbench.data.survey.outputs import ATIF
 from thirdviewbench.data.survey.refilter import refilter

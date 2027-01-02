@@ -31,7 +31,7 @@ from thirdviewbench.contracts.store import (
     TaskRow,
     TierFile,
 )
-from thirdviewbench.data.build.listing import Listed, Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listed, Listing, Relative
 from thirdviewbench.data.store import TABLES, Table
 
 # Where each kind of file sits under a tier, as globs over the path relative to the root: the source folders, the four tables under each, and the profiles.

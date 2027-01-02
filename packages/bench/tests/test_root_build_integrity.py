@@ -37,7 +37,7 @@ from helpers.root_build import (
     written_files,
 )
 
-import thirdviewbench.data.build.documents as documents_module
+import thirdviewbench.data.build.folder.documents as documents_module
 from thirdviewbench.contracts.build import BuildRecord, BuildReport
 from thirdviewbench.contracts.refusal import RefusalError, first_place
 from thirdviewbench.contracts.root import (
@@ -48,7 +48,7 @@ from thirdviewbench.contracts.root import (
     SourceIdReason,
 )
 from thirdviewbench.contracts.store import SessionRow, TierFile
-from thirdviewbench.data.build.tier import DERIVED
+from thirdviewbench.data.build.build.tier import DERIVED
 from thirdviewbench.readers.json_text import NESTING
 from thirdviewbench.readers.strict_yaml import loaded_yaml
 

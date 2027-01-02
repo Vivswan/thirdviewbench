@@ -41,11 +41,11 @@ from thirdviewbench.contracts.store import (
 )
 from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.audit.call.retry import Clock, Retry
-from thirdviewbench.data.build import embedder
 from thirdviewbench.data.build.check.records import SOURCE_FOLDERS
-from thirdviewbench.data.build.listing import Listed, Relative, listing_of
-from thirdviewbench.data.build.locks import locked
-from thirdviewbench.data.build.turns import human_and_assistant_turns
+from thirdviewbench.data.build.embed import embedder
+from thirdviewbench.data.build.folder.listing import Listed, Relative, listing_of
+from thirdviewbench.data.build.folder.locks import locked
+from thirdviewbench.data.build.text.turns import human_and_assistant_turns
 from thirdviewbench.data.store import (
     EMBEDDINGS_TABLE,
     SESSIONS_TABLE,

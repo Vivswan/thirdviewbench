@@ -39,8 +39,8 @@ from thirdviewbench.contracts.run import (
 )
 from thirdviewbench.contracts.score import DISTANCE_POINTS
 from thirdviewbench.contracts.votes import Modality, Vote
-from thirdviewbench.data.build.hashes import text_hash
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.folder.hashes import text_hash
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.profile.graders.run import VOTES_FILE
 from thirdviewbench.run.replay.contexts import context_hash
 from thirdviewbench.run.replay.store import (

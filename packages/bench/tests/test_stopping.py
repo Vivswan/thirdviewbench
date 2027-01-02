@@ -62,10 +62,10 @@ from thirdviewbench.contracts.store import (
 from thirdviewbench.data.audit import run as audit_run
 from thirdviewbench.data.audit.call.chat import in_windows
 from thirdviewbench.data.audit.call.parallel import Ramp, in_flight
-from thirdviewbench.data.build.documents import yaml_bytes
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.records import Report
 from thirdviewbench.data.build.draft.writer import report_path
+from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.store import EMBEDDINGS_TABLE, SESSIONS_TABLE, write_rows
 from thirdviewbench.stopping import (
     STOP_SIGNALS,

@@ -43,7 +43,7 @@ from thirdviewbench.data.build.draft.options import ENCODE_THREADS, Options
 from thirdviewbench.data.build.draft.records import Report
 from thirdviewbench.data.build.draft.run import draft, plan
 from thirdviewbench.data.build.draft.writer import dropped_path
-from thirdviewbench.data.build.truncation import (
+from thirdviewbench.data.build.text.truncation import (
     REFERENCE,
     ROOMIER_THAN_STORED,
     TRUNCATION_FLAGS,

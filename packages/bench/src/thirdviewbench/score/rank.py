@@ -23,7 +23,7 @@ from thirdviewbench.contracts.score import (
     ScoreFile,
 )
 from thirdviewbench.contracts.votes import Modality
-from thirdviewbench.data.build.documents import yaml_bytes
+from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.run.replay.store import land_bytes
 from thirdviewbench.score.pass_lines import PASS_LINES
 from thirdviewbench.score.read import Panel, RunFolder

@@ -44,8 +44,8 @@ from thirdviewbench.contracts.run import (
     Trajectories,
 )
 from thirdviewbench.contracts.store import Query
-from thirdviewbench.data.build.boilerplate import Seen, stripped_messages
-from thirdviewbench.data.build.truncation import (
+from thirdviewbench.data.build.text.boilerplate import Seen, stripped_messages
+from thirdviewbench.data.build.text.truncation import (
     BudgetError,
     TruncationFlags,
     truncated_messages,

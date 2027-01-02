@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from thirdviewbench.arguments import placed_at
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.data.build.check.records import LAYOUT
-from thirdviewbench.data.build.listing import Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listing, Relative
 from thirdviewbench.readers.strict_yaml import parsed, refusal
 
 

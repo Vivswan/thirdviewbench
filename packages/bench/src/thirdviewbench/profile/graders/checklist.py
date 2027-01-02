@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 from thirdviewbench.contracts.classify import ClassifyRequest
 from thirdviewbench.contracts.votes import CheckQuestion
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.graders.questions import (
     GraderSet,
     query_line,

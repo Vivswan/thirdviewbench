@@ -48,7 +48,7 @@ from thirdviewbench.data.build.draft.records import (
     SERVER_ERRORS,
     OversizeStatus,
 )
-from thirdviewbench.data.build.embedder import Embed, embed
+from thirdviewbench.data.build.embed.embedder import Embed, embed
 from thirdviewbench.workers import SCRIPTS, Endpoints, GroupedModel
 
 # A failed draft the drafter brought on itself: a reply refused, not JSON or outside its schema, which no retry mends and no transport caused.

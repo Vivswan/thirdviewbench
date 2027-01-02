@@ -35,9 +35,9 @@ from thirdviewbench.data.audit.walk.walk import (
     window_words,
     windows_of,
 )
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.input import reader_source, runs_of
 from thirdviewbench.data.build.draft.prompts import shipped, transcript
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.data.scan.logs import READERS
 from thirdviewbench.data.survey.sources.formats.claude_code import (
     NO_STOP_REASON,

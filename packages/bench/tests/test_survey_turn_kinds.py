@@ -21,7 +21,7 @@ from thirdviewbench.contracts.survey.run import (
     ToolCall,
     TurnKind,
 )
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey.filters import (
     complete,
     last_user_turn_of,

@@ -46,7 +46,7 @@ from thirdviewbench.contracts.root import TIER_NAMES, TierName
 from thirdviewbench.contracts.sessions import Sha256
 from thirdviewbench.contracts.store import SOURCES_FOLDER
 from thirdviewbench.data.build.check.readers import one_line, pattern_of
-from thirdviewbench.data.build.listing import Listing, Relative, listing_of
+from thirdviewbench.data.build.folder.listing import Listing, Relative, listing_of
 from thirdviewbench.pack.run import NOT_A_FOLDER
 from thirdviewbench.pack.work import MISSING
 from thirdviewbench.readers.refused import os_words

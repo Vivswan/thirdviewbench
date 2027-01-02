@@ -13,7 +13,7 @@ from pathlib import Path
 from thirdviewbench.contracts.refusal import file_place, refuse
 from thirdviewbench.contracts.root import BASE_FILE, Hash, Profile
 from thirdviewbench.contracts.run import MEMBER_NAME, Form, RuleName
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.check import check_profile, resolved_set
 from thirdviewbench.profile.contradictions import ContradictionError
 from thirdviewbench.profile.derive import (

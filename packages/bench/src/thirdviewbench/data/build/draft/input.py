@@ -93,7 +93,6 @@ from thirdviewbench.data.audit.walk.walk import (
     Reading,
     log_turns,
 )
-from thirdviewbench.data.build.boilerplate import Seen, stripped_messages
 from thirdviewbench.data.build.draft.logs import LogSet
 from thirdviewbench.data.build.draft.records import (
     PickKind,
@@ -101,6 +100,7 @@ from thirdviewbench.data.build.draft.records import (
     RefusedSession,
     identity,
 )
+from thirdviewbench.data.build.text.boilerplate import Seen, stripped_messages
 from thirdviewbench.data.survey.atif_store import FOLDER, INDEX, SUFFIX, run_in
 from thirdviewbench.data.survey.outputs import FUNNEL, SHORTLIST, SUMMARIES
 from thirdviewbench.data.survey.rules import key_of, message_tokens

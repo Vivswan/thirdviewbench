@@ -59,7 +59,6 @@ from thirdviewbench.contracts.refusal import Given, RefusalError, refuse, refuse
 from thirdviewbench.contracts.root import Truncation, is_blank
 from thirdviewbench.data.audit.call.tokens import REFERENCE, WORDS
 from thirdviewbench.data.audit.walk.walk import Reading
-from thirdviewbench.data.build import truncation
 from thirdviewbench.data.build.draft.candidates import candidates_file
 from thirdviewbench.data.build.draft.input import PicksInput
 from thirdviewbench.data.build.draft.options import (
@@ -90,7 +89,8 @@ from thirdviewbench.data.build.draft.writer import (
     beside_words,
     report_path,
 )
-from thirdviewbench.data.build.truncation import (
+from thirdviewbench.data.build.text import truncation
+from thirdviewbench.data.build.text.truncation import (
     BudgetError,
     TruncationFlags,
     truncation_of,

@@ -28,8 +28,8 @@ from thirdviewbench.contracts.store import (
     id_bytes,
 )
 from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole, TurnKind
-from thirdviewbench.data.build.continuations import NO_FACTS, facts_of
-from thirdviewbench.data.build.documents import yaml_bytes
+from thirdviewbench.data.build.continuations.continuations import NO_FACTS, facts_of
+from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
     EMBEDDINGS_TABLE,

@@ -48,9 +48,9 @@ from helpers.root_build import (
 )
 from pydantic import BaseModel
 
-import thirdviewbench.data.build.build as build_module
-import thirdviewbench.data.build.landing as landing_module
-import thirdviewbench.data.build.tier as tier_module
+import thirdviewbench.data.build.build.build as build_module
+import thirdviewbench.data.build.build.landing as landing_module
+import thirdviewbench.data.build.build.tier as tier_module
 from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.contracts.build import BuildRecord, BuildReport
 from thirdviewbench.contracts.refusal import Given
@@ -62,9 +62,9 @@ from thirdviewbench.contracts.store import (
     TierFile,
 )
 from thirdviewbench.data.audit.call.tokens import counter_of
-from thirdviewbench.data.build.landing import PART
-from thirdviewbench.data.build.listing import Relative
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.build.landing import PART
+from thirdviewbench.data.build.folder.listing import Relative
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.store import SESSIONS_TABLE, Table
 from thirdviewbench.data.survey.rules import message_tokens
 from thirdviewbench.data.survey.sources.records import session_id

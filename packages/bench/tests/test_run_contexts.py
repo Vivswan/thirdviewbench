@@ -91,7 +91,7 @@ from thirdviewbench.contracts.survey.run import (
     TurnKind,
 )
 from thirdviewbench.data import store
-from thirdviewbench.data.build.boilerplate import stripped_messages
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
     SESSIONS_TABLE,

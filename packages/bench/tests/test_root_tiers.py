@@ -43,7 +43,11 @@ import thirdviewbench.data.build.check.siblings as siblings_module
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.root import Source
 from thirdviewbench.contracts.store import ModelScore, TaskRow, TierFile
-from thirdviewbench.data.build.hashes import file_hash, folder_hash, session_id_of
+from thirdviewbench.data.build.folder.hashes import (
+    file_hash,
+    folder_hash,
+    session_id_of,
+)
 from thirdviewbench.readers.strict_yaml import StrictLoader
 from thirdviewbench.workers import ROOT
 

@@ -93,21 +93,21 @@ from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole, TurnK
 from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.audit.call.retry import Clock
 from thirdviewbench.data.audit.call.tokens import Counter, word_counts
-from thirdviewbench.data.build import continuations as fill
-from thirdviewbench.data.build.compaction import (
+from thirdviewbench.data.build.continuations import continuations as fill
+from thirdviewbench.data.build.continuations.compaction import (
     Answer,
     Ask,
     Compactor,
     NoAnswer,
     turns_of,
 )
-from thirdviewbench.data.build.continuations import (
+from thirdviewbench.data.build.continuations.continuations import (
     Asker,
     ContinueCalls,
     ContinueOptions,
     asked,
 )
-from thirdviewbench.data.build.documents import yaml_bytes
+from thirdviewbench.data.build.folder.documents import yaml_bytes
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
     SESSIONS_TABLE,

@@ -38,8 +38,8 @@ from thirdviewbench.data.build.check.records import (
     base_folders,
 )
 from thirdviewbench.data.build.draft.select import mean_of
-from thirdviewbench.data.build.hashes import folder_hash
-from thirdviewbench.data.build.listing import Listing, Relative
+from thirdviewbench.data.build.folder.hashes import folder_hash
+from thirdviewbench.data.build.folder.listing import Listing, Relative
 from thirdviewbench.profile.resolve import (
     MISPLACED_BASE,
     listed_name,

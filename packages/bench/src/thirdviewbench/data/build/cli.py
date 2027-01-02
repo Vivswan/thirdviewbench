@@ -53,7 +53,7 @@ from thirdviewbench.contracts.root import (
 )
 from thirdviewbench.contracts.store import TIER_FILE
 from thirdviewbench.data.audit.call.chat import SAID_WIDTH, RetriedKind
-from thirdviewbench.data.build.build import (
+from thirdviewbench.data.build.build.build import (
     dry_run,
     dry_run_problems,
     dry_run_summary,
@@ -63,18 +63,18 @@ from thirdviewbench.data.build.build import (
 )
 from thirdviewbench.data.build.check.readers import one_line
 from thirdviewbench.data.build.check.run import check
-from thirdviewbench.data.build.compaction import Compactor
-from thirdviewbench.data.build.continuations import (
+from thirdviewbench.data.build.continuations.compaction import Compactor
+from thirdviewbench.data.build.continuations.continuations import (
     DEFAULT_PARALLEL,
     ContinueOptions,
     clean_line,
     continue_tier,
 )
 from thirdviewbench.data.build.draft.cli import add_draft
-from thirdviewbench.data.build.embed import DEFAULT_WINDOW, Options, embed
+from thirdviewbench.data.build.embed.embed import DEFAULT_WINDOW, Options, embed
 from thirdviewbench.data.build.queues import QUOTAS, QueuesError, written
 from thirdviewbench.data.build.queues import Options as QueueOptions
-from thirdviewbench.data.build.truncation import REFERENCE, TRUNCATION_FLAGS
+from thirdviewbench.data.build.text.truncation import REFERENCE, TRUNCATION_FLAGS
 from thirdviewbench.data.survey.cli import sources_dir
 from thirdviewbench.data.survey.sources.loader import RegistryError, registries
 from thirdviewbench.data.survey.sources.registry import DOMAIN_WEIGHTS

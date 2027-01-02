@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from thirdviewbench.contracts.classify import ClassifyRequest
 from thirdviewbench.contracts.votes import FactQuestion
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.graders.checklist import one_state
 from thirdviewbench.profile.graders.questions import GraderSet, wire_names
 from thirdviewbench.profile.graders.records import Ask, Given

@@ -776,5 +776,6 @@ coverage/
 /profiles/private/
 /profiles/personal/
 
-# The fleet rule build/ above would swallow the build stage of the Python package, data/build/, so it is named back in.
+# The fleet rule build/ above would swallow the build stage of the Python package, data/build/, and the build command's own package under it, so both are named back in.
 !/packages/bench/src/thirdviewbench/data/build/
+!/packages/bench/src/thirdviewbench/data/build/build/

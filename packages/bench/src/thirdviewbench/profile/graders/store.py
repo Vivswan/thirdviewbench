@@ -38,7 +38,7 @@ from thirdviewbench.contracts.votes import (
     StoreHeader,
     StoreLine,
 )
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.unread import is_there
 from thirdviewbench.workers import GroupedModel

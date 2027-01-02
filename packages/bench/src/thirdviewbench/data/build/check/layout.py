@@ -32,7 +32,7 @@ from thirdviewbench.data.build.check.records import (
     Tables,
     base_folders,
 )
-from thirdviewbench.data.build.listing import Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listing, Relative
 
 
 def fits(relative: Relative, globs: Iterable[str]) -> bool:

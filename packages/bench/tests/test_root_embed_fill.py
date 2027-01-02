@@ -31,8 +31,8 @@ from thirdviewbench.contracts.store import (
 )
 from thirdviewbench.data.audit.call.chat import Posting
 from thirdviewbench.data.audit.call.retry import Retry
-from thirdviewbench.data.build import embed as fill
-from thirdviewbench.data.build.embed import (
+from thirdviewbench.data.build.embed import embed as fill
+from thirdviewbench.data.build.embed.embed import (
     Calls,
     Filled,
     Options,
@@ -44,7 +44,7 @@ from thirdviewbench.data.build.embed import (
     row_of,
     within_limit,
 )
-from thirdviewbench.data.build.listing import Listed
+from thirdviewbench.data.build.folder.listing import Listed
 from thirdviewbench.data.store import (
     EMBEDDINGS_TABLE,
     SESSIONS_TABLE,

@@ -20,10 +20,10 @@ from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.run import Message, Run, ToolCall
 from thirdviewbench.data.audit.call.retry import Retry
 from thirdviewbench.data.audit.call.tokens import WORDS
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.input import place_refused
 from thirdviewbench.data.build.draft.prompts import shipped, transcript
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.data.survey.pool import worker_pool
 from thirdviewbench.data.survey.rules import UNREAD_KIND, message_tokens
 from thirdviewbench.data.survey.scrub import Ledger, MergedKeysError, scrubbed_call

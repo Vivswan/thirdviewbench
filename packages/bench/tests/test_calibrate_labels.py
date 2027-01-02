@@ -31,7 +31,7 @@ from thirdviewbench.contracts.calibration_gate import (
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.run import MEMBER_NAME
 from thirdviewbench.contracts.score import SCORING_VERSION
-from thirdviewbench.data.build.hashes import file_hash
+from thirdviewbench.data.build.folder.hashes import file_hash
 from thirdviewbench.readers.strict_yaml import validated
 from thirdviewbench.score.calibrate_labels import CalibrateError, read_labels
 from thirdviewbench.score.pass_lines import PASS_LINES

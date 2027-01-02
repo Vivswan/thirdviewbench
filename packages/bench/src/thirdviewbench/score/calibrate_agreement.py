@@ -41,7 +41,7 @@ from thirdviewbench.contracts.votes import (
     Vote,
     VoteAnswer,
 )
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.graders.questions import GraderSet
 from thirdviewbench.profile.graders.records import NamedProfile
 from thirdviewbench.profile.graders.run import VOTES_FILE

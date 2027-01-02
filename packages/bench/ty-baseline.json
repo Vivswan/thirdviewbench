@@ -439,6 +439,14 @@
         "lineCount": 1
       }
     ],
+    "src/thirdviewbench/data/build/build/records.py": [
+      {
+        "rule": "missing-union-attribute",
+        "startColumn": 12,
+        "endColumn": 30,
+        "lineCount": 1
+      }
+    ],
     "src/thirdviewbench/data/build/check/layout.py": [
       {
         "rule": "missing-union-attribute",
@@ -487,7 +495,7 @@
         "lineCount": 1
       }
     ],
-    "src/thirdviewbench/data/build/compaction.py": [
+    "src/thirdviewbench/data/build/continuations/compaction.py": [
       {
         "rule": "invalid-argument-type",
         "startColumn": 16,
@@ -825,14 +833,6 @@
         "startColumn": 11,
         "endColumn": 5,
         "lineCount": 4
-      }
-    ],
-    "src/thirdviewbench/data/build/records.py": [
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 12,
-        "endColumn": 30,
-        "lineCount": 1
       }
     ],
     "src/thirdviewbench/data/store.py": [

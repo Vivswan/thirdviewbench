@@ -55,7 +55,10 @@ from thirdviewbench.contracts.root import (
 )
 from thirdviewbench.contracts.store import Checkpoint, ContinuationRow, SessionRow
 from thirdviewbench.data.build.check.continuations import RATIOS
-from thirdviewbench.data.build.continuations import ContinueCalls, continue_tier
+from thirdviewbench.data.build.continuations.continuations import (
+    ContinueCalls,
+    continue_tier,
+)
 
 # Ten words, one turn of the rolling session.
 TEN = "one two three four five six seven eight nine ten"

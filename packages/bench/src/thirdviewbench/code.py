@@ -20,8 +20,8 @@ from pydantic import ValidationError
 from thirdviewbench.arguments import why
 from thirdviewbench.contracts.code import RunCode, TreeCode, WheelCode
 from thirdviewbench.contracts.refusal import RefusalError, error_kind, refuse
-from thirdviewbench.data.build.hashes import folder_hash
-from thirdviewbench.data.build.listing import listing_of
+from thirdviewbench.data.build.folder.hashes import folder_hash
+from thirdviewbench.data.build.folder.listing import listing_of
 from thirdviewbench.git import GitError, exit_kind, git, toplevel
 from thirdviewbench.workers import ROOT
 

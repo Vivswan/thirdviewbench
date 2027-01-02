@@ -7,7 +7,7 @@ from thirdviewbench.contracts.classify import ClassifyRequest
 from thirdviewbench.contracts.render import Render
 from thirdviewbench.contracts.root import Profile
 from thirdviewbench.contracts.votes import Asked
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 
 # The page height up to which the full page goes with the first screen: a cutoff chosen pending the first real run.
 FULL_PAGE_LIMIT = 2048

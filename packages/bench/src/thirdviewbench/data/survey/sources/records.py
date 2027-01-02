@@ -66,7 +66,7 @@ from thirdviewbench.contracts.survey.run import (
     TurnKind,
     misplaced_rebuilt,
 )
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.json_text import (
     MALFORMED,

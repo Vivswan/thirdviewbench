@@ -45,7 +45,7 @@ from thirdviewbench.contracts.store import (
 from thirdviewbench.contracts.survey.shortlist import Shortlist
 from thirdviewbench.data.build.check.records import IdentityLines
 from thirdviewbench.data.build.draft.split import CAP, Pool, split
-from thirdviewbench.data.build.embeddings import unit_vectors
+from thirdviewbench.data.build.embed.embeddings import unit_vectors
 from thirdviewbench.data.store import (
     EMBEDDINGS_TABLE,
     SESSIONS_TABLE,

@@ -35,7 +35,7 @@ from thirdviewbench.data.audit.call.chat import (
     OUTSIDE_SHAPE,
     Posting,
 )
-from thirdviewbench.data.build.embedder import ROUTE, embedded
+from thirdviewbench.data.build.embed.embedder import ROUTE, embedded
 from thirdviewbench.workers import PACKAGE
 
 DATA = PACKAGE / "tests" / "data" / "embed"

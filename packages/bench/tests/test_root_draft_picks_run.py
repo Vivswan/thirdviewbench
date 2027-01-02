@@ -76,7 +76,7 @@ from thirdviewbench.contracts.store import SESSIONS_FILE
 from thirdviewbench.contracts.survey.declared import FileEntry
 from thirdviewbench.contracts.survey.hub import DiskFiles, HubCommit
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
-from thirdviewbench.data.build.build import write
+from thirdviewbench.data.build.build.build import write
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.input import PicksInput, entries_at, named_source
 from thirdviewbench.data.build.draft.options import Options
@@ -91,8 +91,8 @@ from thirdviewbench.data.build.draft.records import (
 )
 from thirdviewbench.data.build.draft.run import draft, plan
 from thirdviewbench.data.build.draft.writer import report_path
-from thirdviewbench.data.build.hashes import session_id_of
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.folder.hashes import session_id_of
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.store import SESSIONS_TABLE, read_rows
 from thirdviewbench.data.survey.sources.declared import Boundary
 from thirdviewbench.data.survey.sources.formats import parquet

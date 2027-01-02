@@ -15,7 +15,7 @@ from thirdviewbench.contracts.store import (
     Query,
     TaskRow,
 )
-from thirdviewbench.data.build.records import Kept, detail_of
+from thirdviewbench.data.build.build.records import Kept, detail_of
 from thirdviewbench.readers.strict_yaml import validated
 
 

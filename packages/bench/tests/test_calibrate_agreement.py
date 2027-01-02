@@ -59,7 +59,7 @@ from thirdviewbench.contracts.votes import (
     StrictPredicateAnswer,
     StrictRefusal,
 )
-from thirdviewbench.data.build.hashes import file_hash, text_hash
+from thirdviewbench.data.build.folder.hashes import file_hash, text_hash
 from thirdviewbench.profile.graders.cli import profile_file
 from thirdviewbench.profile.graders.records import NamedProfile
 from thirdviewbench.score.calibrate_agreement import (

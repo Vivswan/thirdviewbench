@@ -111,9 +111,9 @@ from thirdviewbench.contracts.store import (
 )
 from thirdviewbench.data.audit.call import chat
 from thirdviewbench.data.audit.call.chat import NO_TEXT, Posting
-from thirdviewbench.data.build import compaction
-from thirdviewbench.data.build import continuations as fill
-from thirdviewbench.data.build.compaction import (
+from thirdviewbench.data.build.continuations import compaction
+from thirdviewbench.data.build.continuations import continuations as fill
+from thirdviewbench.data.build.continuations.compaction import (
     Compactor,
     dropped_heading,
     dropping,
@@ -121,7 +121,7 @@ from thirdviewbench.data.build.compaction import (
     leaked_fact,
     missing_heading,
 )
-from thirdviewbench.data.build.continuations import (
+from thirdviewbench.data.build.continuations.continuations import (
     ContinueCalls,
     ContinueOptions,
     asked,

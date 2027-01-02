@@ -31,6 +31,6 @@ reader line and rule to the profile library's attribution table, so no attributi
 reaches a prompt.
 
 One module per gate in the order check() runs them: records, readers and tables under every gate;
-layout; sessions; trajectories; continuations; ignore; siblings; embeddings; tier_file; and run, the
-entry.
+layout, with notices' lines among its problems; sessions; trajectories; continuations; ignore;
+siblings; embeddings; tier_file; and run, the entry.
 """

@@ -17,15 +17,15 @@ from thirdviewbench.contracts.store import (
     SessionRow,
 )
 from thirdviewbench.data.audit.walk.walk import Reading
-from thirdviewbench.data.build.documents import (
+from thirdviewbench.data.build.build.landing import tier_file_of
+from thirdviewbench.data.build.build.records import row_of
+from thirdviewbench.data.build.build.tier import counter_for
+from thirdviewbench.data.build.folder.documents import (
     license_bytes,
     source_document,
     yaml_bytes,
 )
-from thirdviewbench.data.build.landing import tier_file_of
-from thirdviewbench.data.build.records import row_of
-from thirdviewbench.data.build.tier import counter_for
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.store import SESSIONS_TABLE, read_rows, write_rows
 from thirdviewbench.workers import PACKAGE
 

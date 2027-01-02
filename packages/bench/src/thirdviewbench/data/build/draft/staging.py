@@ -47,14 +47,12 @@ from thirdviewbench.contracts.store import (
 )
 from thirdviewbench.data.audit.call.tokens import Counter
 from thirdviewbench.data.audit.walk.walk import Reading
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.check.readers import source_of
 from thirdviewbench.data.build.check.records import (
     SOURCE_FOLDERS,
     IdentityLines,
     table_glob,
 )
-from thirdviewbench.data.build.documents import stored_refusal
 from thirdviewbench.data.build.draft.input import (
     STAGING,
     Session,
@@ -65,8 +63,10 @@ from thirdviewbench.data.build.draft.records import (
     RefusedSession,
     identity,
 )
-from thirdviewbench.data.build.listing import Listing, Relative, listing_of
-from thirdviewbench.data.build.turns import first_user_text
+from thirdviewbench.data.build.folder.documents import stored_refusal
+from thirdviewbench.data.build.folder.listing import Listing, Relative, listing_of
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
+from thirdviewbench.data.build.text.turns import first_user_text
 from thirdviewbench.data.store import (
     SESSIONS_TABLE,
     StoreError,

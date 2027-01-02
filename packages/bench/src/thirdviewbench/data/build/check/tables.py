@@ -17,7 +17,7 @@ from thirdviewbench.data.build.check.records import (
     SourceTables,
     Tables,
 )
-from thirdviewbench.data.build.listing import Listed, Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listed, Listing, Relative
 from thirdviewbench.data.store import (
     SESSIONS_TABLE,
     TABLES,

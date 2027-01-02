@@ -63,7 +63,7 @@ from thirdviewbench.contracts.survey.hub import Revision
 from thirdviewbench.contracts.survey.run import Run
 from thirdviewbench.contracts.survey.shortlist import PickKind as ContractPickKind
 from thirdviewbench.contracts.survey.shortlist import ShortlistCaps
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.readers.needles import NeedleId, NeedleKind, Needles
 from thirdviewbench.workers import GroupedModel
 

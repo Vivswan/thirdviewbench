@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from thirdviewbench.contracts.build import Problem
-from thirdviewbench.data.build.records import cut_kept, parse_file
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.build.records import cut_kept, parse_file
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.survey.sources.records import LogError, messages_of
 from thirdviewbench.readers.json_line import (
     JsonLineError,

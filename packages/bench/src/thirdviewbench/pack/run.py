@@ -44,7 +44,7 @@ from thirdviewbench.contracts.pack import (
 from thirdviewbench.contracts.refusal import Given, refuse
 from thirdviewbench.contracts.root import TIER_NAMES, TierName
 from thirdviewbench.contracts.score import ScoreFile
-from thirdviewbench.data.build.documents import UnwritableError, yaml_bytes
+from thirdviewbench.data.build.folder.documents import UnwritableError, yaml_bytes
 from thirdviewbench.pack.leaks import leak_in_document
 from thirdviewbench.pack.tables import table_bytes
 from thirdviewbench.pack.work import (

@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 
 from thirdviewbench.contracts.survey.run import Message, TruncatedText
-from thirdviewbench.data.build.boilerplate import (
+from thirdviewbench.data.build.text.boilerplate import (
     FORMS,
     form_of,
     stripped,
     stripped_messages,
 )
-from thirdviewbench.data.build.truncation import REFERENCE, truncated_messages
+from thirdviewbench.data.build.text.truncation import REFERENCE, truncated_messages
 from thirdviewbench.data.survey.sources.records import rendered_text
 from thirdviewbench.run.replay.contexts import measure_of, rendered
 

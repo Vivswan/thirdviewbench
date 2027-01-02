@@ -27,7 +27,7 @@ from thirdviewbench.contracts.votes import (
     SkimQuestion,
     Vote,
 )
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.profile.graders.run import VOTES_FILE
 from thirdviewbench.readers.json_line import JsonLineError, every_line_of, loaded_json
 from thirdviewbench.readers.strict_yaml import validated

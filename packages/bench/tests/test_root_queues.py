@@ -42,7 +42,7 @@ from thirdviewbench.contracts.store import (
     SESSIONS_FILE,
 )
 from thirdviewbench.contracts.survey.run import PER_RUN
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.build.queues import (
     QUOTAS,
     Candidate,

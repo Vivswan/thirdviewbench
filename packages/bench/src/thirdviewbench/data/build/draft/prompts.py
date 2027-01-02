@@ -23,7 +23,7 @@ from thirdviewbench.contracts.draft import (
     Message,
     ScorerPrompts,
 )
-from thirdviewbench.data.build.boilerplate import Seen
+from thirdviewbench.data.build.text.boilerplate import Seen
 from thirdviewbench.data.survey.sources.records import rendered_call, rendered_text
 from thirdviewbench.readers import question_sets
 from thirdviewbench.readers.question_sets import SetSource

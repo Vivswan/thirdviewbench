@@ -33,7 +33,6 @@ from thirdviewbench.contracts.draft import Draft, DraftPrompts, takes
 from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.contracts.root import NonEmpty
 from thirdviewbench.contracts.survey.run import Run
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.pipeline import (
     REFUSED_QUESTION,
     declined,
@@ -55,6 +54,7 @@ from thirdviewbench.data.build.draft.run import (
     plan,
 )
 from thirdviewbench.data.build.draft.select import score_of
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.readers import question_sets
 from thirdviewbench.readers.question_sets import PROMPTS_FOLDER, read_set
 from thirdviewbench.readers.refused import FileRefusalError

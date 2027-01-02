@@ -57,7 +57,7 @@ from thirdviewbench.contracts.survey.run import (
     TruncatedText,
     TurnKind,
 )
-from thirdviewbench.data.build.boilerplate import stripped_messages
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.data.survey.atif_store import document_records, trajectory_body
 from thirdviewbench.data.survey.sources.records import (
     GAP_MARKER,

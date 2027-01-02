@@ -20,7 +20,7 @@ from helpers.census.build import (
 
 from thirdviewbench import contracts
 from thirdviewbench.arguments import Resolved
-from thirdviewbench.data.build.listing import Listed, Relative
+from thirdviewbench.data.build.folder.listing import Listed, Relative
 
 
 def test_the_census_reads_the_build_package_with_its_command_module() -> None:
@@ -29,7 +29,7 @@ def test_the_census_reads_the_build_package_with_its_command_module() -> None:
     sources = sources_of_the_scope()
 
     assert {
-        "data/build/build.py",
+        "data/build/build/build.py",
         "data/build/check/records.py",
         "data/build/check/readers.py",
         "data/build/check/layout.py",
@@ -42,9 +42,9 @@ def test_the_census_reads_the_build_package_with_its_command_module() -> None:
         "data/build/check/embeddings.py",
         "data/build/check/tier_file.py",
         "data/build/check/run.py",
-        "data/build/embed.py",
-        "data/build/embeddings.py",
-        "data/build/notices.py",
+        "data/build/embed/embed.py",
+        "data/build/embed/embeddings.py",
+        "data/build/check/notices.py",
         "data/build/draft/run.py",
         "data/build/draft/pipeline.py",
         "data/build/draft/stages.py",

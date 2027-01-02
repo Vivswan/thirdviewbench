@@ -57,8 +57,8 @@ from thirdviewbench.contracts.run import HARNESSES, RunCounts, RunPlan
 from thirdviewbench.contracts.store import Cut
 from thirdviewbench.contracts.survey.run import TruncatedText
 from thirdviewbench.data.audit.call.tokens import counter_of
-from thirdviewbench.data.build.hashes import text_hash
-from thirdviewbench.data.build.truncation import (
+from thirdviewbench.data.build.folder.hashes import text_hash
+from thirdviewbench.data.build.text.truncation import (
     REFERENCE,
     ROOMIER_THAN_STORED,
     TRUNCATION_FLAGS,

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-import thirdviewbench.data.build.build as build_module
+import thirdviewbench.data.build.build.build as build_module
 from thirdviewbench.arguments import GivenFolder
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.build import BuildRecord, BuildReport
@@ -23,12 +23,12 @@ from thirdviewbench.contracts.store import (
     TaskRow,
     TierFile,
 )
-from thirdviewbench.data.build.documents import yaml_bytes
-from thirdviewbench.data.build.hashes import session_id_of
-from thirdviewbench.data.build.landing import PART
-from thirdviewbench.data.build.records import row_of
-from thirdviewbench.data.build.tier import counter_for
-from thirdviewbench.data.build.truncation import REFERENCE
+from thirdviewbench.data.build.build.landing import PART
+from thirdviewbench.data.build.build.records import row_of
+from thirdviewbench.data.build.build.tier import counter_for
+from thirdviewbench.data.build.folder.documents import yaml_bytes
+from thirdviewbench.data.build.folder.hashes import session_id_of
+from thirdviewbench.data.build.text.truncation import REFERENCE
 from thirdviewbench.data.store import (
     SESSIONS_TABLE,
     TASKS_TABLE,

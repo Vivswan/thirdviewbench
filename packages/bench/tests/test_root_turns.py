@@ -6,7 +6,11 @@ passed over, and a cut tool output shown with its marker where a reader shows on
 
 from thirdviewbench.contracts.store import Cut, Message
 from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole
-from thirdviewbench.data.build.turns import human_and_assistant_turns, part_of, shown
+from thirdviewbench.data.build.text.turns import (
+    human_and_assistant_turns,
+    part_of,
+    shown,
+)
 
 # A line the harness writes the same every time, hand-written here as the strip's table spells it: the strip drops it from any turn.
 HARNESS_LINE = "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"

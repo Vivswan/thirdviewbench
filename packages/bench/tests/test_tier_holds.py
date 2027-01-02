@@ -19,8 +19,8 @@ from thirdviewbench.contracts.build import (
 )
 from thirdviewbench.contracts.refusal import Contract
 from thirdviewbench.contracts.store import TierFile
-from thirdviewbench.data.build.holds import tier_file_agrees
-from thirdviewbench.data.build.landing import tier_file_of
+from thirdviewbench.data.build.build.holds import tier_file_agrees
+from thirdviewbench.data.build.build.landing import tier_file_of
 
 # The hand-written tier file under the facts' tokenizer, which the facts agree with.
 AGREED = {**TIER_FILE, "tokenizer": FACTS["tokenizer"]}

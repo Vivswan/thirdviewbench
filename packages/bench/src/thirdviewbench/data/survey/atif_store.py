@@ -72,7 +72,7 @@ from thirdviewbench.contracts.atif import (
 from thirdviewbench.contracts.code import RunCode
 from thirdviewbench.contracts.survey.run import Message, Run, Text
 from thirdviewbench.contracts.survey.summary import RunSummary
-from thirdviewbench.data.build.hashes import text_hash
+from thirdviewbench.data.build.folder.hashes import text_hash
 from thirdviewbench.data.survey.sources.formats.atif import (
     OBSERVED,
     ReadTrajectory,

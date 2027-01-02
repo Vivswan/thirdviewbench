@@ -81,7 +81,7 @@ from thirdviewbench.data.build.draft.records import (
 from thirdviewbench.data.build.draft.run import draft, plan
 from thirdviewbench.data.build.draft.stages import Drafting
 from thirdviewbench.data.build.draft.writer import dropped_path
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey.sources.records import session_bytes, session_id
 from thirdviewbench.readers.refused import FileRefusalError
 

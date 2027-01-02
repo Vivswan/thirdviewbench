@@ -13,7 +13,7 @@ from thirdviewbench.data.build.check.records import (
     Outcome,
     Tables,
 )
-from thirdviewbench.data.build.listing import Listed, Listing, listing_of
+from thirdviewbench.data.build.folder.listing import Listed, Listing, listing_of
 from thirdviewbench.data.store import SESSIONS_TABLE, StoreError, column_values
 from thirdviewbench.readers.unread import is_folder_at, is_link_at
 

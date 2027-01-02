@@ -40,12 +40,15 @@ from thirdviewbench.cli import main
 from thirdviewbench.data.audit import cli as audit_cli
 from thirdviewbench.data.audit.run import Options as AuditOptions
 from thirdviewbench.data.build import cli as build_cli
-from thirdviewbench.data.build import embedder
-from thirdviewbench.data.build.continuations import ContinueCalls, ContinueOptions
+from thirdviewbench.data.build.continuations.continuations import (
+    ContinueCalls,
+    ContinueOptions,
+)
 from thirdviewbench.data.build.draft import cli as draft_cli
 from thirdviewbench.data.build.draft.options import Options as DraftOptions
-from thirdviewbench.data.build.embed import Calls
-from thirdviewbench.data.build.embed import Options as EmbedOptions
+from thirdviewbench.data.build.embed import embedder
+from thirdviewbench.data.build.embed.embed import Calls
+from thirdviewbench.data.build.embed.embed import Options as EmbedOptions
 from thirdviewbench.run.replay import run as replay_run
 
 

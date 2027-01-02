@@ -24,7 +24,7 @@ import pytest
 from helpers.cells import checked_cells
 from pydantic import JsonValue
 
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.survey.sources.formats import markup
 from thirdviewbench.data.survey.sources.records import (
     Call,

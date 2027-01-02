@@ -14,7 +14,7 @@ from collections.abc import Sequence
 
 from thirdviewbench.contracts.store import Message
 from thirdviewbench.contracts.survey.run import MessageText, TruncatedText, TurnKind
-from thirdviewbench.data.build.boilerplate import FORMS, Seen, stripped_part
+from thirdviewbench.data.build.text.boilerplate import FORMS, Seen, stripped_part
 from thirdviewbench.data.survey.sources.records import GAP_MARKER, rendered_text
 
 # The kinds of turn the embedder reads, the two sides' own words: a system prompt and a tool result are neither, and on a benchmark whose runs share one prompt the assistant's words are what tells two runs apart.

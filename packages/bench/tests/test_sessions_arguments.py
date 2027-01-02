@@ -31,10 +31,10 @@ from thirdviewbench.contracts.sessions import (
 from thirdviewbench.contracts.survey.run import Run, ToolCall
 from thirdviewbench.data.audit.run import marker_of
 from thirdviewbench.data.audit.walk.walk import reader_turns, texts_of
-from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.build.draft.input import runs_of
 from thirdviewbench.data.build.draft.prompts import shipped, transcript
 from thirdviewbench.data.build.draft.run import plan
+from thirdviewbench.data.build.text.boilerplate import stripped_messages
 from thirdviewbench.workers import GATEWAY, PACKAGE, SCRIPTS, run_worker
 
 SESSIONS = SCRIPTS / "sessions.mts"

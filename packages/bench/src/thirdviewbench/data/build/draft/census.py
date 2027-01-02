@@ -25,7 +25,6 @@ from thirdviewbench.data.audit.call.retry import Called, Held, Notice
 from thirdviewbench.data.audit.call.tokens import Counter, counter_of
 from thirdviewbench.data.audit.run import hold_line
 from thirdviewbench.data.audit.walk.walk import Aside, Log, aside_line
-from thirdviewbench.data.build.boilerplate import Seen
 from thirdviewbench.data.build.check.records import IdentityLines
 from thirdviewbench.data.build.draft.candidates import (
     CandidatesWrite,
@@ -112,7 +111,8 @@ from thirdviewbench.data.build.draft.writer import (
     gate_candidates,
     refuse_other_settings,
 )
-from thirdviewbench.data.build.truncation import REFERENCE, truncated_messages
+from thirdviewbench.data.build.text.boilerplate import Seen
+from thirdviewbench.data.build.text.truncation import REFERENCE, truncated_messages
 from thirdviewbench.data.survey.rules import message_tokens
 from thirdviewbench.data.survey.scrub import Replacements, read_replacements
 from thirdviewbench.data.survey.sources.records import Source, session_id

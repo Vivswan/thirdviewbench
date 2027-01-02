@@ -55,7 +55,7 @@ from thirdviewbench.data.audit.call.tokens import (
     counter_of,
     encoding_of,
 )
-from thirdviewbench.data.build.boilerplate import Seen
+from thirdviewbench.data.build.text.boilerplate import Seen
 from thirdviewbench.data.survey.sources.records import (
     GAP_MARKER,
     rendered_call,

@@ -18,8 +18,8 @@ from thirdviewbench.data.build.check.records import (
     Tables,
     earlier_row,
 )
-from thirdviewbench.data.build.listing import Relative
-from thirdviewbench.data.build.truncation import cuts_of
+from thirdviewbench.data.build.folder.listing import Relative
+from thirdviewbench.data.build.text.truncation import cuts_of
 from thirdviewbench.data.survey.filters import signals_of, tags_of
 
 

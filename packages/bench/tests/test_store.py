@@ -43,7 +43,7 @@ from thirdviewbench.contracts.store import (
 from thirdviewbench.contracts.survey.run import Message as SurveyMessage
 from thirdviewbench.contracts.survey.run import ToolCall as SurveyToolCall
 from thirdviewbench.data import store
-from thirdviewbench.data.build.hashes import session_id_of
+from thirdviewbench.data.build.folder.hashes import session_id_of
 from thirdviewbench.data.store import (
     CONTINUATIONS_TABLE,
     EMBEDDINGS_TABLE,

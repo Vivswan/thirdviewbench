@@ -45,7 +45,7 @@ from thirdviewbench.contracts.run import (
     RunPlan,
     Sampling,
 )
-from thirdviewbench.data.build.truncation import TruncationFlags
+from thirdviewbench.data.build.text.truncation import TruncationFlags
 from thirdviewbench.readers.question_sets import read_set
 from thirdviewbench.readers.refused import FileRefusalError
 from thirdviewbench.retry import Retry

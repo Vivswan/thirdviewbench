@@ -66,7 +66,7 @@ def test_a_known_records_fields_are_read_by_their_own_types() -> None:
     )
 
     # Two modules of the scope declare a Stored, so the read is placed in the one whose Stored it means; the other three names one module alone declares.
-    kind = read_kinds(source, "read", "data/build/embed.py")
+    kind = read_kinds(source, "read", "data/build/embed/embed.py")
 
     assert kind("item.line") is None
     assert kind("item.session_sha256") is None

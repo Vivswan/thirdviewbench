@@ -15,7 +15,7 @@ from pathlib import Path
 from thirdviewbench.arguments import placed_at
 from thirdviewbench.contracts.root import BASE_FILE, PROFILE_NAME, Profile
 from thirdviewbench.data.build.check.records import NOTICES, ProfilesTier
-from thirdviewbench.data.build.listing import Listing, Relative
+from thirdviewbench.data.build.folder.listing import Listing, Relative
 from thirdviewbench.profile.attribution import attribution_problems
 from thirdviewbench.profile.resolve import PROFILES_FOLDER, listed_name, misplaced
 

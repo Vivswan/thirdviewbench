@@ -44,7 +44,7 @@ from thirdviewbench.contracts.survey.run import MessageRole
 from thirdviewbench.contracts.survey.run import ToolCall as SurveyToolCall
 from thirdviewbench.data.audit.call.chat import RetriedKind, carried, summed_retries
 from thirdviewbench.data.audit.call.tokens import Counter
-from thirdviewbench.data.build.turns import part_of, seen_text, shown
+from thirdviewbench.data.build.text.turns import part_of, seen_text, shown
 from thirdviewbench.data.survey.sources.records import rendered_call
 from thirdviewbench.readers.json_text import json_value
 from thirdviewbench.workers import GroupedModel

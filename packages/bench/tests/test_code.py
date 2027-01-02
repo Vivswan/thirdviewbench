@@ -53,7 +53,7 @@ from thirdviewbench.data.build.draft.records import Report
 from thirdviewbench.data.build.draft.run import draft
 from thirdviewbench.data.build.draft.run import plan as draft_plan
 from thirdviewbench.data.build.draft.writer import report_path
-from thirdviewbench.data.build.hashes import folder_hash
+from thirdviewbench.data.build.folder.hashes import folder_hash
 from thirdviewbench.workers import PACKAGE
 from thirdviewbench.workers import ROOT as PINNED_ROOT
 
