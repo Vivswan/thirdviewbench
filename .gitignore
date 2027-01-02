@@ -392,6 +392,9 @@ vite.config.ts.timestamp-*
 # Astro generated types
 .astro/
 
+# Rspress build output (https://rspress.dev/guide/basic/deploy)
+doc_build/
+
 # Turbo Repo (https://turborepo.dev/)
 .turbo
 
@@ -563,6 +566,7 @@ htmlcov/
 .cache
 nosetests.xml
 coverage.xml
+coverage.json
 *.cover
 *.py.cover
 *.lcov
