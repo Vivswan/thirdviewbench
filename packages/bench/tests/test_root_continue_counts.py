@@ -75,13 +75,15 @@ def reply_body(content: str, usage: dict[str, int] | None) -> bytes:
 
 
 def point(turn: int, tokens: int, posted: int, provider: int | None) -> Checkpoint:
-    """A checkpoint at the marks given, its text four words, its post's two counts as given."""
+    """A checkpoint at the marks given, its text one short sentence and its tokens that sentence's words, the same figure under the tier's encoding, its post's two counts as given."""
+
+    text = "The turn ended here"
 
     return Checkpoint(
         up_to_turn=turn,
         up_to_tokens=tokens,
-        text="The turn was summarised here.",
-        tokens=4,
+        text=text,
+        tokens=len(text.split()),
         posted_tokens=posted,
         provider_tokens=provider,
     )
@@ -137,6 +139,7 @@ def test_each_checkpoint_carries_the_posted_count_of_its_request_and_the_compact
     assert held is not None
     (first,) = held.checkpoints
     posts = [*rolled, first]
+    # The rolling session's three posts under the gpt window and the gapped session's one post before it was held.
     assert len(stage_one) == len(posts) == 4
     assert [point.posted_tokens for point in posts] == [
         words_posted(messages) for messages in stage_one
@@ -201,6 +204,7 @@ def test_through_the_real_route_the_provider_count_is_the_stage_one_reply_s_prom
     continue_tier(options)
 
     (one,) = rows_at(tier)[short.session_sha256].checkpoints
+    # The route's two canned answers: the compaction post's and the reviewer's.
     assert len(route.sent) == 2
     assert (one.posted_tokens, one.provider_tokens) == (
         len(prompt_of("codex").split()) + short.tokens,
@@ -241,6 +245,7 @@ def test_root_check_names_the_largest_ratio_per_compactor_beside_the_tables_figu
     code, out, err = run([str(root)], capsys)
 
     assert (code, err) == (0, [])
+    # The continuations line, the fifth of the check's lines as CLEAN in helpers.root orders them.
     assert out[4] == (
         "continuations: 3 continuation(s) under 1 source(s) in 1 file(s), against the "
         "tier file's spec; largest count ratio, the provider's over the tier's: "

@@ -453,10 +453,11 @@ def run_root_embed(args: argparse.Namespace) -> None:
 
 
 def compactor(text: str) -> Compactor:
-    """A compactor as NAME:model[:window]: a model as grouped_model reads one, and after its last colon a whole number, the window in tokens each request stays within, which Compactor lowers to the model's documented cap.
+    """A compactor as NAME:model[:window]: a model as grouped_model reads one, and after its last colon a whole number, the window in tokens each request stays within, which Compactor lowers to the model's cap.
 
-    An id that ends in a colon and digits is read as windowed, so such a model names its window
-    outright.
+    The cap is the model's input limit over its measured count ratio, the limit alone for a model
+    with no measurement, and none for a model the table lacks, which stays uncapped. An id that
+    ends in a colon and digits is read as windowed, so such a model names its window outright.
     """
 
     model = grouped_model(text)

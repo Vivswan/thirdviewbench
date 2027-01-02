@@ -70,8 +70,11 @@ def main() -> None:
     interrupt never reaches. A command with a printer of its own, root continue, which holds
     every line it prints to the needles and the configured credentials, sets it on its
     namespace as `said`, and the interruption notice passes it too, so a credential spelled
-    like the notice's words is withheld there as everywhere; the cleanup and the signal's exit
-    stay here.
+    like the notice's words is withheld there as everywhere; the cleanup and the signal's exit,
+    128 plus the signal's number, stay here. The OS error line here is printed as is, never
+    through `said`: it is the place and the errno's kind with no value in it; root continue's
+    own handler words every OS error of its run and the parser's reads refuse through argparse,
+    so from that command this handler is the output streams' route.
     """
 
     command = None
