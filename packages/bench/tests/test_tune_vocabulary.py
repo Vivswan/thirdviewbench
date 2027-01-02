@@ -62,6 +62,7 @@ from thirdviewbench.data.tune import access
 from thirdviewbench.data.tune.constants import FIND, OVERALL, RESAMPLES, SEED
 from thirdviewbench.data.tune.labeling.merge import main as merge_main
 from thirdviewbench.data.tune.loop import read_loop, with_identity
+from thirdviewbench.data.tune.round.brief import TEMPLATES_FILE
 from thirdviewbench.data.tune.round.cli import run_rounds_status
 from thirdviewbench.data.tune.score import measured_leaves_of
 from thirdviewbench.data.tune.util import (
@@ -226,7 +227,7 @@ def test_locks_and_round_zero_disagreeing_on_the_vocabulary_are_refused_by_place
             baseline=built["sets"]["baseline"][0],
             val=built["runs"]["baseline"]["val"],
             sealed_units=built["units"]["sealed"],
-            template=[],
+            templates=TEMPLATES_FILE,
         )
 
 

@@ -360,7 +360,11 @@ def test_the_other_readers_refuse_by_the_files_name_the_line_and_a_fixed_kind(
         b"session\tturn_idx\tturn_uuid8\n11111111\ta sentence /home/example\t\n"
     )
     (folder / "bytes.tsv").write_bytes(b"\xff\xfe")
-    (folder / "proposer.md").write_text("# Round $round\n\n$a_sentence_in_a_file\n")
+    (folder / "templates.yaml").write_text(
+        "proposer: |\n  # Round $round\n\n  $a_sentence_in_a_file\n"
+        "trimmer: '# Round $round'\nmerger: '# Round $round'\n",
+        encoding="utf-8",
+    )
     (folder / "runs.json").mkdir()
     (folder / "set.json").write_text("{}\n", encoding="utf-8")
 
@@ -372,8 +376,8 @@ def test_the_other_readers_refuse_by_the_files_name_the_line_and_a_fixed_kind(
             (read_known, folder / "known.tsv"),
             (read_known, folder / "bytes.tsv"),
             (
-                lambda path: pins_of({"proposer": given(path)}, "x"),
-                folder / "proposer.md",
+                lambda path: pins_of(given(path), pinned_at="x"),
+                folder / "templates.yaml",
             ),
             (lambda path: read_record(Runs, record_file(path)), folder / "runs.json"),
             (lambda path: read_question_set(given(path)), folder / "set.json"),
@@ -385,7 +389,7 @@ def test_the_other_readers_refuse_by_the_files_name_the_line_and_a_fixed_kind(
         "sealed.jsonl:1: no JSON object with a session id",
         "known.tsv:2: turn_idx is not an integer",
         "bytes.tsv: not UTF-8 text",
-        "proposer.md:3: names a field the generator does not fill",
+        "templates.yaml: proposer:3: names a field the generator does not fill",
         "runs.json: Is a directory",
         "set.json: a question set file is .yaml, the library's format",
     ]

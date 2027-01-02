@@ -109,9 +109,7 @@ GIVEN = (
     "questions.yaml",
     "sealed.json",
     "replay.json",
-    "proposer.md",
-    "trimmer.md",
-    "merger.md",
+    "templates.yaml",
     "refused.txt",
 )
 
@@ -187,13 +185,14 @@ class Tree:
 
     def round0(
         self,
+        *,
         root: Path,
         baseline: Path,
         val: Path,
         sealed_units: Path,
-        template: Sequence[str],
+        templates: Path,
     ) -> None:
-        """Runs `round0 --root R --baseline F --val RUNS --sealed-units F --template proposer=F --template trimmer=F --template merger=F`."""
+        """Runs `round0 --root R --baseline F --val RUNS --sealed-units F --templates F`."""
 
         run(
             "prepare",
@@ -206,7 +205,8 @@ class Tree:
             val,
             "--sealed-units",
             sealed_units,
-            *repeated("--template", template),
+            "--templates",
+            templates,
         )
 
     def shadow(self, loop: Path, shadow: Sequence[Sequence[str]]) -> None:
@@ -375,7 +375,6 @@ def shapes(root: Path, f: dict[str, Path]) -> dict[str, Shape]:
     haiku = ["haiku", *pair]
     carbon = ["carbon", *pair]
     refused = [f"haiku={f['refused']}", f"carbon={f['refused']}"]
-    templates = [f"{name}={f[name]}" for name in ("proposer", "trimmer", "merger")]
     locks = [
         "locks",
         "--root",
@@ -410,14 +409,15 @@ def shapes(root: Path, f: dict[str, Path]) -> dict[str, Shape]:
                 str(f["val"]),
                 "--sealed-units",
                 str(f["sealed-units"]),
-                *repeated("--template", templates),
+                "--templates",
+                str(f["templates"]),
             ],
             {
                 "root": root.resolve(),
                 "baseline": f["baseline"],
                 "val": f["val"],
                 "sealed_units": f["sealed-units"],
-                "template": templates,
+                "templates": f["templates"],
             },
         ),
         "shadow": Shape(

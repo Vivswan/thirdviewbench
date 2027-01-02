@@ -13,34 +13,35 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from helpers.tune import (
     candidate_file,
     given,
     loop_stub,
     pinned,
-    placed,
     round0_stub,
     truths_of,
 )
 
 from thirdviewbench.contracts.refusal import Place, file_place
 from thirdviewbench.contracts.tune.loop import Loop, Round0
-from thirdviewbench.data.tune.constants import FIND, RESAMPLES, SEED, Template
+from thirdviewbench.data.tune.constants import FIND, RESAMPLES, SEED
 from thirdviewbench.data.tune.loop import (
     pins_of,
     read_loop,
     require_disjoint,
     require_distinct,
     require_fresh,
-    require_template,
     same_loop,
     sealed_identity,
     sessions_of,
     sessions_sha256,
+    templates_of,
     verify,
     with_identity,
 )
-from thirdviewbench.data.tune.round.brief import SHIPPED_TEMPLATES
+from thirdviewbench.data.tune.round.brief import TEMPLATES_FILE
+from thirdviewbench.data.tune.round.brief import shipped as shipped_templates
 from thirdviewbench.data.tune.util import identity_of, sha256_of, write_record
 
 
@@ -218,15 +219,12 @@ def test_a_template_must_be_a_template_with_known_placeholders_from_a_tune_side_
     A template under a val folder is refused by path; a missing one by name.
     """
 
-    folder = tmp_path / "templates"
-    folder.mkdir()
-    paths: dict[Template, Path] = {}
-    for name in ("proposer", "trimmer", "merger"):
-        paths[name] = folder / f"{name}.md"
-        shutil.copyfile(SHIPPED_TEMPLATES / f"{name}.md", paths[name])
+    path = tmp_path / "templates.yaml"
+    shutil.copyfile(TEMPLATES_FILE, path)
+    shipped = shipped_templates().texts
 
-    pins = pins_of(placed(paths), "2026-01-01T00:00:00+00:00")
-    assert set(pins.templates) == {"proposer", "trimmer", "merger"}
+    pins = pins_of(given(path), pinned_at="2026-01-01T00:00:00+00:00")
+    assert pins.templates.sha256 == sha256_of(path)
 
     units = tmp_path / "neutral.jsonl"
     units.write_text(
@@ -237,58 +235,65 @@ def test_a_template_must_be_a_template_with_known_placeholders_from_a_tune_side_
         encoding="utf-8",
     )
     with pytest.raises(
-        ValueError, match="opens like JSON, which a template never does"
+        ValueError, match=r"a question set is a \.yaml file, which this is not"
     ):
-        require_template(given(units))
-    with pytest.raises(ValueError, match="opens like JSON"):
-        pins_of(placed({**paths, "proposer": units}), "2026-01-01T00:00:00+00:00")
+        templates_of(given(units))
+    with pytest.raises(ValueError, match="which this is not"):
+        pins_of(given(units), pinned_at="2026-01-01T00:00:00+00:00")
 
-    plain = tmp_path / "plain.md"
-    plain.write_text("# A brief with nothing to fill\n", encoding="utf-8")
-    with pytest.raises(
-        ValueError, match=r"names none of the generator's fields \(\$round, "
-    ):
-        pins_of(placed({**paths, "trimmer": plain}), "2026-01-01T00:00:00+00:00")
+    def planted(name: str, text: str) -> Path:
+        """A copy of the templates file with one text replaced."""
 
-    typo = tmp_path / "typo.md"
-    typo.write_text("# Round $round\n\n$typo\n", encoding="utf-8")
-    with pytest.raises(
-        ValueError, match=r"typo.md:3: names a field the generator does not fill"
-    ):
-        pins_of(placed({**paths, "merger": typo}), "2026-01-01T00:00:00+00:00")
+        document = {
+            key: getattr(shipped, key) for key in ("proposer", "trimmer", "merger")
+        }
+        document[name] = text
+        file = tmp_path / "planted.yaml"
+        file.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return file
 
-    malformed = tmp_path / "malformed.md"
-    malformed.write_text("# Round $round\n\ncosts $5\n", encoding="utf-8")
+    plain = planted("trimmer", "# A brief with nothing to fill\n")
     with pytest.raises(
         ValueError,
-        match=r"malformed.md:3: a dollar sign opens no field name at column 7",
+        match=r"planted.yaml: trimmer: names none of the generator's fields \(\$round, ",
     ):
-        pins_of(placed({**paths, "merger": malformed}), "2026-01-01T00:00:00+00:00")
-    malformed.write_text("# Round $round $$\n", encoding="utf-8")
-    with pytest.raises(
-        ValueError, match=r"malformed.md:1: a dollar sign opens no field"
-    ):
-        require_template(given(malformed))
-    malformed.write_text("# Round ${round} and ${section\n", encoding="utf-8")
-    with pytest.raises(
-        ValueError, match=r"malformed.md:1: a dollar sign opens no field"
-    ):
-        require_template(given(malformed))
+        pins_of(given(plain), pinned_at="2026-01-01T00:00:00+00:00")
 
-    held = tmp_path / "val" / "proposer.md"
+    typo = planted("merger", "# Round $round\n\n$typo\n")
+    with pytest.raises(
+        ValueError,
+        match=r"planted.yaml: merger:3: names a field the generator does not fill",
+    ):
+        pins_of(given(typo), pinned_at="2026-01-01T00:00:00+00:00")
+
+    malformed = planted("merger", "# Round $round\n\ncosts $5\n")
+    with pytest.raises(
+        ValueError,
+        match=r"planted.yaml: merger:3: a dollar sign opens no field name at column 7",
+    ):
+        pins_of(given(malformed), pinned_at="2026-01-01T00:00:00+00:00")
+    malformed = planted("merger", "# Round $round $$\n")
+    with pytest.raises(
+        ValueError, match=r"planted.yaml: merger:1: a dollar sign opens no field"
+    ):
+        templates_of(given(malformed))
+    malformed = planted("merger", "# Round ${round} and ${section\n")
+    with pytest.raises(
+        ValueError, match=r"planted.yaml: merger:1: a dollar sign opens no field"
+    ):
+        templates_of(given(malformed))
+
+    held = tmp_path / "val" / "templates.yaml"
     held.parent.mkdir()
-    shutil.copyfile(SHIPPED_TEMPLATES / "proposer.md", held)
+    shutil.copyfile(path, held)
     with pytest.raises(
         ValueError,
         match="sits under a Val or Sealed folder, which never reaches a proposer",
     ):
-        pins_of(placed({**paths, "proposer": held}), "2026-01-01T00:00:00+00:00")
+        pins_of(given(held), pinned_at="2026-01-01T00:00:00+00:00")
 
-    with pytest.raises(ValueError, match="no such template"):
-        pins_of(
-            placed({**paths, "merger": tmp_path / "none.md"}),
-            "2026-01-01T00:00:00+00:00",
-        )
+    with pytest.raises(ValueError, match="no such templates file"):
+        pins_of(given(tmp_path / "none.yaml"), pinned_at="2026-01-01T00:00:00+00:00")
 
 
 def test_a_loop_whose_pinned_files_moved_is_refused_before_anything_is_read(
@@ -296,15 +301,11 @@ def test_a_loop_whose_pinned_files_moved_is_refused_before_anything_is_read(
 ) -> None:
     """Round 0, the locks record, the baseline file, each template, each frozen units file and each Round-0 run file are re-hashed; a moved one is named with what it is."""
 
-    folder = tmp_path / "templates"
-    folder.mkdir()
-    paths: dict[Template, Path] = {}
-    for name in ("proposer", "trimmer", "merger"):
-        paths[name] = folder / f"{name}.md"
-        shutil.copyfile(SHIPPED_TEMPLATES / f"{name}.md", paths[name])
+    path = tmp_path / "templates.yaml"
+    shutil.copyfile(TEMPLATES_FILE, path)
     loop = with_identity(
         locked_loop(tmp_path).model_copy(
-            update={"pins": pins_of(placed(paths), "2026-01-01T00:00:00+00:00")}
+            update={"pins": pins_of(given(path), pinned_at="2026-01-01T00:00:00+00:00")}
         )
     )
     write_record(tmp_path / "loop.json", loop)
@@ -312,11 +313,11 @@ def test_a_loop_whose_pinned_files_moved_is_refused_before_anything_is_read(
     verify(loop, file_place("loop.json"))
     assert read_loop(given(tmp_path / "loop.json")).id == loop.id
 
-    paths["trimmer"].write_text("changed $round\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="the trimmer template has moved"):
+    path.write_text("proposer: changed $round\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="the templates file has moved"):
         verify(loop, file_place("loop.json"))
 
-    shutil.copyfile(SHIPPED_TEMPLATES / "trimmer.md", paths["trimmer"])
+    shutil.copyfile(TEMPLATES_FILE, path)
     Path(loop.baseline.path).write_text("changed\n", encoding="utf-8")
     with pytest.raises(ValueError, match="the baseline question set has moved"):
         read_loop(given(tmp_path / "loop.json"))

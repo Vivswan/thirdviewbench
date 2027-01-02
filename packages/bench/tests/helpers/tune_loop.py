@@ -57,7 +57,7 @@ from thirdviewbench.data.tune.constants import (
 )
 from thirdviewbench.data.tune.loop import read_loop
 from thirdviewbench.data.tune.reading import Reading, inverted, lifted, with_probability
-from thirdviewbench.data.tune.round.brief import SHIPPED_TEMPLATES
+from thirdviewbench.data.tune.round.brief import TEMPLATES_FILE
 from thirdviewbench.data.tune.util import read_lines, read_record, sha256_of
 
 # The splits, each its own units file over its own sessions, by size.
@@ -479,10 +479,7 @@ def round0_kwargs(built: dict, loop_root: Path, val: Path | None = None) -> dict
         "baseline": built["sets"]["baseline"][0],
         "val": val or built["runs"]["baseline"]["val"],
         "sealed_units": built["units"]["sealed"],
-        "template": [
-            f"{name}={SHIPPED_TEMPLATES / f'{name}.md'}"
-            for name in ("proposer", "trimmer", "merger")
-        ],
+        "templates": TEMPLATES_FILE,
     }
 
 
@@ -1460,8 +1457,8 @@ def round_zero_refuses_what_does_not_belong(play: Play, root: Path) -> None:
         play.steps.round0(**round0_kwargs(built, root / "val" / "loop"))
 
     as_template = round0_kwargs(built, root / "loop")
-    as_template["template"][-1] = f"merger={built['units']['random']}"
-    with refused(play, "round0", "opens like JSON, which a template never does"):
+    as_template["templates"] = built["units"]["random"]
+    with refused(play, "round0", "a question set is a .yaml file, which this is not"):
         play.steps.round0(**as_template)
 
     one_file = locks_kwargs(root / "one-file", built)

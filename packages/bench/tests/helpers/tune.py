@@ -64,7 +64,7 @@ from thirdviewbench.data.tune.loop import (
     with_identity,
 )
 from thirdviewbench.data.tune.reading import Reading
-from thirdviewbench.data.tune.round.brief import SHIPPED_TEMPLATES
+from thirdviewbench.data.tune.round.brief import shipped as shipped_templates
 from thirdviewbench.data.tune.rounds import round_of, statuses_of
 from thirdviewbench.data.tune.shapes import QuestionSetFile, SectionTexts
 from thirdviewbench.data.tune.util import (
@@ -556,17 +556,13 @@ def sealed_stub(folder: Path | None = None) -> SealedSplit:
 
 
 def pins_stub() -> TemplatePins:
-    """The shipped templates pinned as they are."""
+    """The repository's templates file pinned as it is."""
+
+    source = shipped_templates()
 
     return TemplatePins(
         pinned_at="2026-01-01T00:00:00+00:00",
-        templates={
-            name: FileRecord(
-                path=str(SHIPPED_TEMPLATES / f"{name}.md"),
-                sha256=sha256_of(SHIPPED_TEMPLATES / f"{name}.md"),
-            )
-            for name in ("proposer", "trimmer", "merger")
-        },
+        templates=FileRecord(path=str(source.path), sha256=source.sha256),
     )
 
 

@@ -129,9 +129,6 @@ class TuneReason(Reason):
     KL_NEG_MEAN = "is not the mean over the strata"
     NOT_THE_FORMULAS = "is not what the formula gives"
     ONE_SECTION = "names other sections than find, the one"
-    THREE_TEMPLATES = (
-        "names other templates than the proposer, the trimmer and the merger"
-    )
     NOT_ABSOLUTE = "is not an absolute resolved path"
     NOT_CANONICAL = "is not the canonical path under the root"
     THREE_SPLITS = "names other splits than random, keyword and val"

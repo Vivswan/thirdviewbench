@@ -18,7 +18,6 @@ from helpers.tune import (
     given,
     log_of,
     loop_stub,
-    placed,
     synthetic,
     truths_of,
 )
@@ -27,13 +26,13 @@ from thirdviewbench.contracts.refusal import Place, file_place
 from thirdviewbench.contracts.tune.inputs import FileRecord
 from thirdviewbench.contracts.tune.loop import TemplatePins
 from thirdviewbench.data.audit.questions import names_of
-from thirdviewbench.data.tune.constants import FIND, OVERALL, TEMPLATES, Template
+from thirdviewbench.data.tune.constants import FIND, OVERALL, TEMPLATES
 from thirdviewbench.data.tune.loop import pins_of
 from thirdviewbench.data.tune.round.brief import (
     BUNDLE_FILE,
     ERROR_TABLE_FILE,
     INCUMBENT_PREFIX,
-    SHIPPED_TEMPLATES,
+    TEMPLATES_FILE,
     SectionBrief,
     anonymized,
     error_table,
@@ -43,6 +42,7 @@ from thirdviewbench.data.tune.round.brief import (
     rendered,
     write_bundle,
 )
+from thirdviewbench.data.tune.round.brief import shipped as shipped_templates
 from thirdviewbench.data.tune.util import probability_of_text, sha256_of
 
 # The loop record as a brief's refusal names it, the argument's own name.
@@ -57,17 +57,13 @@ NAMES = names_of(QUESTIONS.texts).questions
 TRUTH = truths_of(48)
 
 
-def copied_templates(tmp_path: Path) -> dict[Template, Path]:
-    """The three shipped templates copied under tmp_path, so a test may change one."""
+def copied_templates(tmp_path: Path) -> Path:
+    """The repository's templates file copied under tmp_path, so a test may change it."""
 
-    folder = tmp_path / "templates"
-    folder.mkdir()
-    paths: dict[Template, Path] = {}
-    for name in TEMPLATES:
-        paths[name] = folder / f"{name}.md"
-        shutil.copyfile(SHIPPED_TEMPLATES / f"{name}.md", paths[name])
+    path = tmp_path / "templates.yaml"
+    shutil.copyfile(TEMPLATES_FILE, path)
 
-    return paths
+    return path
 
 
 def small_readings() -> dict:
@@ -87,26 +83,23 @@ def small_readings() -> dict:
 def test_a_pinned_template_that_moved_or_sits_in_a_held_out_folder_is_refused(
     tmp_path: Path,
 ) -> None:
-    """The loop holds each template's sha256; the generator renders the pinned bytes alone, and never a template under a val or sealed folder, however it was pinned."""
+    """The loop holds the templates file's sha256; the generator renders the pinned bytes alone, and never a file under a val or sealed folder, however it was pinned."""
 
-    paths = copied_templates(tmp_path)
-    pins = pins_of(placed(paths), "2026-01-01T00:00:00+00:00")
+    path = copied_templates(tmp_path)
+    pins = pins_of(given(path), pinned_at="2026-01-01T00:00:00+00:00")
 
     assert set(pinned_texts(pins, WHERE)) == set(TEMPLATES)
-    paths["trimmer"].write_text("changed\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="the trimmer template has moved"):
+    path.write_text("changed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="the templates file has moved"):
         pinned_texts(pins, WHERE)
 
-    shutil.copyfile(SHIPPED_TEMPLATES / "trimmer.md", paths["trimmer"])
-    held = tmp_path / "val" / "merger.md"
+    shutil.copyfile(TEMPLATES_FILE, path)
+    held = tmp_path / "val" / "templates.yaml"
     held.parent.mkdir()
-    held.write_text("# leaked\n", encoding="utf-8")
+    shutil.copyfile(path, held)
     forged = TemplatePins(
         pinned_at="2026-01-01T00:00:00+00:00",
-        templates={
-            **pins.templates,
-            "merger": FileRecord(path=str(held), sha256=sha256_of(held)),
-        },
+        templates=FileRecord(path=str(held), sha256=sha256_of(held)),
     )
     with pytest.raises(
         ValueError,
@@ -177,12 +170,9 @@ def test_the_shipped_templates_render_with_the_generators_fields_and_no_other() 
         names=(OVERALL, *LEAVES),
     )
 
+    texts = shipped_templates().texts
     for name in TEMPLATES:
-        text = rendered(
-            (SHIPPED_TEMPLATES / f"{name}.md").read_text(encoding="utf-8"),
-            fields,
-            Place(name),
-        )
+        text = rendered(getattr(texts, name), fields, Place(name))
         assert "$" not in text
         assert "round 2" in text
         assert "round 1 rejected" in text

@@ -10,13 +10,13 @@ file outside itself.
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from string import Template as TextTemplate
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 from thirdviewbench.contracts.questions import Name
 from thirdviewbench.contracts.refusal import Place, field_place, member_place, refuse
 from thirdviewbench.contracts.tune.brief import Bundle, ErrorEntry, ErrorRow, ErrorTable
 from thirdviewbench.contracts.tune.inputs import CandidateFile, FileRecord
-from thirdviewbench.contracts.tune.loop import Loop, TemplatePins
+from thirdviewbench.contracts.tune.loop import Loop, TemplatePins, TunePrompts
 from thirdviewbench.contracts.tune.rounds import RoundRecord
 from thirdviewbench.contracts.tune.words import ERROR_TABLE_FILE, Verdict
 from thirdviewbench.data.tune.constants import (
@@ -25,6 +25,7 @@ from thirdviewbench.data.tune.constants import (
     SECTIONS,
     SESSION_HASH_LENGTH,
     STRATA,
+    TEMPLATES,
     VIEWS_OF,
     Section,
     Stratum,
@@ -34,44 +35,51 @@ from thirdviewbench.data.tune.constants import (
 from thirdviewbench.data.tune.loop import (
     BUNDLE_FILE,
     require_same_files,
+    templates_of,
 )
 from thirdviewbench.data.tune.reading import Reading
 from thirdviewbench.data.tune.util import (
     GivenPath,
     canonical,
     now,
-    read_input,
     require_absent,
     require_tune_side,
     sha256_at,
     sha256_of_text,
     write_record,
 )
+from thirdviewbench.readers import question_sets
+from thirdviewbench.readers.question_sets import PROMPTS_FOLDER, SetSource
+from thirdviewbench.workers import ROOT
 
-# The three templates as shipped, one .md per Template name under the package, which a loop pins at Round 0 unless the operator names others.
-SHIPPED_TEMPLATES = Path(__file__).with_name("templates")
+# The repository's templates file under prompts/, the three texts by template name: what a loop pins at Round 0 when the operator names it.
+FILE: Final = "tune.yaml"
+TEMPLATES_FILE: Final = ROOT / PROMPTS_FOLDER / FILE
+
+
+def shipped() -> SetSource[TunePrompts]:
+    """The repository's prompts/tune.yaml read whole, with the sha256 of its bytes.
+
+    Raises:
+        ValueError: the file is missing, refused by the loader or outside the contract, named by its place under the repository.
+    """
+
+    return question_sets.shipped(FILE, TunePrompts)
 
 
 def pinned_texts(pins: TemplatePins, where: Place) -> dict[Template, str]:
-    """Every template's text, read from its pinned path, none from a Val or sealed folder, a refusal under `where`, the loop that pins them as the argument gave it, and the template's role.
+    """Every template's text, read from the pinned templates file, never one under a Val or sealed folder, a refusal under `where`, the loop that pins it as the argument gave it.
 
     Raises:
-        ValueError: a template is gone, its bytes no longer hash as pinned, are no UTF-8 text, or its path names Val or the sealed set.
+        ValueError: the file is gone, its bytes no longer hash as pinned, it is outside the contract, or its path names Val or the sealed set.
     """
 
-    texts = {}
-    for name, pinned in pins.templates.items():
-        given = GivenPath(
-            field_place(where, f"pins.templates.{name}"), Path(pinned.path)
-        )
-        require_tune_side(given)
-        require_same_files([pinned], f"the {name} template", where)
-        try:
-            texts[name] = read_input(given).decode("utf-8")
-        except UnicodeDecodeError:
-            refuse(ValueError(f"{where}: the {name} template is not UTF-8 text"))
+    given = GivenPath(field_place(where, "pins.templates"), Path(pins.templates.path))
+    require_tune_side(given)
+    require_same_files([pins.templates], "the templates file", where)
+    texts = templates_of(given)
 
-    return texts
+    return {name: getattr(texts, name) for name in TEMPLATES}
 
 
 def anonymized(session: str, salt: str) -> str:

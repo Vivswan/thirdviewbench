@@ -49,7 +49,6 @@ from thirdviewbench.data.tune.constants import (
     SECTIONS,
     SEED,
     STRATA,
-    TEMPLATES,
     VIEWS_OF,
     Section,
     Stratum,
@@ -384,7 +383,7 @@ def locks(
 
 @named("round0")
 def round0(
-    root: Path, baseline: Path, val: Path, sealed_units: Path, template: Sequence[str]
+    root: Path, *, baseline: Path, val: Path, sealed_units: Path, templates: Path
 ) -> None:
     """Freeze the loop under the locks.
 
@@ -399,7 +398,7 @@ def round0(
         baseline: the baseline question set file, which fixes the vocabulary.
         val: the baseline's Runs record on Val.
         sealed_units: the sealed units file, read for its sha256 and sessions alone.
-        template: proposer=FILE, trimmer=FILE and merger=FILE, pinned for the loop.
+        templates: the templates file, prompts/tune.yaml or another of its shape, pinned for the loop by its sha256.
     """
 
     given = given_path(root)
@@ -421,15 +420,7 @@ def round0(
     }
     for given in tune_records.values():
         require_tune_side(given, *run_paths(given).every_file())
-    pins = pins_of(
-        {
-            name: given_path(Path(text))
-            for name, text in complete(
-                key_values(template, TEMPLATES, "--template"), TEMPLATES, "--template"
-            ).items()
-        },
-        created_at,
-    )
+    pins = pins_of(existing_file(templates), pinned_at=created_at)
 
     runs_paths: dict[ScoredSplit, GivenPath] = {**tune_records, "val": val_given}
     units_paths = units_files(runs_paths)

@@ -30,10 +30,8 @@ from thirdviewbench.contracts.tune.words import (
 )
 from thirdviewbench.data.tune.constants import (
     SECTIONS,
-    TEMPLATES,
     VIEWS,
     Section,
-    Template,
     View,
 )
 
@@ -94,22 +92,23 @@ class SealedSplit(Contract):
     sessions_sha256: Sha256
 
 
+class TunePrompts(Contract):
+    """The brief's three templates, prompts/tune.yaml's shape: one text per template name, each rendered with the generator's fields and nothing else."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    proposer: Text
+    trimmer: Text
+    merger: Text
+
+
 class TemplatePins(Contract):
-    """The brief's templates as pinned at Round 0: per template, its path and the sha256 of its bytes, which the generator refuses to see move."""
+    """The brief's templates as pinned at Round 0: the templates file by its path and the sha256 of its bytes, which the generator refuses to see move."""
 
     model_config = ConfigDict(extra="forbid")
 
     pinned_at: Timestamp
-    templates: dict[Template, FileRecord]
-
-    @model_validator(mode="after")
-    def all_three(self) -> Self:
-        """Refuse pins short of a template."""
-
-        if set(self.templates) != set(TEMPLATES):
-            raise RuleError(("templates",), TuneReason.THREE_TEMPLATES)
-
-        return self
+    templates: FileRecord
 
 
 class Loop(Contract):

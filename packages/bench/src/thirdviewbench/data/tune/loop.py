@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from thirdviewbench.contracts.refusal import (
     Place,
+    field_place,
     line_place,
     named_place,
     refuse,
@@ -28,7 +29,12 @@ from thirdviewbench.contracts.tune.inputs import (
     Vocabulary,
 )
 from thirdviewbench.contracts.tune.locks import Locks
-from thirdviewbench.contracts.tune.loop import Loop, SealedSplit, TemplatePins
+from thirdviewbench.contracts.tune.loop import (
+    Loop,
+    SealedSplit,
+    TemplatePins,
+    TunePrompts,
+)
 from thirdviewbench.contracts.tune.replay import LeafCollapse
 from thirdviewbench.contracts.tune.score import LeafRow
 from thirdviewbench.contracts.tune.words import SCORED_SPLITS
@@ -37,8 +43,8 @@ from thirdviewbench.data.tune.constants import (
     RESAMPLES,
     SEED,
     TEMPLATE_FIELDS,
+    TEMPLATES,
     Section,
-    Template,
     View,
 )
 from thirdviewbench.data.tune.util import (
@@ -59,6 +65,7 @@ from thirdviewbench.data.tune.util import (
 )
 from thirdviewbench.readers import unread
 from thirdviewbench.readers.json_line import JsonLineError, lines_of, loaded_json
+from thirdviewbench.readers.question_sets import read_set
 from thirdviewbench.readers.refused import why
 
 # The files a loop keeps under its root, by name, the Tune-only locks among them, the folder its rounds' records live in, and the numbered attempts a candidate's validations are written as.
@@ -227,49 +234,50 @@ def placeholders_of(text: str, where: Place) -> list[str]:
     return names
 
 
-def require_template(given: GivenPath) -> None:
-    """Refuse a template that is no template: a file whose content is JSON, as a units or records file is, one naming none of the generator's fields, one with a dollar sign that opens no field, or one naming a field the generator does not fill.
+def require_template_text(text: str, where: Place) -> None:
+    """Refuse a template text that is no template: one naming none of the generator's fields, one with a malformed placeholder, or one naming an unknown field.
 
     Raises:
-        ValueError: the file is not UTF-8 text, opens like JSON, names no $field, has a malformed placeholder, or names an unknown field.
+        ValueError: the text names no $field, has a malformed placeholder, or names an unknown field, each by its line under `where`.
     """
 
-    try:
-        text = read_input(given).decode("utf-8")
-    except UnicodeDecodeError:
-        refuse(ValueError(f"{given.where}: a template is UTF-8 text"))
-
-    opening = text.lstrip()[:1]
-    if opening in ("{", "["):
-        raise ValueError(f"{given.where}: opens like JSON, which a template never does")
-
-    if not placeholders_of(text, given.where):
+    if not placeholders_of(text, where):
         raise ValueError(
-            f"{given.where}: names none of the generator's fields "
+            f"{where}: names none of the generator's fields "
             f"({', '.join(f'${field}' for field in TEMPLATE_FIELDS)}), so it is no template"
         )
 
 
-def pins_of(files: Mapping[Template, GivenPath], pinned_at: str) -> TemplatePins:
-    """The templates pinned: each by its path and the sha256 of its bytes, none from a Val or sealed folder, each a template.
+def templates_of(given: GivenPath) -> TunePrompts:
+    """The three templates of the file at `given`, prompts/tune.yaml's shape, read through the shared loader and each text checked as a template.
 
     Raises:
-        ValueError: a template path names Val or the sealed set, is not a file, or is no template.
+        ValueError: the file is no .yaml file, cannot be read, is outside the contract, or a text is no template, each named by `given`'s place and never by a text.
     """
 
-    require_tune_side(*files.values())
-    for given in files.values():
-        if not is_file_at(given):
-            raise ValueError(f"{given.where}: no such template")
+    texts = read_set(given.path, TunePrompts, str(given.where)).texts
+    for name in TEMPLATES:
+        require_template_text(getattr(texts, name), field_place(given.where, name))
 
-        require_template(given)
+    return texts
+
+
+def pins_of(given: GivenPath, *, pinned_at: str) -> TemplatePins:
+    """The templates file pinned: its path and the sha256 of its bytes, not from a Val or sealed folder, every text a template.
+
+    Raises:
+        ValueError: the path names Val or the sealed set, is not a file, or the file is outside prompts/tune.yaml's shape or holds a text that is no template.
+    """
+
+    require_tune_side(given)
+    if not is_file_at(given):
+        raise ValueError(f"{given.where}: no such templates file")
+
+    templates_of(given)
 
     return TemplatePins(
         pinned_at=pinned_at,
-        templates={
-            name: FileRecord(path=str(given.path), sha256=sha256_at(given))
-            for name, given in files.items()
-        },
+        templates=FileRecord(path=str(given.path), sha256=sha256_at(given)),
     )
 
 
@@ -359,8 +367,7 @@ def verify(loop: Loop, where: Place) -> None:
     require_same_files(
         [baseline_file(loop.baseline)], "the baseline question set", where
     )
-    for name, pinned in loop.pins.templates.items():
-        require_same_files([pinned], f"the {name} template", where)
+    require_same_files([loop.pins.templates], "the templates file", where)
 
     require_same_files(scored_split_files(loop), "a frozen units file", where)
     require_same_files(

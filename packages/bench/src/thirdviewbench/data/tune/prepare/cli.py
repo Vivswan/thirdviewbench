@@ -38,7 +38,7 @@ def run_round0(args: argparse.Namespace) -> None:
             baseline=args.baseline,
             val=args.val,
             sealed_units=args.sealed_units,
-            template=args.template,
+            templates=args.templates,
         )
 
 
@@ -132,12 +132,11 @@ def add_round0(actions: Commands) -> None:
         help="the sealed units file, read for its sha256 and sessions alone",
     )
     parser.add_argument(
-        "--template",
-        action="append",
-        default=[],
-        metavar="NAME=FILE",
+        "--templates",
+        type=file,
+        metavar="FILE",
         required=True,
-        help="proposer=FILE, trimmer=FILE and merger=FILE, each once, pinned for the loop; the package's shipped templates are no default here, so all three are named",
+        help="the brief's templates file, prompts/tune.yaml or another of its shape (proposer, trimmer, merger), pinned for the loop by its sha256; no default here, so the loop names it",
     )
     parser.set_defaults(run=run_round0)
 
