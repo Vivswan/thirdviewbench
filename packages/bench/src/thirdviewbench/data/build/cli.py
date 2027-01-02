@@ -776,8 +776,8 @@ def add_root(commands: Commands) -> None:
         help=(
             "the stage-1 models, each as NAME:model on its endpoint group, with after its last colon the "
             "window in tokens each posted request stays within, the pass's turns with the checkpoint before "
-            "them and the prompt in the tier's tokenizer's count; the window is capped at the model's "
-            "documented limit from the table WINDOW_CAPS in the code, so none means the cap for a model the "
+            "them and the prompt in the tier's tokenizer's count; the window is capped at the model's input "
+            "limit, in the provider's count, from the table WINDOW_CAPS in the code, so none means the cap for a model the "
             "table holds and one pass over the whole session for a model the table lacks, which is uncapped; "
             "a turn that cannot fit beside the prompt alone holds the session before any call, and one that "
             "cannot fit beside the prompt and the checkpoint before its pass holds before that pass, the "

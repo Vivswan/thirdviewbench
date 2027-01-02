@@ -108,20 +108,70 @@ def stage_one_requests(
     ]
 
 
-def long_session(texts: Sequence[str], upstream: str = "session-0001") -> SessionRow:
-    """A grok session, the opencode style's, of each assistant text given followed by a short user turn, so every pass ends on a user turn and the stand-in summarises that turn, never the checkpoint before it."""
-
-    asks = ("Fix it.", "Go on.", "More.", "Again.")
+def long_session(
+    texts: Sequence[str], upstream: str = "session-0001", *, model: str = "grok-4.7"
+) -> SessionRow:
+    """A session of the model given, grok by default, of each assistant text given followed by a short user turn, so every pass ends on a user turn and the stand-in summarises that turn, never the checkpoint before it."""
 
     return session(
         [
             turn
-            for text, ask in zip(texts, asks[: len(texts)], strict=True)
-            for turn in (("assistant", text), ("user", ask))
+            for number, text in enumerate(texts, 1)
+            for turn in (("assistant", text), ("user", f"Go on {number}."))
         ],
-        "grok-4.7",
+        model,
         upstream=upstream,
     )
+
+
+def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live(
+    tmp_path: Path,
+) -> None:
+    """Under gemini-4-neon at four times its cap, a thirty-turn session in the live reading's shape posts two stage-1 requests, each within the limit the route enforced live, not within the context window.
+
+    The session is fifteen assistant turns of 76,000 words, a short user turn after each. The limit
+    is the provider's own line of 2027-01-02, `prompt token count of 1026985 exceeds the limit of
+    983040`, the context window 1,048,576 less the max output 65,536; the first request takes as
+    many pairs as fit beside the prompt, one more pair would exceed the limit, and the second takes
+    the rest.
+    """
+
+    limit = 983_040
+    cap = window_cap("gemini-4-neon")
+    assert cap is not None
+    big = " ".join(["w"] * 76_000)
+    long = long_session([big] * 15, model="gemini-4-neon")
+    over = Compactor("example", "gemini-4-neon", cap * 4)
+    tier = tier_at(tmp_path / "public", [long])
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    stand_in = StandIn(prompts)
+
+    continue_tier(
+        options_of(
+            tier,
+            path,
+            stand_in,
+            tmp_path / "work",
+            [over],
+            [GroupedModel(over.endpoint, over.id)],
+        )
+    )
+    rows = rows_at(tier)
+
+    posted = [
+        words_posted(m) for m in stage_one_requests(stand_in, over, "antigravity")
+    ]
+    prompt_words = len(prompt_of("antigravity").split())
+    pair_words = len(big.split()) + len(["Go", "on", "1."])
+    pairs_fit = (limit - prompt_words) // pair_words
+    assert over.window == cap
+    assert len(posted) == 2
+    assert all(words <= limit for words in posted)
+    assert posted[0] > limit - pair_words
+    assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [
+        2 * pairs_fit,
+        30,
+    ]
 
 
 def test_a_turn_that_cannot_fit_beside_the_prompt_holds_the_session_before_any_post(

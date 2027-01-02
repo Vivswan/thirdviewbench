@@ -302,10 +302,10 @@ STYLE_TOKENS: tuple[tuple[Style, frozenset[str]], ...] = (
     ("antigravity", frozenset({"gemini"})),
 )
 
-# The documented context cap of each model the fills post to, in tokens, by the id the endpoint knows; window_cap reads it, and its docstring names each figure's source.
+# The input limit of each model the fills post to, the most tokens one request may carry in the provider's own count, by the id the endpoint knows; window_cap reads it, and its docstring names each figure's source.
 WINDOW_CAPS: Mapping[str, int] = {
     "claude-opus-5.5": 1_000_000,
-    "gemini-4-neon": 1_048_576,
+    "gemini-4-neon": 983_040,
     "gpt-6.3-astra": 922_000,
     "grok-4.7": 500_000,
     "text-embedding-3-small": 8_192,
@@ -414,18 +414,27 @@ def style_of(session_model: str | None) -> Style:
 
 
 def window_cap(model_id: str) -> int | None:
-    """The model's documented context cap in tokens from WINDOW_CAPS, by the id as the endpoint knows it, else by the id's last slash segment, a gateway's provider prefix before it; None for a model the table lacks, whose operator's window stands uncapped.
+    """The model's input limit in tokens from WINDOW_CAPS, by the id as the endpoint knows it, else by the id's last slash segment, a gateway's provider prefix before it; None for a model the table lacks, whose operator's window stands uncapped.
 
-    Each figure is the provider's documentation page's own, read 2027-01-02, the input limit where
-    the page gives one, else the context window:
-      Anthropic, "Claude Opus 5.5": context window 1M tokens.
-      Google, "Gemini Neon": context window, unified input and output, 1,048,576.
+    Each figure is the most tokens one request may carry, in the provider's own count: the
+    documented input limit where the provider states one; the context window less the max output
+    where it states those two; and the measured limit, dated, with the provider's own line, where
+    the route's refusal differs from the page. The pages were read 2027-01-02:
+      Anthropic, "Claude Opus 5.5": context window 1M tokens, max output 128K; the route's
+        refusals of 2027-01-01 and 2027-01-02 read `prompt is too long: N tokens > 1000000 maximum`,
+        so the enforced limit is the window, 1,000,000.
+      Google, "Gemini Neon": context window 1,048,576, unified input and output, max output 65,536;
+        the route's refusal of 2027-01-02 read `prompt token count of 1026985 exceeds the limit of
+        983040`, the window less the max output, 983,040.
       OpenAI, "GPT-6.3 Astra": maximum input tokens 922,000 of a 1,050,000 context window;
         "Vector embeddings": text-embedding-3-small max input 8192, which no window reads today.
-      xAI, "Grok 4.7": context window 500,000 tokens.
-    The tier's tokenizer is not the provider's, so a request at the cap can still be refused, and
-    the provider's own line holds the session as before. A route that posts a token window takes
-    its cap through Compactor or this function; no other place reads the table.
+      xAI, "Grok 4.7": context window 500,000 tokens, and the page's model data names
+        maxPromptLength 500000 for grok-4.7, so the window is the prompt limit.
+    The table is in the provider's count and the route counts a request in the tier's tokenizer, so
+    the gap between the two counts is the operator's window choice, not the table's: a request at
+    the cap can still be refused, and the provider's own line holds the session as before. A route
+    that posts a token window takes its cap through Compactor or this function; no other place
+    reads the table.
     """
 
     cap = WINDOW_CAPS.get(model_id)
