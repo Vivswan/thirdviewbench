@@ -4860,12 +4860,6 @@
     "tests/test_root_continue.py": [
       {
         "rule": "invalid-argument-type",
-        "startColumn": 24,
-        "endColumn": 28,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
         "startColumn": 18,
         "endColumn": 30,
         "lineCount": 1

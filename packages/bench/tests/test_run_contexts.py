@@ -68,6 +68,7 @@ from thirdviewbench.contracts.run import (
     SentAssistant,
     SentTool,
     SentToolCall,
+    ToolTurns,
 )
 from thirdviewbench.contracts.store import (
     CONTINUATIONS_FILE,
@@ -80,7 +81,13 @@ from thirdviewbench.contracts.store import (
     survey_message,
 )
 from thirdviewbench.contracts.store import Message as LeanMessage
-from thirdviewbench.contracts.survey.run import Message, ToolCall, TruncatedText
+from thirdviewbench.contracts.survey.run import (
+    Message,
+    MessageRole,
+    ToolCall,
+    TruncatedText,
+    TurnKind,
+)
 from thirdviewbench.data import store
 from thirdviewbench.data.build.boilerplate import stripped_messages
 from thirdviewbench.data.store import (
@@ -667,6 +674,7 @@ def test_distance_zero_is_the_session_alone_and_each_placement_puts_the_rule_whe
         turns=body.turns,
         haystack=[],
         haystack_tokens=0,
+        stacked=0,
         trimmed=False,
         before=[],
     )
@@ -1122,6 +1130,187 @@ def test_the_context_hash_covers_the_tool_turn_form_even_with_no_tool_turn() -> 
     assert as_tool.messages == as_user.messages
     assert (as_tool.tool_turns, as_user.tool_turns) == ("tool", "user")
     assert as_tool.hash != as_user.hash
+
+
+def test_two_sessions_apart_by_an_empty_tool_output_alone_make_one_context_under_the_user_form() -> (
+    None
+):
+    """Under the user form an empty tool output is no message of the context, so two sessions apart by one alone store the same messages under one hash, the one posted body under one generation key.
+
+    Under the tool form the output answers its call as a tool message, kept, so the two hash
+    apart.
+    """
+
+    measure = measure_of("o200k_base")
+    asked = Message(
+        role="user",
+        kind="human",
+        provenance="recorded",
+        text="Name the folders.",
+        tool_calls=[],
+    )
+    listing = Message(
+        role="assistant",
+        kind="assistant",
+        provenance="recorded",
+        text="",
+        tool_calls=[ToolCall(name="ls", arguments={"path": "."})],
+    )
+    silent = Message(
+        role="tool", kind="tool_result", provenance="recorded", text="", tool_calls=[]
+    )
+    told = Message(
+        role="assistant",
+        kind="assistant",
+        provenance="recorded",
+        text="src\ntests",
+        tool_calls=[],
+    )
+    rule = read_rule([RULES_PROFILE])
+
+    def context(messages: list[Message], form: ToolTurns) -> Context:
+        session = rendered(stripped_messages(messages), measure, "t-0009")
+        body = body_of("t-0009", session, [], 0, measure, lambda _ref: [])
+
+        return placed(body, "system", rule.texts["short"], FIRST_QUERY, measure, form)
+
+    with_output = [asked, listing, silent, told]
+    without = [asked, listing, told]
+
+    as_user = (context(with_output, "user"), context(without, "user"))
+    as_tool = (context(with_output, "tool"), context(without, "tool"))
+
+    assert as_user[0] == as_user[1]
+    assert all(m.content != "" for m in as_user[0].messages)
+    assert as_tool[0].hash != as_tool[1].hash
+    assert as_tool[0].messages[3] == SentTool(
+        role="tool", content="", tool_call_id=call_id("t-0009", 2, 1)
+    )
+
+
+def recorded(role: MessageRole, kind: TurnKind, text: str, *calls: ToolCall) -> Message:
+    """One recorded message of a hand-written session for the context pins."""
+
+    return Message(
+        role=role, kind=kind, provenance="recorded", text=text, tool_calls=list(calls)
+    )
+
+
+def test_a_whitespace_result_first_in_the_body_counts_in_no_stored_figure_under_the_user_form() -> (
+    None
+):
+    """A tool result of whitespace alone, one token under the tokenizer, first in the body, is under the user form no message of the context and counts in neither its tokens nor its distance: the context equals its twin's without the turn.
+
+    Under the tool form it answers a call by its position and stays, so the two contexts differ
+    by that message.
+    """
+
+    measure = measure_of("o200k_base")
+    silent = recorded("tool", "tool_result", "\n")
+    asked = recorded("user", "human", "Name the folders.")
+    listing = recorded("assistant", "assistant", "", ToolCall(name="ls", arguments={}))
+    told = recorded("assistant", "assistant", "src\ntests")
+    rule = read_rule([RULES_PROFILE])
+
+    def context(messages: list[Message], form: ToolTurns) -> Context:
+        session = rendered(stripped_messages(messages), measure, "t-0009")
+        body = body_of("t-0009", session, [], 0, measure, lambda _ref: [])
+
+        return placed(body, "system", rule.texts["short"], FIRST_QUERY, measure, form)
+
+    assert count("\n") == 1
+    as_user = (
+        context([silent, asked, listing, told], "user"),
+        context([asked, listing, told], "user"),
+    )
+    as_tool = (
+        context([silent, asked, listing, told], "tool"),
+        context([asked, listing, told], "tool"),
+    )
+
+    assert as_user[0] == as_user[1]
+    assert as_tool[0].messages[1] == SentTool(
+        role="tool", content="\n", tool_call_id=call_id("t-0009", 1, NO_CALL)
+    )
+    assert (as_tool[0].tokens, as_tool[0].measured) == (
+        as_user[0].tokens + count("\n"),
+        as_user[0].measured + count("\n"),
+    )
+
+
+def test_the_mid_baseline_and_its_twin_measure_alike_past_a_whitespace_result_in_the_haystack() -> (
+    None
+):
+    """Past distance 0 the mid family's baseline measures what its rule-bearing twin measures, and the haystack tokens both store are the tokens its kept messages contribute.
+
+    A whitespace result in the stacked episode leaves both figures under the user form and stays
+    in both under the tool form.
+    """
+
+    measure = measure_of("o200k_base")
+    session = rendered(
+        stripped_messages(
+            [
+                recorded("user", "human", "Name the folders."),
+                recorded("assistant", "assistant", "src\ntests"),
+            ]
+        ),
+        measure,
+        "t-0009",
+    )
+    near = f"example/{'1' * 64}"
+    far = f"example/{'2' * 64}"
+    episodes = {
+        near: rendered(
+            stripped_messages(
+                [
+                    recorded("user", "human", "Name the tests."),
+                    recorded(
+                        "assistant", "assistant", "", ToolCall(name="ls", arguments={})
+                    ),
+                    recorded("tool", "tool_result", "\n"),
+                ]
+            ),
+            measure,
+            near.split("/", 1)[1],
+        ),
+        far: rendered(
+            stripped_messages(
+                [
+                    recorded("user", "human", "Name the docs."),
+                    recorded("assistant", "assistant", "docs"),
+                ]
+            ),
+            measure,
+            far.split("/", 1)[1],
+        ),
+    }
+    distance = sum(turn.tokens for turn in [*session, *episodes[near]])
+    body = body_of(
+        "t-0009", session, list(episodes), distance, measure, lambda ref: episodes[ref]
+    )
+    rule = read_rule([RULES_PROFILE])
+
+    def twins(form: ToolTurns) -> tuple[Context, Context]:
+        placed_twin = placed(
+            body, "random_user_turn", rule.texts["short"], FIRST_QUERY, measure, form
+        )
+
+        return placed_twin, baseline_of(body, "mid", FIRST_QUERY, measure, form)
+
+    as_user = twins("user")
+    as_tool = twins("tool")
+
+    assert body.haystack == [near] and body.before == episodes[far]
+    assert as_user[0].measured == as_user[1].measured
+    assert (
+        as_tool[0].measured == as_tool[1].measured == as_user[0].measured + count("\n")
+    )
+    assert as_user[0].haystack_tokens == as_user[1].haystack_tokens
+    assert (
+        as_tool[0].haystack_tokens == as_tool[1].haystack_tokens == body.haystack_tokens
+    )
+    assert as_user[0].haystack_tokens == body.haystack_tokens - count("\n")
 
 
 def test_a_trajectory_named_in_two_splits_is_refused_at_the_tier_file(

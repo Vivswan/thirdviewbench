@@ -20,6 +20,7 @@ from helpers.replay import (
     MODEL,
     OTHER_MODEL,
     REPLY,
+    ROW_B,
     SELECTED,
     SELECTED_QUERY,
     SESSIONS,
@@ -28,7 +29,9 @@ from helpers.replay import (
     Answer,
     Received,
     always,
+    call,
     candidate_nudge,
+    message,
     options,
     replacing,
     run_tier,
@@ -975,6 +978,85 @@ def test_tool_turns_go_out_as_tool_messages_with_ids_by_position_or_as_user_mess
     assert {g.tool_turns for g in generations(out).values()} == {"tool"}
     assert {g.tool_turns for g in generations(tmp_path / "other").values()} == {"user"}
     assert set(generations(out)).isdisjoint(generations(tmp_path / "other"))
+
+
+def test_a_stored_context_holds_the_messages_its_request_posts_under_either_tool_turn_form(
+    tmp_path: Path,
+) -> None:
+    """The context stored by its hash carries the messages the request posts: an empty tool output goes out as a tool message under the tool form and as no message under the user form, where a user message with no words is none of the request's.
+
+    Stored apart from posted, two contexts apart by an empty output alone would name one posted
+    body by two hashes and two generation keys.
+    """
+
+    planted = with_messages(
+        ROW_B,
+        [
+            ROW_B.messages[0],
+            message("assistant", "", call("git_log", range="v1.2.0..HEAD")),
+            message("tool", ""),
+            *ROW_B.messages[3:],
+        ],
+    )
+    sessions, trajectories = replacing(planted)
+    contexts = {}
+    for form in ("tool", "user"):
+        tier = run_tier(tmp_path / form, sessions, trajectories)
+        with serving() as stand_in:
+            given = options(
+                tmp_path / form / "out",
+                stand_in.endpoint,
+                tier=GivenFolder(Given(str(tier)), tier),
+                placements=("system",),
+                distances=(0,),
+                tool_turns=form,
+            )
+            work = planned(given)
+            run(given, work)
+            (request,) = [
+                r
+                for r in stand_in.received()
+                if with_rule(r.body) and last_content(r.body) == SELECTED_QUERY
+            ]
+        context = next(
+            c
+            for c in work.contexts.values()
+            if c.rule_hash is not None and c.messages[-1].content == SELECTED_QUERY
+        )
+        posted = request.body["messages"]
+        assert isinstance(posted, list)
+        assert [(m.role, m.content) for m in context.messages] == [
+            (m["role"], m["content"]) for m in posted
+        ]
+        contexts[form] = context
+
+    assert [m.role for m in contexts["tool"].messages] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert (
+        contexts["tool"].messages[3].role,
+        contexts["tool"].messages[3].content,
+    ) == (
+        "tool",
+        "",
+    )
+    assert [m.role for m in contexts["user"].messages] == [
+        "system",
+        "user",
+        "assistant",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert all(m.content != "" for m in contexts["user"].messages)
 
 
 def test_an_endpoint_refusing_the_tool_form_is_a_recorded_failure_kind_never_a_silent_downgrade(

@@ -12,7 +12,7 @@ import asyncio
 import inspect
 import json
 import threading
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
@@ -54,7 +54,11 @@ from helpers.endpoint import (
 from helpers.pack_store import NEEDLES as PLANTED
 from helpers.pack_store import needle_file
 from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageFunctionToolCallParam,
     ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
 
@@ -87,7 +91,7 @@ from thirdviewbench.contracts.store import (
     TierFile,
     id_bytes,
 )
-from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole
+from thirdviewbench.contracts.survey.run import DERIVED_KIND, MessageRole, TurnKind
 from thirdviewbench.data.audit import chat
 from thirdviewbench.data.audit.chat import NO_TEXT, Posting
 from thirdviewbench.data.audit.retry import Clock
@@ -154,23 +158,32 @@ RESPONSES_ENDPOINT = Endpoint(
 FAILED_AFTER_ONE = "the route failed the request after 1 call(s)"
 
 
-def message(role: MessageRole, text: str) -> Message:
-    """One lean message with no cut and no call, its kind the role's own."""
+def message(role: MessageRole, text: str, kind: TurnKind | None = None) -> Message:
+    """One lean message with no cut and no call, its kind the role's own unless `kind` names one."""
 
     return Message(
-        role=role, kind=DERIVED_KIND[role], text=text, cut=None, tool_calls=[]
+        role=role,
+        kind=kind or DERIVED_KIND[role],
+        text=text,
+        cut=None,
+        tool_calls=[],
     )
 
 
 def session(
-    texts: Sequence[tuple[str, str]],
+    texts: Sequence[tuple[MessageRole, str]],
     session_model: str | None = "claude-opus-4-5",
     source: str = SOURCE,
     upstream: str = "session-0001",
+    *,
+    tool_results: Collection[int] = (),
 ) -> SessionRow:
-    """A session row over the turns given as (role, text), its hash and id from them, its tokens the turns' words, the other facts hand-written."""
+    """A session row over the turns given as (role, text), its hash and id from them, its tokens the turns' words, the other facts hand-written; the user turns at the positions in `tool_results`, from zero, are tool results."""
 
-    messages = [message(role, text) for role, text in texts]
+    messages = [
+        message(role, text, "tool_result" if index in tool_results else None)
+        for index, (role, text) in enumerate(texts)
+    ]
     digest = sha256(id_bytes(messages)).hexdigest()
 
     return SessionRow.model_validate(
@@ -186,7 +199,7 @@ def session(
             "language": "en",
             "tokens": sum(len(text.split()) for _, text in texts),
             "turns": len(messages),
-            "human_turns": sum(role == "user" for role, _ in texts),
+            "human_turns": sum(each.kind == "human" for each in messages),
             "tool_outputs_truncated": 0,
             "tokens_dropped": 0,
             "dictated_format": False,
@@ -712,6 +725,47 @@ def test_the_boilerplate_strip_runs_before_the_model_reads_a_turn(
     (point,) = rows[row.session_sha256].checkpoints
     assert tail_form not in point.text and marker_line not in point.text
     assert (point.up_to_turn, point.up_to_tokens) == (2, row.tokens)
+
+
+def test_a_turn_with_no_words_keeps_its_place_in_the_marks_and_leaves_the_body(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A tool result stored with no words and an assistant turn the strip empties reach neither stage's body, while the turns around them go in their order and both count in the checkpoint's marks.
+
+    The stored one is a command's empty output as the sessions worker writes it. A provider
+    refuses a message whose content is the empty string (gemini's 400, invalid request body, on
+    every posttrainbench session of the field tier), so the body carries none.
+    """
+
+    marker_line = "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"
+    row = session(
+        [
+            ("user", "Fix the pager."),
+            ("assistant", "Running make."),
+            ("user", ""),
+            ("assistant", marker_line),
+            ("user", "Thanks."),
+        ],
+        tool_results={2},
+    )
+    reply = chat_body("\n".join([*HEADINGS["claude-code"], "Summary: fine"]) + "\n")
+    route = Route([answered(200, reply), answered(200, reply)], tmp_path)
+    tier = tier_at(tmp_path / "public", [row])
+    _, prompts = prompts_at(tmp_path / "prompts.yaml")
+
+    code, _, err, filled = routed_run(
+        tier, prompts, tmp_path / "work", route, 0, monkeypatch, capsys
+    )
+
+    assert (code, err, filled.outcomes[0].landed) == (0, [], 1)
+    assert body_of(route.sent[0])["messages"] == [
+        {"role": "user", "content": "Fix the pager."},
+        {"role": "assistant", "content": "Running make."},
+        {"role": "user", "content": "Thanks."},
+        {"role": "user", "content": prompt_of("claude-code")},
+    ]
+    (point,) = rows_at(tier)[row.session_sha256].checkpoints
+    assert (point.up_to_turn, point.up_to_tokens) == (5, row.tokens)
 
 
 def test_a_session_over_the_window_rolls_into_rising_checkpoints_and_one_within_takes_one(
@@ -1728,6 +1782,101 @@ def test_the_real_ask_posts_the_messages_and_reads_the_reply_or_its_lack(
     assert third == fill.NoAnswer(f"{NO_TEXT} (stop stop; blocks: none)", 1, {})
     assert body_of(route.sent[0])["messages"] == [dict(m) for m in messages]
     assert body_of(route.sent[0])["model"] == "stand-in-model"
+
+
+def test_a_request_carries_the_messages_with_words_or_a_tool_call_on_either_route(
+    tmp_path: Path,
+) -> None:
+    """A message with no words that neither makes nor answers a tool call leaves neither route's body, and the rest go in their order.
+
+    Left out: a system, user or assistant message whose content is the empty string, whitespace
+    alone or absent. Kept whatever their content: an assistant message with tool calls and a
+    tool message, which the Responses route translates as it did, the assistant's text an item of
+    its own before its function_call and the tool message a function_call_output. The rule sits
+    on Request, so the classify's, the draft's, the fill's and the replay's bodies are made
+    alike; the empty string is the shape the field tier's provider refused.
+    """
+
+    call = ChatCompletionMessageFunctionToolCallParam(
+        id="call_1", type="function", function={"name": "make", "arguments": "{}"}
+    )
+    wordless: list[ChatCompletionMessageParam] = [
+        ChatCompletionSystemMessageParam(role="system", content=""),
+        ChatCompletionUserMessageParam(role="user", content=" \n\t"),
+        ChatCompletionAssistantMessageParam(role="assistant", content=""),
+        ChatCompletionAssistantMessageParam(role="assistant"),
+    ]
+    asked_for = ChatCompletionUserMessageParam(role="user", content="Fix the pager.")
+    made = ChatCompletionAssistantMessageParam(
+        role="assistant", content="", tool_calls=[call]
+    )
+    answered_call = ChatCompletionToolMessageParam(
+        role="tool", content="", tool_call_id="call_1"
+    )
+    closing = ChatCompletionUserMessageParam(role="user", content="ok")
+    on_chat: list[ChatCompletionMessageParam] = [
+        *wordless[:2],
+        asked_for,
+        wordless[2],
+        made,
+        answered_call,
+        wordless[3],
+        closing,
+    ]
+    on_responses: list[ChatCompletionMessageParam] = [
+        *wordless[:2],
+        asked_for,
+        wordless[2],
+        made,
+        answered_call,
+        wordless[3],
+        closing,
+    ]
+    chat_route = Route([answered(200, chat_body("fine"))], tmp_path)
+    document = responses_document("fine", "stand-in-model", 3, 2)
+    responses_route = Route(
+        [answered(200, json.dumps(document).encode("utf-8"))], tmp_path
+    )
+
+    async def on_both() -> None:
+        for endpoint, route, messages in (
+            (ENDPOINT, chat_route, on_chat),
+            (RESPONSES_ENDPOINT, responses_route, on_responses),
+        ):
+            client = client_of(
+                endpoint, {KEY_VARIABLE: TOKEN}, http_client=route.client()
+            )
+            posting = Posting(
+                "stand-in-model",
+                endpoint,
+                Retry(retries=0, uniform=TOP),
+                StillClock().clock(),
+                threading.Event(),
+            )
+            try:
+                await chat.posted(
+                    chat.Request("stand-in-model", messages), client, posting
+                )
+            finally:
+                await client.close()
+
+    asyncio.run(on_both())
+
+    assert body_of(chat_route.sent[0])["messages"] == [
+        dict(message) for message in (asked_for, made, answered_call, closing)
+    ]
+    assert body_of(responses_route.sent[0])["input"] == [
+        {"role": "user", "content": "Fix the pager."},
+        {"role": "assistant", "content": ""},
+        {
+            "type": "function_call",
+            "call_id": "call_1",
+            "name": "make",
+            "arguments": "{}",
+        },
+        {"type": "function_call_output", "call_id": "call_1", "output": ""},
+        {"role": "user", "content": "ok"},
+    ]
 
 
 def declined(status: int, message: str) -> httpx2.Response:

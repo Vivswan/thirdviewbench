@@ -2,11 +2,13 @@
 
 A request is one body in the chat route's names, posted to /chat/completions as given on a chat
 group and as the Responses API's input through the SDK's responses.create on a responses group.
-The reply is read the same on both, the text from the first choice's content on chat and from
-the SDK's own output_text on responses, the model and the usage beside it, and each caller
-parses that text its own way. The retry settings, a Retry-After past the cap a hold for the
-caller to wait out, the house's refusal kinds and the windows the requests are answered in, the
-records in request order, are one on both routes.
+A message that says nothing, no words and no tool call made or answered, is left out as the
+request is made, before either route: a provider may refuse it (gemini's 400 on an empty
+content), and no model reads anything off it. The reply is read the same on both, the text from
+the first choice's content on chat and from the SDK's own output_text on responses, the model
+and the usage beside it, and each caller parses that text its own way. The retry settings, a
+Retry-After past the cap a hold for the caller to wait out, the house's refusal kinds and the
+windows the requests are answered in, the records in request order, are one on both routes.
 """
 
 import asyncio
@@ -168,13 +170,34 @@ class Posting:
     needles: Needles | None = None
 
 
+def has_words(content: object) -> bool:
+    """Whether a message's content says anything: a string with a character that is no whitespace, or a parts list, content as given; None and whitespace alone say nothing."""
+
+    if isinstance(content, str):
+        return content.strip() != ""
+
+    return content is not None
+
+
+def carried(message: ChatCompletionMessageParam) -> bool:
+    """Whether a request carries `message`: it has words, answers a tool call, or makes one; a message that does none says nothing to any model, and a provider may refuse it."""
+
+    if message["role"] == "tool":
+        return True
+
+    if message["role"] == "assistant" and message.get("tool_calls"):
+        return True
+
+    return has_words(message.get("content"))
+
+
 @dataclass(frozen=True)
 class Request:
     """One call's ask in the chat route's names, which the responses route translates.
 
     Attributes:
         model: the model asked for, as its endpoint knows it.
-        messages: the messages as the SDK's chat completions params.
+        messages: the messages as the SDK's chat completions params, the ones carried() keeps alone, in their order.
         temperature: the sampling temperature, None for the route's default.
         max_completion_tokens: the cap on the reply's tokens, None for the route's default.
         reasoning_effort: the reasoning effort asked for, None for none.
@@ -189,6 +212,11 @@ class Request:
     reasoning_effort: Effort | None = None
     tools: Sequence[ChatCompletionFunctionToolParam] = ()
     tool_choice: Literal["none"] | None = None
+
+    def __post_init__(self) -> None:
+        """Keep the messages carried() keeps, so a message that says nothing reaches neither route."""
+
+        object.__setattr__(self, "messages", tuple(filter(carried, self.messages)))
 
 
 @dataclass(frozen=True)

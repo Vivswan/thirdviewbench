@@ -26,10 +26,7 @@ from openai import (
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionFunctionToolParam,
-    ChatCompletionMessageFunctionToolCallParam,
     ChatCompletionMessageParam,
-    ChatCompletionSystemMessageParam,
-    ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception
@@ -59,8 +56,9 @@ from thirdviewbench.data.audit.chat import (
     sent,
 )
 from thirdviewbench.data.survey.sources.records import rendered_call
-from thirdviewbench.readers.json_text import dumps, json_value
+from thirdviewbench.readers.json_text import json_value
 from thirdviewbench.retry import retry_after_seconds
+from thirdviewbench.run.replay.contexts import message_param
 from thirdviewbench.run.replay.generate import (
     Answered,
     Call,
@@ -151,38 +149,6 @@ def client_of(endpoint: Endpoint) -> AsyncOpenAI:
     """
 
     return endpoint_client(endpoint, os.environ, timeout=None)
-
-
-def message_param(message: Sent) -> ChatCompletionMessageParam:
-    """A message as the SDK's chat completions param: an assistant turn's calls as function tool calls with their arguments as JSON text, a tool turn answering its call by id."""
-
-    if message.role == "system":
-        return ChatCompletionSystemMessageParam(role="system", content=message.content)
-
-    if message.role == "assistant":
-        assistant = ChatCompletionAssistantMessageParam(
-            role="assistant", content=message.content
-        )
-        if message.tool_calls:
-            assistant["tool_calls"] = [
-                ChatCompletionMessageFunctionToolCallParam(
-                    id=call.id,
-                    type="function",
-                    function={
-                        "name": call.name,
-                        "arguments": dumps(call.arguments),
-                    },
-                )
-                for call in message.tool_calls
-            ]
-        return assistant
-
-    if message.role == "tool":
-        return ChatCompletionToolMessageParam(
-            role="tool", content=message.content, tool_call_id=message.tool_call_id
-        )
-
-    return ChatCompletionUserMessageParam(role="user", content=message.content)
 
 
 def declared_tools(messages: Sequence[Sent]) -> list[ChatCompletionFunctionToolParam]:
@@ -497,7 +463,7 @@ async def called(
         except (APIError, AttemptTimeoutError) as error:
             return Call(
                 attempts,
-                failure_of(error, setup.tool_turns, messages, setup.endpoint.api),
+                failure_of(error, setup.tool_turns, asked.messages, setup.endpoint.api),
             )
 
         return Call(attempts, outcome_of(response, setup.endpoint.api))

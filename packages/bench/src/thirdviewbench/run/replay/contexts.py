@@ -3,7 +3,11 @@
 The distance counts every token between the rule's first copy and the query, the session's and the
 haystack's alike, under the tier's tokenizer; a body is cut from its start, so a smaller distance
 is a suffix of a larger. A recorded tool turn goes out under one of two forms: with role tool and an
-id from its position, the call before it from the record's call, or as a user message.
+id from its position, the call before it from the record's call, or as a user message. The messages
+are the ones the posting seam carries, carried() read over each one's wire form, so a turn with no
+words and no call made or answered, which the seam would leave out, is no message of the context,
+the stored messages are the posted ones, and every figure stored beside them, the tokens, the
+distance and the haystack's share, counts the kept messages alone.
 """
 
 import hashlib
@@ -11,6 +15,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageFunctionToolCallParam,
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionToolMessageParam,
+    ChatCompletionUserMessageParam,
+)
 from pydantic import JsonValue
 
 from thirdviewbench.contracts.run import (
@@ -27,6 +39,7 @@ from thirdviewbench.contracts.run import (
 )
 from thirdviewbench.contracts.sessions import TOKENIZERS, TokenizerName
 from thirdviewbench.contracts.survey.run import Message, ToolCall, TurnKind
+from thirdviewbench.data.audit.chat import carried
 from thirdviewbench.data.audit.tokens import WORDS, Counter, counter_of, encoding_of
 from thirdviewbench.data.build.boilerplate import Seen
 from thirdviewbench.data.survey.sources.records import rendered_call, rendered_text
@@ -112,7 +125,8 @@ class Body:
         distance: the distance aimed at, 0 for the session alone.
         turns: the turns in order, the farthest cut at its start.
         haystack: the haystack sessions stacked, nearest first.
-        haystack_tokens: the tokens they contribute.
+        haystack_tokens: the tokens they contribute by the turns' own counts, what the cut aimed at.
+        stacked: how many of the turns, from the front, those sessions contribute; 0 when none is stacked.
         trimmed: True when the session itself was cut from its start.
         before: the next whole episode after those stacked, which the mid-conversation family puts before the rule; empty at distance 0 or when none is left.
     """
@@ -121,8 +135,43 @@ class Body:
     turns: list[RenderedTurn]
     haystack: list[str]
     haystack_tokens: int
+    stacked: int
     trimmed: bool
     before: list[RenderedTurn]
+
+
+@dataclass(frozen=True)
+class Placing:
+    """Where the rule goes in an assembly, and where its distance starts.
+
+    Attributes:
+        rule: the rule's text, empty for a baseline.
+        system: True when the rule is the system message.
+        opened: the body turns the rule opens, by index; none for the system placement and for a baseline.
+        anchor: the turn the distance is counted from when none is opened, a mid baseline's twin's; None for the body's start.
+    """
+
+    rule: str
+    system: bool
+    opened: frozenset[int]
+    anchor: int | None
+
+
+@dataclass(frozen=True)
+class Assembled:
+    """What assembled() makes of a body: the messages kept, and every figure of the context counted over them alone.
+
+    Attributes:
+        messages: the messages in order, the query last, the ones carried() keeps.
+        tokens: the tokens of every message kept, under the measure.
+        measured: the tokens between the rule's first copy, or the anchor, and the query, over the messages kept.
+        haystack_tokens: the tokens the stacked turns kept contribute, by the turns' own counts.
+    """
+
+    messages: list[Sent]
+    tokens: int
+    measured: int
+    haystack_tokens: int
 
 
 # The turns of a session by its reference, read as the assembly needs them.
@@ -339,7 +388,7 @@ def body_of(
     turns = list(session)
     total = tokens_of(turns)
     if distance == 0:
-        return Body(0, turns, [], 0, False, [])
+        return Body(0, turns, [], 0, 0, False, [])
 
     if total >= distance:
         before = load(episodes[0]) if episodes else []
@@ -347,6 +396,7 @@ def body_of(
             distance,
             cut_to(place, turns, distance, measure),
             [],
+            0,
             0,
             total > distance,
             before,
@@ -378,7 +428,15 @@ def body_of(
     rest = episodes[len(stacked) :]
     before = load(rest[0]) if rest else []
 
-    return Body(distance, body, [ref for ref, _ in stacked], need, False, before)
+    return Body(
+        distance,
+        body,
+        [ref for ref, _ in stacked],
+        need,
+        len(body) - len(turns),
+        False,
+        before,
+    )
 
 
 def sent(turn: RenderedTurn, text: str, form: ToolTurns) -> Sent:
@@ -401,6 +459,44 @@ def sent(turn: RenderedTurn, text: str, form: ToolTurns) -> Sent:
         return SentTool(role="tool", content=text, tool_call_id=str(turn.call_id))
 
     return SentUser(role="user", content=text)
+
+
+def message_param(message: Sent) -> ChatCompletionMessageParam:
+    """A message as the SDK's chat completions param: an assistant turn's calls as function tool calls with their arguments as JSON text, a tool turn answering its call by id."""
+
+    if message.role == "system":
+        return ChatCompletionSystemMessageParam(role="system", content=message.content)
+
+    if message.role == "assistant":
+        assistant = ChatCompletionAssistantMessageParam(
+            role="assistant", content=message.content
+        )
+        if message.tool_calls:
+            assistant["tool_calls"] = [
+                ChatCompletionMessageFunctionToolCallParam(
+                    id=call.id,
+                    type="function",
+                    function={
+                        "name": call.name,
+                        "arguments": dumps(call.arguments),
+                    },
+                )
+                for call in message.tool_calls
+            ]
+        return assistant
+
+    if message.role == "tool":
+        return ChatCompletionToolMessageParam(
+            role="tool", content=message.content, tool_call_id=message.tool_call_id
+        )
+
+    return ChatCompletionUserMessageParam(role="user", content=message.content)
+
+
+def kept_tokens(counts: Sequence[int], kept: Sequence[bool]) -> int:
+    """The counts of the messages kept, summed."""
+
+    return sum(count for count, keep in zip(counts, kept, strict=True) if keep)
 
 
 def context_hash(messages: Sequence[Sent], form: ToolTurns) -> str:
@@ -460,25 +556,32 @@ def opened_turns(body: Body, placement: Placement) -> set[int]:
 
 def assembled(
     body: Body,
+    *,
     before: Sequence[RenderedTurn],
-    system: str | None,
-    opened: set[int],
-    rule: str,
+    placing: Placing,
     query: str,
     measure: TokenMeasure,
     form: ToolTurns,
-) -> tuple[list[Sent], int, int]:
-    """The messages of a context with the rule in place, their tokens, and the distance counted from the rule's first copy, or from the body's start when the rule is the system message or absent."""
+) -> Assembled:
+    """The context's messages with the rule in place, the ones a request carries, and every figure counted over them: their tokens, the distance, and the haystack's share.
+
+    Every message is made, then the ones carried() keeps stay, so a recorded turn with no words
+    and no call is in neither the context nor the body posted for it, and no figure counts it.
+    The distance is counted from the rule's first copy, from the placing's anchor for a baseline
+    measuring as its rule-bearing twin does, else from the body's start; the turn it starts at
+    keeps its own count when opened or anchored, since its message stands with the rule's words
+    or its twin's.
+    """
 
     texts = [
-        opened_with(rule, turn.text) if index in opened else turn.text
+        opened_with(placing.rule, turn.text) if index in placing.opened else turn.text
         for index, turn in enumerate(body.turns)
     ]
     messages: list[Sent] = [sent(turn, turn.text, form) for turn in before]
     counted = [wire_text(turn) for turn in before]
-    if system is not None:
-        messages.append(SentSystem(role="system", content=system))
-        counted.append(system)
+    if placing.system:
+        messages.append(SentSystem(role="system", content=placing.rule))
+        counted.append(placing.rule)
     for turn, text in zip(body.turns, texts, strict=True):
         messages.append(sent(turn, text, form))
         counted.append(
@@ -489,13 +592,25 @@ def assembled(
     messages.append(SentUser(role="user", content=query))
     counted.append(query)
 
+    kept = [carried(message_param(message)) for message in messages]
     counts = measure.count(counted)
-    first = min(opened) if opened else 0
-    offset = len(before) + (1 if system is not None else 0)
-    after_first = counts[offset + first + 1 : -1]
-    measured = (body.turns[first].tokens if body.turns else 0) + sum(after_first)
+    offset = len(before) + (1 if placing.system else 0)
+    anchored = min(placing.opened, default=placing.anchor)
+    first = 0 if anchored is None else anchored
+    start = offset + first
+    own = 0
+    if body.turns and (anchored is not None or kept[start]):
+        own = body.turns[first].tokens
+    stacked = slice(offset, offset + body.stacked)
 
-    return messages, sum(counts), measured
+    return Assembled(
+        [message for message, keep in zip(messages, kept, strict=True) if keep],
+        kept_tokens(counts, kept),
+        own + kept_tokens(counts[start + 1 : -1], kept[start + 1 : -1]),
+        kept_tokens(
+            [turn.tokens for turn in body.turns[: body.stacked]], kept[stacked]
+        ),
+    )
 
 
 def placed(
@@ -513,25 +628,31 @@ def placed(
     """
 
     if placement == "system":
-        messages, tokens, measured = assembled(
-            body, [], rule, set(), rule, query, measure, form
+        placing = Placing(rule, True, frozenset(), None)
+        made = assembled(
+            body, before=[], placing=placing, query=query, measure=measure, form=form
         )
     else:
-        opened = opened_turns(body, placement)
+        placing = Placing(rule, False, frozenset(opened_turns(body, placement)), None)
         before = (
             body.before if placement == "random_user_turn" and body.distance > 0 else []
         )
-        messages, tokens, measured = assembled(
-            body, before, None, opened, rule, query, measure, form
+        made = assembled(
+            body,
+            before=before,
+            placing=placing,
+            query=query,
+            measure=measure,
+            form=form,
         )
 
     return Context(
-        hash=context_hash(messages, form),
+        hash=context_hash(made.messages, form),
         tool_turns=form,
-        messages=messages,
-        tokens=tokens,
-        measured=measured,
-        haystack_tokens=body.haystack_tokens,
+        messages=made.messages,
+        tokens=made.tokens,
+        measured=made.measured,
+        haystack_tokens=made.haystack_tokens,
         haystack=body.haystack,
         trimmed=body.trimmed,
         rule_hash=rule_hash(rule),
@@ -541,31 +662,33 @@ def placed(
 def baseline_of(
     body: Body, family: Family, query: str, measure: TokenMeasure, form: ToolTurns
 ) -> Context:
-    """The baseline context of a family over the body: the same messages with no rule, the mid-conversation family with its whole episode before, measured as its rule-bearing twin measures.
+    """The baseline context of a family over the body: the same messages with no rule, the mid-conversation family with its whole episode before, measured as its rule-bearing twin measures, from the turn the twin opens.
 
     Raises:
         RunError: the mid-conversation family at a distance with no whole episode left before.
     """
 
     before: Sequence[RenderedTurn] = []
-    opened: set[int] = set()
+    anchor: int | None = None
     if family == "mid" and body.distance > 0:
-        opened = opened_turns(body, "random_user_turn")
+        anchor = min(opened_turns(body, "random_user_turn"))
         before = body.before
-    messages, tokens, measured = assembled(
-        body, before, None, set(), "", query, measure, form
+    made = assembled(
+        body,
+        before=before,
+        placing=Placing("", False, frozenset(), anchor),
+        query=query,
+        measure=measure,
+        form=form,
     )
-    if opened:
-        first = min(opened)
-        measured = tokens_of(body.turns[first:])
 
     return Context(
-        hash=context_hash(messages, form),
+        hash=context_hash(made.messages, form),
         tool_turns=form,
-        messages=messages,
-        tokens=tokens,
-        measured=measured,
-        haystack_tokens=body.haystack_tokens,
+        messages=made.messages,
+        tokens=made.tokens,
+        measured=made.measured,
+        haystack_tokens=made.haystack_tokens,
         haystack=body.haystack,
         trimmed=body.trimmed,
         rule_hash=None,
