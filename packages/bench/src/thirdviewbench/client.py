@@ -8,7 +8,6 @@ transport.
 """
 
 import logging
-import re
 import threading
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
@@ -18,6 +17,7 @@ import httpx2
 from openai import NOT_GIVEN, AsyncOpenAI, DefaultAsyncHttpxClient, NotGiven, Timeout
 
 from thirdviewbench.arguments import (
+    CREDENTIAL_HEADERS,
     NO_VARIABLE_NAME,
     VARIABLE_NAME,
     base_fault,
@@ -102,10 +102,6 @@ def headers_of_variable(flag: str, text: str) -> dict[str, str]:
     return parsed
 
 
-# The shape of a header value that is a secret: a run of sixteen or more token characters, as a bearer token, a session key or a JWT is spelled; a shorter value is a language tag, a content type or a name.
-TOKEN_RUN = re.compile(r"[A-Za-z0-9._~+-]{16,}")
-
-
 def credentials_of(
     endpoints: Iterable[Endpoint], env: Mapping[str, str]
 ) -> frozenset[str]:
@@ -113,11 +109,14 @@ def credentials_of(
 
     Each group's key value and the names of its two variables, which a gateway's message can
     spell as readily as a value, are credentials whatever their shape. A header VALUE is a
-    credential when it is token-shaped: a run of sixteen or more letters, digits or the
-    characters `._~+-` (a bearer token, a session key, a JWT), each such run of the value; a
-    shorter value, a language tag, a content type, a tenant name, is no secret, and a text
-    carrying it is ordinary, so it is not matched. All are read through the readers client_of()
-    reads them with.
+    credential by its header's NAME alone: the whole value, as given, of each header in
+    CREDENTIAL_HEADERS, where a provider's own name for its key is listed beside the reserved
+    names; every other header's value is configuration and is never withheld, so a product
+    header's constant stays text wherever a session carries it. The rule is fail-open on a name
+    outside the set by design, the cost of reading no value by its shape, and the headers
+    variable's form, a JSON object sent as it is, carries no mark of the operator's for one. An
+    empty value under a listed header adds nothing, since an empty needle meets every text. All
+    are read through the readers client_of() reads them with.
 
     Raises:
         ValueError: as client_of() raises for a variable that is unset or empty or a headers variable outside its shape, naming the flag and the variable, never a value.
@@ -131,8 +130,11 @@ def credentials_of(
             values.add(endpoint.headers_env)
             text = variable(HEADERS_ENV_FLAG, endpoint.headers_env, env)
             headers = headers_of_variable(HEADERS_ENV_FLAG, text)
-            for value in headers.values():
-                values.update(TOKEN_RUN.findall(value))
+            values.update(
+                value
+                for name, value in headers.items()
+                if name.lower() in CREDENTIAL_HEADERS and value != ""
+            )
 
     return frozenset(values)
 
@@ -143,7 +145,7 @@ class Opened:
 
     Attributes:
         client: the SDK client for the group, as client_of() builds it.
-        credentials: the group's key value, its two variables' names and its token-shaped header values, as credentials_of() reads them, what no text kept of the route's may carry.
+        credentials: the group's key value, its two variables' names and its credential headers' values, as credentials_of() reads them, what no text kept of the route's may carry.
     """
 
     client: AsyncOpenAI

@@ -68,6 +68,29 @@ RESERVED_HEADERS = frozenset(
 )
 SDK_HEADER_PREFIX = "x-stainless-"
 
+# The extra headers whose value is a credential, by lower-cased name: the whole value under one is withheld beside the key, whatever its shape; every other header's value is configuration; a provider's own key header joins here.
+CREDENTIAL_HEADERS = frozenset(
+    {
+        # The Authorization family's one member --headers-env may carry: Authorization itself is reserved above, the client's own bearer, whose key value is a credential always.
+        "proxy-authorization",
+        # A provider's key beside the bearer, under the two names providers spell it.
+        "x-api-key",
+        "api-key",
+        # Google AI Studio's key header.
+        "x-goog-api-key",
+        # Azure API Management's subscription key.
+        "ocp-apim-subscription-key",
+        # LiteLLM's virtual key when the client's Authorization is forwarded upstream, and its docs' example name for a configured key header.
+        "x-litellm-api-key",
+        "x-litellm-key",
+        # A session cookie, sent or set.
+        "cookie",
+        "set-cookie",
+        # A session or service token under its own header.
+        "x-auth-token",
+    }
+)
+
 # A token typed as a flag: a dash, then anything but a digit or a dot, so a negative number stays a value, as argparse reads one.
 FLAG_SHAPED = re.compile(r"^-[^\d.]")
 
@@ -1354,7 +1377,10 @@ def add_endpoint_groups(
         metavar="VAR",
         help=(
             "the name of a variable holding a JSON object of extra request headers, sent as "
-            "given on every call of the open group, none the client sets itself (default: none)"
+            "given on every call of the open group, none the client sets itself; a value under "
+            f"{', '.join(sorted(CREDENTIAL_HEADERS))} is a credential as the key value is, by "
+            "the header's name and never by its shape, and every other header's value is "
+            "configuration (default: none)"
         ),
     )
     parser.add_argument(

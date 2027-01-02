@@ -9,6 +9,8 @@ row's maker, the record's writer and the command's printer, on a text a model ec
 
 import signal
 import sys
+from collections.abc import Mapping
+from itertools import cycle
 from pathlib import Path
 
 import pytest
@@ -45,10 +47,16 @@ from test_root_continue import (
 )
 
 from thirdviewbench import cli
-from thirdviewbench.arguments import NEEDLE_FILE, GivenFolder
-from thirdviewbench.client import client_of, credentials_of
+from thirdviewbench.arguments import CREDENTIAL_HEADERS, NEEDLE_FILE, GivenFolder
+from thirdviewbench.client import (
+    HEADERS_ENV_FLAG,
+    client_of,
+    credentials_of,
+    headers_of_variable,
+)
 from thirdviewbench.contracts.continuations import (
     ContinuePrompts,
+    HeldContinuation,
 )
 from thirdviewbench.contracts.refusal import Given
 from thirdviewbench.contracts.store import (
@@ -277,47 +285,75 @@ def test_a_credential_the_route_echoes_never_leaves_in_a_line_and_a_needle_stop_
     )
 
 
-def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_header(
+HEADERS_VARIABLE = "EXAMPLE_HEADERS"
+
+# The header pins' extra headers as the variable holds them: a short Proxy-Authorization payload, a six-character key, a cookie, an eighteen-character product constant and a language tag under unlisted names, and an empty credential header.
+HEADERS_TEXT = (
+    '{"Proxy-Authorization": "Basic YTpi", "x-api-key": "k-7f3a", '
+    '"Cookie": "session=sample-token-sample-token-; Path=/", '
+    '"X-Example-Intent": "an-example-purpose", "Accept-Language": "en", "Set-Cookie": ""}'
+)
+EXTRA_HEADERS = headers_of_variable(HEADERS_ENV_FLAG, HEADERS_TEXT)
+
+# The values the per-name pins plant under each listed name in turn, shapes the retired run rule read as text or only in part: a payload with a space, a six-character key and a cookie line.
+LISTED_VALUES = ("Basic YTpi", "k-7f3a", "session=sample-token-sample-token-; Path=/")
+
+# The headers outside the set the same pins plant beside the listed one: an eighteen-character product constant and a language tag, text under the rule whatever the shape.
+UNLISTED = {"X-Example-Intent": "an-example-purpose", "Accept-Language": "en"}
+
+
+def headers_text_of(headers: Mapping[str, str]) -> str:
+    """The headers variable's JSON object over `headers`, names and values without a quote or a backslash."""
+
+    return (
+        "{" + ", ".join(f'"{name}": "{value}"' for name, value in headers.items()) + "}"
+    )
+
+
+def test_the_credential_set_is_the_key_the_two_names_and_the_listed_headers_whole_values(
     tmp_path: Path,
 ) -> None:
-    """credentials_of() reads every group's key value, the two variables' names and each token-shaped run of a header value, sixteen characters or more, and leaves a short header value out.
+    """credentials_of() over a group with extra headers is the key value, the two variables' names and the whole value of each header in CREDENTIAL_HEADERS; a header outside the set and an empty value under a listed header add nothing, whatever the shape.
 
-    So a benign 400 keeps its text and a tool_calls stop stands under a set made beside an empty
-    header, a two-letter language tag and a short team name, and a 400 naming the headers
-    variable is withheld; a line carrying the language tag's letters prints as it is, a line
-    carrying the session token is withheld, and a credential spelled like the check's own words
-    leaves nothing printed and an empty maker text.
+    Through the stand-in route under that set, a 400 naming the headers variable is withheld
+    and a tool_calls stop stands; a credential spelled like the check's own words leaves
+    nothing printed and an empty maker text.
 
-    What would drift silently: a short header value in the set matches ordinary text by
-    substring, the check's own replacement included, withholding every provider sentence and
-    refusing every record; a set of values alone lets a gateway's message naming the variable
-    through.
+    What would drift silently: an eighteen-character product constant read into the set by its
+    shape held every session carrying it as text; a short credential left out by its shape
+    reached a line; an empty value in the set would meet every text.
     """
 
-    headers_variable = "EXAMPLE_HEADERS"
     with_headers = Endpoint(
-        base_url=BASE_URL, api_key_env=KEY_VARIABLE, headers_env=headers_variable
+        base_url=BASE_URL, api_key_env=KEY_VARIABLE, headers_env=HEADERS_VARIABLE
     )
-    session_token = "sample-token-" * 2
-    env = {
-        KEY_VARIABLE: TOKEN,
-        headers_variable: (
-            '{"X-Example": "", "Accept-Language": "en", "X-Team": "t-7f3a", '
-            f'"Cookie": "session={session_token}; Path=/"}}'
-        ),
-    }
 
-    credentials = credentials_of([with_headers], env)
+    credentials = credentials_of(
+        [with_headers], {KEY_VARIABLE: TOKEN, HEADERS_VARIABLE: HEADERS_TEXT}
+    )
 
     assert credentials == frozenset(
-        {TOKEN, KEY_VARIABLE, headers_variable, session_token}
+        {
+            TOKEN,
+            KEY_VARIABLE,
+            HEADERS_VARIABLE,
+            EXTRA_HEADERS["Proxy-Authorization"],
+            EXTRA_HEADERS["x-api-key"],
+            EXTRA_HEADERS["Cookie"],
+        }
     )
-    assert fill.clean_line("row 1: an English reply ended", None, credentials) == (
-        "row 1: an English reply ended"
+    route = Route(
+        [
+            declined(400, f"The value under {HEADERS_VARIABLE} is not JSON."),
+            chat_answer({"content": None}, "tool_calls"),
+        ],
+        tmp_path,
     )
-    assert fill.clean_line(f"row 1: sent {session_token}", None, credentials) == (
-        "row 1: a line withheld, it carries the endpoint's credential"
+    named, stopped = asked_over(route, 2, credentials=credentials)
+    assert named == fill.NoAnswer(
+        f"{FAILED_AFTER_ONE}: status 400: {CREDENTIAL_SAID}", 1, {}
     )
+    assert stopped == fill.NoAnswer(f"{NO_TEXT} (stop tool_calls; blocks: none)", 1, {})
     assert fill.clean_line("row 1: one line", None, frozenset({"line"})) is None
     assert (
         withheld(
@@ -329,21 +365,89 @@ def test_the_credential_set_carries_the_values_and_the_names_and_never_an_empty_
         )
         == ""
     )
-    route = Route(
-        [
-            declined(400, "The prompt is too long for this route."),
-            chat_answer({"content": None}, "tool_calls"),
-            declined(400, f"The value under {headers_variable} is not JSON."),
-        ],
-        tmp_path,
+
+
+@pytest.mark.parametrize(
+    ("header", "value", "credential"),
+    [
+        *(
+            (name.title(), value, True)
+            for name, value in zip(
+                sorted(CREDENTIAL_HEADERS), cycle(LISTED_VALUES), strict=False
+            )
+        ),
+        *((name, value, False) for name, value in UNLISTED.items()),
+    ],
+    ids=[*sorted(CREDENTIAL_HEADERS), *UNLISTED],
+)
+def test_a_header_value_is_a_credential_by_its_header_name_never_by_its_shape(
+    header: str, value: str, credential: bool, tmp_path: Path
+) -> None:
+    """Under every name of CREDENTIAL_HEADERS in turn, spelled in title case, a header's value is withheld from a printed line, a held record and the stand-in route's line; under a name outside the set it is text in all three, whatever the value's shape.
+
+    The listed names take the payload with a space, the six-character key and the cookie line
+    in turn, whole; the eighteen-character product constant and the language tag are text; the
+    key value is withheld under every case, the control.
+
+    What would drift silently: a rule reading a header value by its shape held sessions
+    carrying a product header's constant as text and let a short credential through; a name
+    joining the set without this pin would be matched by its spelling alone.
+    """
+
+    with_headers = Endpoint(
+        base_url=BASE_URL, api_key_env=KEY_VARIABLE, headers_env=HEADERS_VARIABLE
     )
-    benign, stopped, named = asked_over(route, 3, credentials=credentials)
-    assert benign == fill.NoAnswer(
-        f"{FAILED_AFTER_ONE}: status 400: The prompt is too long for this route.", 1, {}
+    env = {
+        KEY_VARIABLE: TOKEN,
+        HEADERS_VARIABLE: headers_text_of({header: value, **UNLISTED}),
+    }
+
+    credentials = credentials_of([with_headers], env)
+
+    assert (value in credentials) is credential
+    assert credentials >= {TOKEN, KEY_VARIABLE, HEADERS_VARIABLE}
+    line = f"row 1: sent {value}"
+    said = f"row 1: a line withheld, it {CREDENTIAL_CARRIED}"
+    assert fill.clean_line(line, None, credentials) == (said if credential else line)
+    assert fill.clean_line(f"row 1: sent {TOKEN}", None, credentials) == said
+
+    row = session([("user", "Fix the pager."), ("assistant", "Fixed.")])
+    point = Checkpoint(
+        up_to_turn=2,
+        up_to_tokens=30,
+        text=f"Summary: sent {value}.",
+        tokens=6,
+        posted_tokens=40,
+        provider_tokens=None,
     )
-    assert stopped == fill.NoAnswer(f"{NO_TEXT} (stop tool_calls; blocks: none)", 1, {})
-    assert named == fill.NoAnswer(
-        f"{FAILED_AFTER_ONE}: status 400: {CREDENTIAL_SAID}", 1, {}
+    held = HeldContinuation(
+        source=row.source,
+        session_sha256=row.session_sha256,
+        style="claude-code",
+        compactor_model=f"{CLAUDE.endpoint}:{CLAUDE.id}",
+        reviewer_model=f"{CLAUDE.endpoint}:{CLAUDE.id}",
+        reason="stage 1, checkpoint 1: the check refused the text",
+        checkpoints=[point],
+        rejected=f"Draft: sent {value}.",
+    )
+    cut = fill.clean_record(
+        held,
+        needles=None,
+        credentials=credentials,
+        at=fill.RowPlace(Listed(SOURCE), 1, 1),
+    )
+    assert (cut.checkpoints, cut.rejected) == (
+        ([], None) if credential else ([point], held.rejected)
+    )
+
+    sentence = f"The header value {value} is not known here."
+    (answer,) = asked_over(
+        Route([declined(400, sentence)], tmp_path), credentials=credentials
+    )
+    assert answer == fill.NoAnswer(
+        f"{FAILED_AFTER_ONE}: status 400: {CREDENTIAL_SAID if credential else sentence}",
+        1,
+        {},
     )
 
 
