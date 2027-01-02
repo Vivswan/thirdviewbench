@@ -1113,7 +1113,7 @@ def test_a_run_recuts_a_stored_session_to_the_tier_files_drafted_cut_with_no_fla
     tool_messages = {
         message["content"]
         for context in contexts
-        for message in context["messages"]
+        for message in context["cell"]["messages"]
         if message["role"] == "tool"
     }
 
@@ -1163,7 +1163,7 @@ def test_the_tool_output_flags_cut_a_stored_session_again_and_the_plan_records_t
     tool_messages = {
         message["content"]
         for context in contexts
-        for message in context["messages"]
+        for message in context["cell"]["messages"]
         if message["role"] == "tool"
     }
     written = "".join(
@@ -1261,7 +1261,7 @@ def test_a_second_cut_past_the_contracts_dropped_count_is_refused_by_the_traject
     assert all(
         any(
             marker in message["content"]
-            for message in context["messages"]
+            for message in context["cell"]["messages"]
             if message["role"] == "tool"
         )
         for context in contexts

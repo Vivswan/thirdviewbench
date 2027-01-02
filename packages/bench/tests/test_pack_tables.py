@@ -8,7 +8,8 @@ import re
 from collections.abc import Callable, Iterator, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Literal
+from types import UnionType
+from typing import Literal, Union, get_origin
 
 import pytest
 import yaml
@@ -24,7 +25,7 @@ from thirdviewbench.contracts.pack import (
     document_of,
     row_of,
 )
-from thirdviewbench.contracts.run import Generation
+from thirdviewbench.contracts.run import Generation, Harness
 from thirdviewbench.contracts.score import ScoreFile
 from thirdviewbench.contracts.votes import Vote
 from thirdviewbench.pack import leaks
@@ -171,6 +172,61 @@ def shapes(columns: list[Column]) -> list[tuple[str, str, bool, bool]]:
         (column.name, column.kind, column.nullable, column.as_json)
         for column in columns
     ]
+
+
+# The second members of the planted unions, named: a direct `Literal[...] | Literal[...]` is one Literal at runtime, which
+# would pin nothing of the union branch.
+Second = Literal["claude-code", "codex"]
+Number = Literal[1]
+Flat = Literal["replay", "claude-code", "codex", "opencode", "antigravity"]
+
+
+class Spelled(BaseModel):
+    """A record whose closed word is a union of two string Literals, one spelling of a Literal a reader of the archive never sees."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    word: Literal["replay"] | Second
+
+
+class Mixed(BaseModel):
+    """A record whose closed set mixes two scalars, which no one column holds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    word: Literal["a"] | Number
+
+
+class SpelledOptional(BaseModel):
+    """A record whose optional word is the run's own union of Literals, Harness, with None beside it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    word: Harness | None
+
+
+class FlatOptional(BaseModel):
+    """A record whose optional word is the same set as one Literal, with None beside it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    word: Flat | None
+
+
+def test_a_union_of_literals_sharing_one_scalar_packs_as_that_scalar_column() -> None:
+    """The wire format never depends on how a Literal is spelled: a union of string Literals is the plain string column with the four flags of a bare Literal, with or without None beside it; a union mixing two scalars still goes to the JSON fallback.
+
+    Landing 332 spelled a record's mode as such a union and the column fell to JSON; the byte pins
+    caught it, and they stand unchanged here. The planted unions are unions at runtime, read first,
+    so each pin goes red with the union branch gone.
+    """
+
+    for model in (Spelled, Mixed, SpelledOptional, FlatOptional):
+        assert get_origin(model.model_fields["word"].annotation) in (Union, UnionType)
+    assert shapes(columns_of(Spelled)) == [("word", "string", False, False)]
+    assert shapes(columns_of(Mixed)) == [("word", "string", False, True)]
+    assert shapes(columns_of(SpelledOptional)) == [("word", "string", True, False)]
+    assert shapes(columns_of(FlatOptional)) == [("word", "string", True, False)]
 
 
 def test_the_two_records_derive_to_the_columns_a_reader_of_the_archive_parses() -> None:

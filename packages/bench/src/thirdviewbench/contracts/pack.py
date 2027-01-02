@@ -26,9 +26,9 @@ The two tables' columns are derived from the Generation and the Vote contracts b
 below, never listed by hand, so a field added to either record appears in its file with no change
 here. Per field of the record, in the fields' order:
 
-- a scalar field, str, int, float or bool, a Literal whose values share one of them, or an
-  optional of either, is one column under the field's name, nullable when optional: reply, calls,
-  model_version;
+- a scalar field, str, int, float or bool, a Literal whose values share one of them, a union of
+  such Literals sharing one, or an optional of any, is one column under the field's name, nullable
+  when optional: reply, calls, model_version, mode;
 - a field holding one record whose fields are all scalar by the line above is flattened to one
   column per nested field under <field>.<nested>, each nullable when the field or the nested field
   is optional: sampling.temperature, usage.input_tokens, rule.name; an optional record whose
@@ -42,7 +42,7 @@ here. Per field of the record, in the fields' order:
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import PurePosixPath
 from types import NoneType, UnionType
 from typing import Annotated, Literal, TypeAliasType, Union, get_args, get_origin
@@ -304,7 +304,7 @@ def archive_folder(tier: TierName, run_id: str) -> PurePosixPath:
 
 
 def unwrapped(annotation: object) -> tuple[object, bool]:
-    """A field's annotation with Annotated, a NewType, a type alias and None taken off, and whether None was among it: an optional's column is nullable. A union of several members stays one."""
+    """A field's annotation with Annotated, a NewType, a type alias and None taken off, and whether None was among it: an optional's column is nullable. A union of several members stays one, None taken out of it, so the members alone are classified."""
 
     optional = False
     while True:
@@ -328,18 +328,22 @@ def unwrapped(annotation: object) -> tuple[object, bool]:
         members = [member for member in get_args(annotation) if member is not NoneType]
         optional = optional or len(members) < len(get_args(annotation))
         if len(members) != 1:
-            return annotation, optional
+            return Union[tuple(members)], optional  # noqa: UP007 - a union built at run time from the members, not an annotation
 
         annotation = members[0]
 
 
 def scalar_of(annotation: object) -> Scalar | None:
-    """How a bare annotation stores as one scalar column, None when it is no scalar: a Python scalar type, or a Literal whose values share one."""
+    """How a bare annotation stores as one scalar column, None when it is no scalar: a Python scalar type, a Literal whose values share one, or a union of Literals whose values share one, so the wire format never depends on how a Literal is spelled."""
 
-    if get_origin(annotation) is Literal:
-        kinds = {scalar_of(type(value)) for value in get_args(annotation)}
-        if len(kinds) == 1 and None not in kinds:
-            return kinds.pop()
+    origin = get_origin(annotation)
+    if origin is Literal:
+        return shared(scalar_of(type(value)) for value in get_args(annotation))
+
+    if origin in (Union, UnionType):
+        members = get_args(annotation)
+        if all(get_origin(member) is Literal for member in members):
+            return shared(scalar_of(member) for member in members)
 
         return None
 
@@ -351,6 +355,16 @@ def scalar_of(annotation: object) -> Scalar | None:
             return scalar
 
     return None
+
+
+def shared(kinds: Iterable[Scalar | None]) -> Scalar | None:
+    """The one scalar every kind among `kinds` is, None when they differ or the one kind is no scalar."""
+
+    found = set(kinds)
+    if len(found) != 1:
+        return None
+
+    return found.pop()
 
 
 def flattened(annotation: object, optional: bool) -> type[BaseModel] | None:

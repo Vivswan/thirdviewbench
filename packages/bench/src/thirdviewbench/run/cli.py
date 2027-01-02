@@ -316,14 +316,17 @@ def add_run(commands: Commands) -> None:
     parser.add_argument(
         "--placement",
         dest="placements",
+        metavar="PLACEMENT",
         choices=list(PLACEMENTS),
         action="append",
         required=True,
         help=(
-            "where the rule sits: the system message, the first user turn, the user turn that begins the context "
-            "to the distance with one whole episode before it, or every user turn, assembled here; or a file the "
-            "model's harness reads, derived through verbatim's harness worker per model: the project file, the "
-            "memory index, the memory body, a skill, an every-turn hook; repeatable"
+            "where the rule sits, one of system, first_user_turn, random_user_turn, every_user_turn (the system "
+            "message, the first user turn, the user turn that begins the context to the distance with one whole "
+            "episode before it, or every user turn, assembled here) or project_file, memory_index, memory_body, "
+            "skill, every_turn_hook (a file the model's harness reads, derived through verbatim's harness worker "
+            "per model: the project file, the memory index, the memory body, a skill, an every-turn hook); "
+            "repeatable"
         ),
     )
     parser.add_argument(
