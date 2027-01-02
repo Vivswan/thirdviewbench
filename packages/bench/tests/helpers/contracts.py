@@ -1,4 +1,7 @@
-"""What the contracts' test modules share: the hand-written example records' folder, the pinned survey's folder, one drafting record the contract accepts, a key's place as the readers say it, and every contract model with its module."""
+"""What the contracts' test modules share: the hand-written example records' folder, the pinned survey's folder, one drafting record the contract accepts, a key's place as the readers say it, and every contract model with its module.
+
+Beside them, a refusal's places and kinds in the validator's order.
+"""
 
 from collections.abc import Iterable
 from types import ModuleType
@@ -6,6 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from thirdviewbench.contracts.refusal import RefusalError
 from thirdviewbench.testing import contracts_modules
 from thirdviewbench.workers import PACKAGE
 
@@ -105,6 +109,14 @@ SELECTION: dict[str, Any] = {
 
 
 SURVEY = DATA / "survey" / "example-issues"
+
+
+def refusals(refused: RefusalError) -> list[tuple[tuple[str | int, ...], str]]:
+    """The places and kinds of the refusal's errors, in the validator's order."""
+
+    assert refused.error is not None
+
+    return [(error["loc"], error["type"]) for error in refused.error.errors()]
 
 
 def place_among(

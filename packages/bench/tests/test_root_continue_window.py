@@ -2,23 +2,20 @@
 
 The cap is the table's row read as the model's input limit over its count ratio, the largest
 measured among posts at or above a tenth of the limit. The scratch tiers, the prompts file and
-the stand-in are test_root_continue's.
+the stand-in are helpers/continuation.py's.
 """
 
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from helpers.continuation import StandIn, content_of
-from helpers.continue_prompts import prompt_of
-from openai.types.chat import ChatCompletionMessageParam
-from test_contracts_records import refusals
-from test_root_continue import (
+from helpers.continuation import (
     CLAUDE,
     GEMINI,
     GPT,
-    OTHER,
     TIER_OF_TIER,
+    StandIn,
+    content_of,
     held_at,
     options_of,
     prompts_at,
@@ -27,6 +24,10 @@ from test_root_continue import (
     tier_at,
     words_posted,
 )
+from helpers.continue_prompts import prompt_of
+from helpers.contracts import refusals
+from helpers.endpoint import OTHER
+from openai.types.chat import ChatCompletionMessageParam
 
 from thirdviewbench.arguments import MODEL_ID
 from thirdviewbench.contracts.refusal import RefusalError

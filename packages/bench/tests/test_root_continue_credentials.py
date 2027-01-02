@@ -1,7 +1,7 @@
 """The configured credentials at root continue's boundary: no held record, no row and no printed line carries one, by value or by the variable's name, whatever made the text.
 
 The pins of integration read 54's fix-forward, a module of their own by theme beside
-test_root_continue.py, whose scratch-tier helpers they read: the
+test_root_continue.py, their scratch-tier helpers helpers/continuation.py's: the
 makers withholding a route's line and a stop word carrying the key or its variable's name,
 through the production asker; the set credentials_of() reads; and the boundary itself, the
 row's maker, the record's writer and the command's printer, on a text a model echoed.
@@ -18,21 +18,11 @@ from helpers.chat_route import (
     Route,
 )
 from helpers.continuation import (
-    StandIn,
-)
-from helpers.endpoint import (
-    BASE_URL,
-    ENDPOINT_ARGV,
-    ENDPOINTS,
-    KEY_VARIABLE,
-    TOKEN,
-)
-from helpers.pack_store import needle_file
-from test_root_continue import (
     CLAUDE,
     FAILED_AFTER_ONE,
     PLANTED_HANDLE,
     SOURCE,
+    StandIn,
     asked_over,
     chat_answer,
     declined,
@@ -45,6 +35,14 @@ from test_root_continue import (
     table_row,
     tier_at,
 )
+from helpers.endpoint import (
+    BASE_URL,
+    ENDPOINT_ARGV,
+    ENDPOINTS,
+    KEY_VARIABLE,
+    TOKEN,
+)
+from helpers.pack_store import needle_file
 
 from thirdviewbench import cli
 from thirdviewbench.arguments import CREDENTIAL_HEADERS, NEEDLE_FILE, GivenFolder

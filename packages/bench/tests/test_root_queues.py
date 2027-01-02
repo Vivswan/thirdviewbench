@@ -9,21 +9,27 @@ report, the staging and the shortlist are refused by position and kind, never a 
 """
 
 import errno
-import hashlib
 import json
 import os
 import re
 import shutil
-from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
 import pytest
-from helpers.root import message as lean_message
-from helpers.root import session_row
+from helpers.queues import (
+    EMPTY_REPORT,
+    EXAMPLES,
+    MODEL,
+    PRIVATE_DIR,
+    options_of,
+    staged,
+    staged_row,
+    survey_folder,
+)
 from helpers.sources_dir import written_dir
-from helpers.survey import CHATS, ISSUES, SCORED
+from helpers.survey import ISSUES
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -34,8 +40,6 @@ from thirdviewbench.contracts.root import Pillar
 from thirdviewbench.contracts.store import (
     EMBEDDINGS_FILE,
     SESSIONS_FILE,
-    EmbeddingRow,
-    SessionRow,
 )
 from thirdviewbench.contracts.survey.run import PER_RUN
 from thirdviewbench.data.build.hashes import session_id_of
@@ -43,7 +47,6 @@ from thirdviewbench.data.build.queues import (
     QUOTAS,
     Candidate,
     Dropped,
-    Options,
     QueuesError,
     queues_of,
     read_report,
@@ -56,14 +59,9 @@ from thirdviewbench.data.store import (
     read_rows,
     write_rows,
 )
-from thirdviewbench.data.survey.sources.records import Origin, agentic_source
+from thirdviewbench.data.survey.sources.records import agentic_source
 from thirdviewbench.data.survey.sources.registry import DOMAIN_WEIGHTS, SOURCES
 from thirdviewbench.readers.strict_yaml import refusal, validated
-
-DATA = Path(__file__).resolve().parent / "data" / "survey"
-
-# The embedding model every hand-written vector is filed under.
-MODEL = "fast:example-embedding"
 
 # The five public dev sources, whose pinned survey folders the end-to-end staging reads.
 PUBLIC = (
@@ -74,22 +72,6 @@ PUBLIC = (
     "thoughttrace",
 )
 
-# The example sources as private-tier sources: the helpers' hand-made adapters under another registry's origin.
-PRIVATE_DIR = Origin("example-dir", None)
-EXAMPLES = {
-    source.name: replace(source, origin=PRIVATE_DIR)
-    for source in (ISSUES, SCORED, CHATS)
-}
-
-# A hand-written check report over the private staging dropping nothing, its cosine check run.
-EMPTY_REPORT = {
-    "root": "/example/staging/private",
-    "tier": "private",
-    "phase": "sessions",
-    "near_duplicate": 0.9,
-    "pairs_checked": True,
-    "dropped": [],
-}
 
 # The quotas the library tests run under: a public coding bucket of 2, a private coding bucket of 4, a private research pillar of 10.
 QUOTAS_SMALL = {
@@ -794,122 +776,6 @@ def test_the_quotas_name_every_tier_and_pillar_the_registries_can_declare() -> N
     assert set(QUOTAS) == {
         (tier, pillar) for tier in ("public", "private") for pillar in get_args(Pillar)
     }
-
-
-def staged_row(
-    source: str,
-    upstream: str,
-    raw_session_sha256: str | None,
-    domain: str | None,
-    text: str,
-) -> SessionRow:
-    """One hand-written session row for a staged session, over one user turn of `text` and one reply, its id the content hash of those, picked as `raw_session_sha256` when given."""
-
-    return session_row(
-        source,
-        [lean_message("user", text), lean_message("assistant", "Done.")],
-        upstream,
-        "example/model-a",
-        120,
-        raw_session_sha256=raw_session_sha256,
-        domain=domain,
-        task_kind="example",
-        language="python",
-    )
-
-
-def staged_vector(
-    source: str, session: str, text: str, vector: list[float]
-) -> EmbeddingRow:
-    """One embedding row for a staged session under the tests' model, the vector as given and the text's digest as the row's."""
-
-    return EmbeddingRow(
-        source=source,
-        session_sha256=session,
-        input_sha256=hashlib.sha256(text.encode()).hexdigest(),
-        embed_model=MODEL,
-        input="human_and_assistant_turns",
-        cut=False,
-        tokens=10,
-        vector=vector,
-    )
-
-
-def staged(
-    root: Path, tier: str, survey: Path, names: list[str], width: int = 3
-) -> dict[str, list[str]]:
-    """A staged tier under root/tier from the pinned survey folders of the sources named: one session row and one unit vector per shortlisted run, the row's text its source id, so its id is a function of it; the sessions per source, in pick order."""
-
-    sessions: dict[str, list[str]] = {}
-    for position, name in enumerate(names):
-        folder = root / tier / "sources" / name
-        folder.mkdir(parents=True)
-        picks = json.loads((survey / name / "shortlist.json").read_text())[
-            "trajectory_candidates"
-        ]["picks"]
-        rows = {
-            row["raw_session_sha256"]: row
-            for row in map(
-                json.loads, (survey / name / "summaries.jsonl").read_text().splitlines()
-            )
-        }
-        staged_rows = []
-        stored = []
-        for offset, pick in enumerate(picks):
-            row = rows[pick["raw_session_sha256"]]
-            text = f"Task {row['source_id']}."
-            staged_rows.append(
-                staged_row(
-                    name,
-                    row["source_id"],
-                    pick["raw_session_sha256"],
-                    row.get("domain"),
-                    text,
-                )
-            )
-            session = staged_rows[-1].session_sha256
-            angle = (position * 7 + offset * 3) % 11
-            vector = [1.0, angle / 10, (10 - angle) / 10][:width] + [0.0] * max(
-                0, width - 3
-            )
-            stored.append(staged_vector(name, session, text, vector))
-            sessions.setdefault(name, []).append(session)
-        write_rows(folder / SESSIONS_FILE, SESSIONS_TABLE, staged_rows)
-        write_rows(folder / EMBEDDINGS_FILE, EMBEDDINGS_TABLE, stored)
-
-    return sessions
-
-
-def survey_folder(tmp_path: Path, names: list[str]) -> Path:
-    """A survey folder holding the pinned outputs of the sources named, copied."""
-
-    folder = tmp_path / "survey"
-    for name in names:
-        (folder / name).mkdir(parents=True)
-        for file in ("shortlist.json", "summaries.jsonl"):
-            (folder / name / file).write_bytes((DATA / name / file).read_bytes())
-
-    return folder
-
-
-def options_of(
-    tmp_path: Path,
-    tiers: list[Path],
-    survey: Path,
-    report: Path | list[Path],
-    sources: Mapping[str, object],
-) -> Options:
-    """One build's options over the staging, the artifact under tmp_path."""
-
-    return Options(
-        tiers=tiers,
-        survey=survey,
-        reports=tuple(report) if isinstance(report, list) else (report,),
-        sources=sources,
-        quotas=QUOTAS,
-        domain_weights=DOMAIN_WEIGHTS,
-        out=tmp_path / "queues.json",
-    )
 
 
 def test_a_tier_is_known_by_its_resolved_folder_never_by_a_link_or_the_typed_root(

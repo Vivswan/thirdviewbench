@@ -32,17 +32,20 @@ that pass. A finding names a place, a flag or a sub-command of the tree, and a k
 import argparse
 import ipaddress
 import re
-from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 
 import pytest
+from helpers.cli_help import (
+    COLUMNS,
+    LISTING,
+    commands,
+    help_strings,
+    plain_terminal,
+)
 
 from thirdviewbench.arguments import HelpFormatter, Parser
 from thirdviewbench.cli import build_parser
 from thirdviewbench.pack.leaks import DOCUMENTATION, urls_in
-
-# The terminal width every text is rendered at; argparse wraps two short of it.
-COLUMNS = "100"
 
 # The widths the wrap is checked at, COLUMNS first: the wrap points fall elsewhere at each, so a name whole at every one is whole by the formatter, not by the width.
 WIDTHS = [str(width) for width in range(100, 161)]
@@ -65,19 +68,6 @@ FILE_NAME = re.compile(r"[\w-]+\.\w+[,:;]?")
 # The RFC 2606 names a help may carry: the reserved top-level labels, and the reserved second-level domains with their subdomains.
 EXAMPLE_TOP = frozenset(("example", "test", "invalid", "localhost"))
 EXAMPLE_SECOND = frozenset(("example.com", "example.net", "example.org"))
-
-# The place of a subparsers action's own help, which argparse shows under the choices line.
-LISTING = "the sub-command listing"
-
-
-def commands(parser: argparse.ArgumentParser) -> Iterator[argparse.ArgumentParser]:
-    """`parser` and every sub-parser under it, depth first in the order the tree declares them; an alias names the same parser, yielded once."""
-
-    yield parser
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            for sub in dict.fromkeys(action.choices.values()):
-                yield from commands(sub)
 
 
 def planted(**kwargs: object) -> Parser:
@@ -146,33 +136,11 @@ PARSERS = list(commands(build_parser()))
 CHECKED = [*PARSERS, planted()]
 
 
-@contextmanager
-def plain_terminal(columns: str) -> Generator[None]:
-    """The environment --help renders under on a plain terminal `columns` wide and uncolored, whatever the terminal at hand."""
-
-    with pytest.MonkeyPatch.context() as patched:
-        patched.setenv("COLUMNS", columns)
-        # argparse colors the help on a color-capable tty unless PYTHON_COLORS says no, and a developer's run is on one.
-        patched.setenv("PYTHON_COLORS", "0")
-
-        yield
-
-
 def rendered(parser: argparse.ArgumentParser, columns: str = COLUMNS) -> str:
     """The help text of `parser` as --help prints it on a plain terminal `columns` wide and uncolored, whatever the terminal at hand."""
 
     with plain_terminal(columns):
         return parser.format_help()
-
-
-def shown(parser: argparse.ArgumentParser, action: argparse.Action) -> str | None:
-    """`action`'s help as argparse shows it under `parser`: None and SUPPRESS as given, else the text with its %(default)s and the other %(...)s references filled by the parser's formatter, its ends trimmed as the wrap trims them."""
-
-    if action.help is None or action.help is argparse.SUPPRESS:
-        return action.help
-
-    with plain_terminal(COLUMNS):
-        return parser._get_formatter()._expand_help(action).strip()
 
 
 def split_names(text: str) -> list[str]:
@@ -193,27 +161,6 @@ def split_names(text: str) -> list[str]:
     ]
 
     return hyphenated + unpaired
-
-
-def help_strings(parser: argparse.ArgumentParser) -> list[tuple[str, str | None]]:
-    """Every argument of `parser`, every sub-command it lists and the listing's own help where one is given, each as argparse shows it: the place is the flag names, a positional's name, `listing NAME` for a sub-command's line, or LISTING."""
-
-    strings: list[tuple[str, str | None]] = []
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            if action.help is not None:
-                strings.append((LISTING, shown(parser, action)))
-            strings.extend(
-                (f"listing {choice.dest}", shown(parser, choice))
-                for choice in action._choices_actions
-            )
-            continue
-
-        strings.append(
-            (" ".join(action.option_strings) or action.dest, shown(parser, action))
-        )
-
-    return strings
 
 
 def prose(parser: argparse.ArgumentParser) -> list[tuple[str, str]]:

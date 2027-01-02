@@ -14,7 +14,24 @@ from pathlib import Path
 
 import pytest
 from helpers.chat_route import Route, StillClock
-from helpers.continuation import REPORTED_TOKENS, StandIn
+from helpers.cli_help import commands, help_strings
+from helpers.continuation import (
+    CLAUDE,
+    GPT,
+    GPT_WINDOW,
+    REPORTED_TOKENS,
+    StandIn,
+    answered,
+    held_at,
+    options_of,
+    prompts_at,
+    routed_asker,
+    rows_at,
+    session,
+    tier_at,
+    words_posted,
+)
+from helpers.continue_prompts import prompt_of
 from helpers.root import (
     CONTINUATION,
     CONTINUATIONS,
@@ -25,22 +42,6 @@ from helpers.root import (
     run,
     scratch_tiers,
     with_continuations,
-)
-from test_cli_help import commands, help_strings
-from test_root_continue import (
-    CLAUDE,
-    GPT,
-    GPT_WINDOW,
-    answered,
-    held_at,
-    options_of,
-    prompt_of,
-    prompts_at,
-    routed_asker,
-    rows_at,
-    session,
-    tier_at,
-    words_posted,
 )
 
 from thirdviewbench.cli import build_parser

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers.contracts import DATA, DRAFTING, SURVEY
+from helpers.contracts import DATA, DRAFTING, SURVEY, refusals
 from helpers.root import TASK
 from pydantic import BaseModel
 
@@ -117,14 +117,6 @@ def documents(path: Path) -> list[object]:
         return [yaml.safe_load(text)]
 
     return [json.loads(text)]
-
-
-def refusals(refused: RefusalError) -> list[tuple[tuple[str | int, ...], str]]:
-    """The places and kinds of the refusal's errors, in the validator's order."""
-
-    assert refused.error is not None
-
-    return [(error["loc"], error["type"]) for error in refused.error.errors()]
 
 
 @pytest.mark.parametrize(

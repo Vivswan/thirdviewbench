@@ -30,9 +30,9 @@ from helpers.root import (
 from helpers.root import run as root_check
 from helpers.root_build import AGENT
 from helpers.root_draft import FORBIDDEN_SCRIPTS, options
+from helpers.store_tier import STAGING, staged
 from helpers.survey import ISSUES, PINNED, issue_run
 from pydantic import AfterValidator, BaseModel
-from test_log_format_staging import STAGING, staged
 
 from thirdviewbench.contracts.atif import NAMESPACE, IndexLine, TrajectorySlot
 from thirdviewbench.contracts.build import BuildReport

@@ -17,7 +17,15 @@ from helpers.audit import PLANTED
 from helpers.endpoint import ENDPOINT_ARGV, GROUP
 from helpers.root import rewritten_row
 from helpers.root_draft import FORBIDDEN_SCRIPTS, identified, options, records_of
-from helpers.store_tier import planted_tier
+from helpers.store_tier import (
+    RECORDS,
+    STAGING,
+    planted_tier,
+    rewrite_rows,
+    rows_of,
+    staged,
+    table_path,
+)
 
 from thirdviewbench.cli import build_parser
 from thirdviewbench.contracts.build import BuildRecord
@@ -34,17 +42,13 @@ from thirdviewbench.data.build.draft.staging import (
     NO_SCRUB_LIST,
     NO_SOURCES,
 )
-from thirdviewbench.data.store import SESSIONS_TABLE, read_rows, write_rows
 from thirdviewbench.readers.adapters import ADAPTERS, NO_STOP_REASONS, Adapter
 from thirdviewbench.readers.relay_patterns import read_patterns
-from thirdviewbench.workers import GATEWAY, PACKAGE
+from thirdviewbench.workers import GATEWAY
 
-DATA = PACKAGE / "tests" / "data"
 WORKER_DATA = GATEWAY / "tests" / "data"
-RECORDS = DATA / "root-build" / "records.jsonl"
 GENERIC_TURNS = WORKER_DATA / "sessions" / "generic-turns.jsonl"
 PATTERNS = WORKER_DATA / "sessions" / "relay-patterns.json"
-STAGING = Reading("staging")
 
 # The two sources of the hand-written records, by folder name, the agentic one first in the tier's listing.
 AGENT = "example-agent"
@@ -52,40 +56,6 @@ CHAT = "example-chat"
 
 # A source name under the contract that no folder of the tier carries, planted as a row's source.
 ELSEWHERE = "planted-elsewhere"
-
-
-def staged(tmp_path: Path) -> Path:
-    """The tier in the store's layout under tmp_path/data, planted from the hand-written records."""
-
-    root = tmp_path / "data" / "staging"
-    root.parent.mkdir()
-    planted_tier(
-        root,
-        [
-            BuildRecord.model_validate_json(line)
-            for line in RECORDS.read_bytes().splitlines()
-        ],
-    )
-
-    return root
-
-
-def table_path(root: Path, source: str) -> Path:
-    """The source's sessions table."""
-
-    return root / "sources" / source / SESSIONS_FILE
-
-
-def rows_of(root: Path, source: str) -> list[SessionRow]:
-    """The source's rows as stored, in file order."""
-
-    return read_rows(table_path(root, source), SESSIONS_TABLE)
-
-
-def rewrite_rows(root: Path, source: str, rows: list[SessionRow]) -> None:
-    """The source's sessions table as the rows, through the store's writer."""
-
-    write_rows(table_path(root, source), SESSIONS_TABLE, rows)
 
 
 def kept_ids(err: str) -> list[str]:

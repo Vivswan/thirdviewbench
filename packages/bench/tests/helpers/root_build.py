@@ -156,6 +156,9 @@ PICK = {
     "revision": {"kind": "files"},
 }
 
+# The run PICK names, which no problem and no stderr line may carry.
+RUN = PICK["raw_session_sha256"]
+
 
 # A distinctive text planted where a record fails its contract, in the five shapes pydantic reports differently.
 SENTINEL = "quartz-lantern"

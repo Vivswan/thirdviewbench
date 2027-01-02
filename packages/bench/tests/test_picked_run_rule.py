@@ -26,6 +26,7 @@ from helpers.root_build import (
     OTHER_MESSAGES,
     PICK,
     RECORDS,
+    RUN,
     assert_no_text,
     build,
     files_of,
@@ -35,9 +36,6 @@ from helpers.root_build import (
 )
 
 from thirdviewbench.contracts.store import SessionRow
-
-# The run PICK names, which no problem and no stderr line may carry.
-RUN = PICK["raw_session_sha256"]
 
 # A pick of the third agent record as PICK's run: two sessions under one picked run of one source.
 THIRD_PICK = {**PICK, "source_id": "run-0003"}

@@ -4,7 +4,7 @@ The pins cover the held record's cut, the rewrite by the rows changing, one row 
 session hash, and the settlement over the whole tier. What would drift silently: a checkpoint text carrying a needle reaching the table or a work
 record; a re-judged row staying in the table; a record contradicting the table surviving a rerun;
 a second writer of the table landing rows the gate never read. The scratch tiers, the stand-in
-asker and the planted needles are test_root_continue's and the helpers'.
+asker and the planted needles are helpers/continuation.py's.
 """
 
 import ast
@@ -15,16 +15,14 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
-from helpers.continuation import PLANTED_HOST, StandIn
-from helpers.endpoint import ENDPOINT_ARGV
-from helpers.pack_store import NEEDLES as PLANTED
-from helpers.pack_store import needle_file
-from test_root_continue import (
+from helpers.continuation import (
     CLAUDE,
     OTHER_SOURCE,
     PLANTED_EMAIL,
+    PLANTED_HOST,
     PLANTED_NAME,
     SOURCE,
+    StandIn,
     held_at,
     options_of,
     prompts_at,
@@ -34,6 +32,9 @@ from test_root_continue import (
     table_row,
     tier_at,
 )
+from helpers.endpoint import ENDPOINT_ARGV
+from helpers.pack_store import NEEDLES as PLANTED
+from helpers.pack_store import needle_file
 
 from thirdviewbench.arguments import NEEDLE_FILE, GivenFolder
 from thirdviewbench.contracts.continuations import HeldContinuation
