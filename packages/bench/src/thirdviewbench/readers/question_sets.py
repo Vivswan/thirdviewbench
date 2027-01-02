@@ -24,7 +24,7 @@ from thirdviewbench.contracts.classify import (
     Question,
 )
 from thirdviewbench.contracts.questions import SectionTexts
-from thirdviewbench.contracts.refusal import Contract, RefusalError, refuse
+from thirdviewbench.contracts.refusal import Contract, RefusalError, SetContract, refuse
 from thirdviewbench.contracts.sessions import Sha256
 from thirdviewbench.readers.refused import FileRefusalError, why
 from thirdviewbench.readers.strict_yaml import loaded_yaml, refusal, validated
@@ -53,7 +53,7 @@ class SetSource[Texts: Contract]:
     sha256: Sha256
 
 
-def read_set[Texts: Contract](
+def read_set[Texts: SetContract](
     path: Path, model: type[Texts], shown: str | None = None
 ) -> SetSource[Texts]:
     """The set of the YAML file at `path`, read whole through the strict loader and validated into `model`, with the sha256 of the file's bytes as they are.
@@ -64,14 +64,14 @@ def read_set[Texts: Contract](
         shown: how a refusal names the file: None for the file's own name, the repository's prompt file by its place under prompts/, never a path.
 
     Raises:
-        ValueError: the file is no .yaml file, cannot be read, by the errno's kind, the loader refuses it, or it is outside the contract under strict validation: one line naming the
+        ValueError: the file is no .yaml file, said with the kind of set `model` is, cannot be read, by the errno's kind, the loader refuses it, or it is outside the contract under strict validation: one line naming the
             file as `shown` says, the problem's place and kind, a stray key by its place among the keys, never a text, a path or the system's own words.
     """
 
     name = path.name if shown is None else shown
     if path.suffix != SUFFIX:
         raise FileRefusalError(
-            f"{name}: a question set is a {SUFFIX} file, which this is not"
+            f"{name}: {model.what} is a {SUFFIX} file, which this is not"
         )
 
     try:
@@ -90,7 +90,7 @@ def read_set[Texts: Contract](
     return SetSource(texts, path, hashlib.sha256(content).hexdigest())
 
 
-def shipped[Texts: Contract](name: str, model: type[Texts]) -> SetSource[Texts]:
+def shipped[Texts: SetContract](name: str, model: type[Texts]) -> SetSource[Texts]:
     """The repository's prompt file `name` under prompts/, read whole into `model`: what a command uses without the flag that names another file.
 
     Raises:

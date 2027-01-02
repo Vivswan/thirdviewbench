@@ -5,7 +5,7 @@ record and never the generator. A record names the endpoint group, never its URL
 the code the run ran under, in the shape the other run records share.
 """
 
-from typing import Annotated, Literal, Self, get_args
+from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import ConfigDict, Field, Strict, model_validator
 
@@ -17,6 +17,7 @@ from thirdviewbench.contracts.refusal import (
     JsonObject,
     Reason,
     RuleError,
+    SetContract,
     Text,
     listed,
 )
@@ -113,10 +114,12 @@ class RuleSet(Contract):
     )
 
 
-class ReplayPrompts(Contract):
+class ReplayPrompts(SetContract):
     """The replay's words: the one sentence a reply that is a tool call is answered with. One YAML file, prompts/replay.yaml at the repository root or the one --nudge names, which the plan and every nudge record name by the sha256 of its bytes."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a replay prompts file"
 
     nudge: NonEmpty = Field(
         description="The sentence sent once after a reply that is a tool call, as text or in the API's own structure, before the reply is taken as it comes: it names neither the replay nor the transcript, so the model reads no sign of an evaluation."

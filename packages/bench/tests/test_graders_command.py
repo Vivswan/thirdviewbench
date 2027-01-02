@@ -72,7 +72,7 @@ from thirdviewbench.contracts.classify import (
     ClassifyRequest,
 )
 from thirdviewbench.contracts.questions import QuestionSet
-from thirdviewbench.contracts.refusal import Contract
+from thirdviewbench.contracts.refusal import SetContract
 from thirdviewbench.data.audit.chat import Posting
 from thirdviewbench.data.audit.classify import Classify
 from thirdviewbench.profile.graders import checklist
@@ -377,7 +377,7 @@ GRADERS = question_document(PRODUCTION.path)
     ],
 )
 def test_the_graders_set_is_refused_through_the_shared_loader_as_the_audits_is(
-    mutation: Mutation | None, model: type[Contract], fragment: str, tmp_path: Path
+    mutation: Mutation | None, model: type[SetContract], fragment: str, tmp_path: Path
 ) -> None:
     """The graders' set goes through the one loader the audit's does, so it must meet the same refusals.
 

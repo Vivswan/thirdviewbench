@@ -6,16 +6,24 @@ file the loader now reads to another hash.
 """
 
 import hashlib
+import re
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from helpers.audit import QUESTIONS_FILE
 
+from thirdviewbench.contracts.classify import ClassifyPrompts
+from thirdviewbench.contracts.continuations import ContinuePrompts
+from thirdviewbench.contracts.draft import DraftPrompts
 from thirdviewbench.contracts.questions import QuestionSet
-from thirdviewbench.contracts.refusal import Contract
+from thirdviewbench.contracts.refusal import SetContract
+from thirdviewbench.contracts.run import ReplayPrompts
+from thirdviewbench.contracts.tune.loop import TunePrompts
 from thirdviewbench.data.audit.classify import shipped as classify_prompts
 from thirdviewbench.data.audit.questions import question_source
 from thirdviewbench.data.audit.report import run_beside
+from thirdviewbench.profile.graders.questions import GraderSet
 from thirdviewbench.readers import question_sets
 from thirdviewbench.readers.question_sets import SetSource
 from thirdviewbench.workers import PACKAGE
@@ -27,10 +35,24 @@ RECORDED = [
 ]
 
 
-class Noted(Contract):
+class Noted(SetContract):
     """A set of another shape than the audit's: one note."""
 
+    what: ClassVar[str] = "a noted set"
+
     note: str
+
+
+# Every set the loader reads, with the kind its suffix refusal names.
+SET_KINDS = [
+    (QuestionSet, "a question set"),
+    (GraderSet, "a graders' question set"),
+    (ClassifyPrompts, "a classify prompts file"),
+    (ContinuePrompts, "a continue prompts file"),
+    (DraftPrompts, "a draft prompts file"),
+    (ReplayPrompts, "a replay prompts file"),
+    (TunePrompts, "a templates file"),
+]
 
 
 def sha256_of(path: Path) -> str:
@@ -49,9 +71,38 @@ def test_the_loader_reads_a_set_into_the_model_it_is_given(tmp_path: Path) -> No
 
     assert read == SetSource(Noted(note="third"), noted, sha256_of(noted))
     with pytest.raises(
-        ValueError, match=r"a question set is a \.yaml file, which this is not"
+        ValueError, match=r"a noted set is a \.yaml file, which this is not"
     ):
         question_sets.read_set(tmp_path / "set.json", Noted)
+
+
+@pytest.mark.parametrize(
+    ("model", "what"), SET_KINDS, ids=[model.__name__ for model, _ in SET_KINDS]
+)
+def test_a_file_that_is_no_yaml_file_is_refused_as_the_kind_of_set_its_contract_is(
+    model: type[SetContract], what: str, tmp_path: Path
+) -> None:
+    """A set refused under another set's name would drift silently: the loader names the kind the contract declares, before any file is opened."""
+
+    with pytest.raises(
+        ValueError,
+        match=rf"^set\.json: {re.escape(what)} is a \.yaml file, which this is not$",
+    ):
+        question_sets.read_set(tmp_path / "set.json", model)
+
+
+def test_a_set_contract_without_its_kind_is_refused_as_the_class_is_made() -> None:
+    """A set contract declaring no kind would fail at its first suffix refusal, in production: the class itself is refused, and a kind inherited from a set counts."""
+
+    with pytest.raises(TypeError, match=r"^Bare declares no `what`"):
+
+        class Bare(SetContract):
+            note: str
+
+    class Extended(Noted):
+        extra: str
+
+    assert Extended.what == "a noted set"
 
 
 def test_the_audit_reads_its_set_through_the_shared_loader(
@@ -59,10 +110,10 @@ def test_the_audit_reads_its_set_through_the_shared_loader(
 ) -> None:
     """A second reader in the audit would part from the shared one by a byte or a rule with every test of the audit's own still green: the audit's set is the shared loader's reading of the file, into QuestionSet."""
 
-    seen: list[tuple[Path, type[Contract]]] = []
+    seen: list[tuple[Path, type[SetContract]]] = []
     original = question_sets.read_set
 
-    def recording[Texts: Contract](
+    def recording[Texts: SetContract](
         path: Path, model: type[Texts], shown: str | None = None
     ) -> SetSource[Texts]:
         seen.append((path, model))

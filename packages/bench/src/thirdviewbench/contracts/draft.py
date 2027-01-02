@@ -3,7 +3,7 @@
 import unicodedata
 from collections.abc import Iterator
 from string import Formatter
-from typing import Annotated, Any, Literal, NamedTuple, Self
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -25,6 +25,7 @@ from thirdviewbench.contracts.refusal import (
     JsonObject,
     Reason,
     RuleError,
+    SetContract,
     Text,
     listed,
     refuse,
@@ -492,7 +493,7 @@ class ScorerPrompts(Contract):
     questions: ScorerQuestions = Field(description="The yes-or-no questions per kind.")
 
 
-class DraftPrompts(Contract):
+class DraftPrompts(SetContract):
     """The words the draft pipeline puts to the models, prompts/draft.yaml at the repository root or the file --prompts names: the drafter's section and the scorer's.
 
     A run names the file by the sha256 of its bytes. The text of every key is the owner's as
@@ -500,6 +501,8 @@ class DraftPrompts(Contract):
     """
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a draft prompts file"
 
     drafter: DrafterPrompts = Field(
         description="The drafter's words and the frame around them."

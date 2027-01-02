@@ -14,6 +14,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import (
     Annotated,
+    ClassVar,
     NewType,
     NoReturn,
     Self,
@@ -1038,3 +1039,23 @@ class ContractRules:
 
 class Contract(ContractRules, BaseModel, metaclass=ContractMeta):
     """The base of every contract model: a record read under the contract rules, rendered closed, its texts Text."""
+
+
+class SetContract(Contract):
+    """The base of every set read whole from one YAML file through readers.question_sets: `what` is the kind of set the refusal of a file that is no .yaml file names, declared by every set or refused as the class is made."""
+
+    what: ClassVar[str]
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
+        """Pydantic's hook once the class is built: a set that declares no kind, its own or an inherited one, is refused here, not at its first suffix refusal.
+
+        Raises:
+            TypeError: the class declares no `what`.
+        """
+
+        super().__pydantic_init_subclass__(**kwargs)
+        if not hasattr(cls, "what"):
+            raise TypeError(
+                f"{cls.__name__} declares no `what`, the kind of set its suffix refusal names"
+            )

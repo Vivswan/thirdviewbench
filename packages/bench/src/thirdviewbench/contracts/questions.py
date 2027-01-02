@@ -11,7 +11,7 @@ below. Every other question is a helper, asked and recorded and never scored.
 """
 
 import re
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -20,6 +20,7 @@ from thirdviewbench.contracts.refusal import (
     Contract,
     Reason,
     RuleError,
+    SetContract,
     Text,
     listed,
 )
@@ -403,10 +404,12 @@ def block_questions_of_the_find_call(texts: QuestionSection) -> None:
     numbered(class_place("find", FIX_AI, BLOCK), fix[BLOCK])
 
 
-class QuestionSet(Contract):
+class QuestionSet(SetContract):
     """The find call's section, the shape of the audit's set of record and of a round's candidate."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a question set"
 
     find: QuestionSection = Field(
         description="The find call's section: its first request's questions in order, and the three block questions of its second."

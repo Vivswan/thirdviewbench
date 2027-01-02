@@ -1,12 +1,18 @@
 """The loop's identity: a split as the loop froze it, the sealed split before the lock, the brief's templates as pinned, the loop record written once at Round 0, and Round 0's reading."""
 
 from pathlib import Path
-from typing import Self
+from typing import ClassVar, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
 from thirdviewbench.contracts.questions import Name
-from thirdviewbench.contracts.refusal import Contract, Given, RuleError, Text
+from thirdviewbench.contracts.refusal import (
+    Contract,
+    Given,
+    RuleError,
+    SetContract,
+    Text,
+)
 from thirdviewbench.contracts.root import Timestamp
 from thirdviewbench.contracts.tune.inputs import (
     CandidateFile,
@@ -92,10 +98,12 @@ class SealedSplit(Contract):
     sessions_sha256: Sha256
 
 
-class TunePrompts(Contract):
+class TunePrompts(SetContract):
     """The brief's three templates, prompts/tune.yaml's shape: one text per template name, each rendered with the generator's fields and nothing else."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a templates file"
 
     proposer: Text
     trimmer: Text

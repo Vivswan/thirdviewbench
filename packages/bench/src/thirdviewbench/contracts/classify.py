@@ -2,12 +2,12 @@
 
 from collections import Counter
 from collections.abc import Iterable
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from thirdviewbench.contracts.questions import ClassName, Name
-from thirdviewbench.contracts.refusal import TEXT_RULE, Contract, Text
+from thirdviewbench.contracts.refusal import TEXT_RULE, Contract, SetContract, Text
 from thirdviewbench.contracts.root import NonEmpty, WorkerPath
 from thirdviewbench.contracts.sessions import ModelId
 
@@ -170,10 +170,12 @@ class PredicateQuestion(Contract):
 Question = Annotated[ChoiceQuestion | PredicateQuestion, Field(discriminator="type")]
 
 
-class ClassifyPrompts(Contract):
+class ClassifyPrompts(SetContract):
     """The classify call's lines around a question set's questions and the state: prompts/classify.yaml at the repository root, which every record asked under it names by the sha256 of its bytes."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a classify prompts file"
 
     opening: NonEmpty = Field(
         description="The prompt's first line: what the model does with the questions and the state below them."

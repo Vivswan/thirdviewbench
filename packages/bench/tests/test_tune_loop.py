@@ -214,9 +214,9 @@ def test_a_root_that_holds_a_loop_or_a_round_zero_is_refused(tmp_path: Path) -> 
 def test_a_template_must_be_a_template_with_known_placeholders_from_a_tune_side_path(
     tmp_path: Path,
 ) -> None:
-    """Codex's cases: a neutrally named units file offered as a template is refused for opening like JSON, a text naming no field as no template, a text naming an unknown placeholder before any bundle is made.
+    """Each is refused before any bundle is made: a units file offered as the templates file, by its suffix; a text naming no field, as no template; an unknown field, by its line; a stray dollar sign, by its column.
 
-    A template under a val folder is refused by path; a missing one by name.
+    The pins of a good copy carry the one file's sha256; a copy under a val folder is refused by path and a missing file by name.
     """
 
     path = tmp_path / "templates.yaml"
@@ -235,7 +235,7 @@ def test_a_template_must_be_a_template_with_known_placeholders_from_a_tune_side_
         encoding="utf-8",
     )
     with pytest.raises(
-        ValueError, match=r"a question set is a \.yaml file, which this is not"
+        ValueError, match=r"a templates file is a \.yaml file, which this is not"
     ):
         templates_of(given(units))
     with pytest.raises(ValueError, match="which this is not"):
@@ -299,7 +299,7 @@ def test_a_template_must_be_a_template_with_known_placeholders_from_a_tune_side_
 def test_a_loop_whose_pinned_files_moved_is_refused_before_anything_is_read(
     tmp_path: Path,
 ) -> None:
-    """Round 0, the locks record, the baseline file, each template, each frozen units file and each Round-0 run file are re-hashed; a moved one is named with what it is."""
+    """Round 0, the locks record, the baseline file, the templates file, each frozen units file and each Round-0 run file are re-hashed; a moved one is named with what it is."""
 
     path = tmp_path / "templates.yaml"
     shutil.copyfile(TEMPLATES_FILE, path)

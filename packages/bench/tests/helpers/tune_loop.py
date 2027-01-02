@@ -1458,7 +1458,7 @@ def round_zero_refuses_what_does_not_belong(play: Play, root: Path) -> None:
 
     as_template = round0_kwargs(built, root / "loop")
     as_template["templates"] = built["units"]["random"]
-    with refused(play, "round0", "a question set is a .yaml file, which this is not"):
+    with refused(play, "round0", "a templates file is a .yaml file, which this is not"):
         play.steps.round0(**as_template)
 
     one_file = locks_kwargs(root / "one-file", built)

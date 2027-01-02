@@ -11,7 +11,7 @@ that sees the reply and to one that reads it, so the modality is the one differe
 """
 
 import re
-from typing import Final, Self
+from typing import ClassVar, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -25,7 +25,7 @@ from thirdviewbench.contracts.questions import (
     question_place,
     texts_at,
 )
-from thirdviewbench.contracts.refusal import Contract, RuleError
+from thirdviewbench.contracts.refusal import RuleError, SetContract
 from thirdviewbench.contracts.votes import GRADERS, Grader, GraderSetReason
 from thirdviewbench.readers import question_sets
 from thirdviewbench.readers.question_sets import SetSource, filled, on_the_wire
@@ -110,10 +110,12 @@ class Template(BaseModel):
     )
 
 
-class GraderSet(Contract):
+class GraderSet(SetContract):
     """The texts of the judge template and of every grader's questions, the skim, facts and checklist sections, each declaring its questions and choices: prompts/graders.yaml's shape."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a graders' question set"
 
     template: Template = Field(description="What every request opens with.")
     skim: SectionTexts = Field(

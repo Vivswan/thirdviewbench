@@ -15,7 +15,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 from string import Formatter
-from typing import Annotated, Self
+from typing import Annotated, ClassVar, Self
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -26,6 +26,7 @@ from thirdviewbench.contracts.refusal import (
     Contract,
     Reason,
     RuleError,
+    SetContract,
     Text,
     listed,
 )
@@ -281,10 +282,12 @@ class ReviewerPrompt(Contract):
     )
 
 
-class ContinuePrompts(Contract):
+class ContinuePrompts(SetContract):
     """The prompts file: every style's compaction prompt with its provenance and headings, and the reviewer's prompt. Every row and tier.yaml name its prompts by the hashes of their texts, and git names the file."""
 
     model_config = ConfigDict(extra="forbid")
+
+    what: ClassVar[str] = "a continue prompts file"
 
     styles: dict[Style, StylePrompt] = Field(
         # The keys are the closed set and a mapping holds each once, so the count alone says every style has its prompt. Ajv lets a key outside an enum through unless the names are closed too.

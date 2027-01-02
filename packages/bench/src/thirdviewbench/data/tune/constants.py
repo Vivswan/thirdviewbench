@@ -88,7 +88,7 @@ STATEMENT = (
     "read once, by the replay, under the operating thresholds here"
 )
 
-# The brief's three templates, by the name the pins record keys them under, and the fields the generator fills, which a template names as $field and must name at least one of.
+# The brief's three templates, by the name TunePrompts keys each under, and the fields the generator fills, which a template names as $field and must name at least one of.
 Template = Literal["proposer", "trimmer", "merger"]
 TEMPLATES: tuple[Template, ...] = ("proposer", "trimmer", "merger")
 TEMPLATE_FIELDS = (
