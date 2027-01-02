@@ -455,9 +455,10 @@ def run_root_embed(args: argparse.Namespace) -> None:
 def compactor(text: str) -> Compactor:
     """A compactor as NAME:model[:window]: a model as grouped_model reads one, and after its last colon a whole number, the window in tokens each request stays within, which Compactor lowers to the model's cap.
 
-    The cap is the model's input limit over its measured count ratio, the limit alone for a model
-    with no measurement, and none for a model the table lacks, which stays uncapped. An id that
-    ends in a colon and digits is read as windowed, so such a model names its window outright.
+    The cap is the model's input limit over its count ratio, the largest measured among posts at
+    or above a tenth of the limit, the limit alone for a model with no measurement, and none for a
+    model the table lacks, which stays uncapped. An id that ends in a colon and digits is read as
+    windowed, so such a model names its window outright.
     """
 
     model = grouped_model(text)
@@ -701,8 +702,11 @@ def add_root(commands: Commands) -> None:
             "the tier against the layout and its contracts, git's ignore rules, the tiers beside "
             "it, its embeddings files, and its tier.yaml, under the phase its files put it in: "
             "sessions until a pointer is there, then trajectories; the continuations line names, "
-            "per compactor, the largest count ratio its posts measured, the provider's prompt "
-            "count over the tier's, beside the cap table's figure"
+            "per compactor, the largest count ratio its posts at or above a tenth of the cap's "
+            "limit measured, the provider's prompt count over the tier's, beside the cap table's "
+            "figure, then the largest ratio overall and the largest provider count seen; a ratio "
+            "over the table's, or a count over the limit on a post the window admits, is a problem "
+            "line"
         ),
     )
     check_action.add_argument(
@@ -868,8 +872,9 @@ def add_root(commands: Commands) -> None:
             "the stage-1 models, each as NAME:model on its endpoint group, with after its last colon the "
             "window in tokens each posted request stays within, the pass's turns with the checkpoint before "
             "them and the prompt in the tier's tokenizer's count; the window is capped at the model's input "
-            "limit divided by its measured provider-count ratio, from the table WINDOW_CAPS in the code, a "
-            "model without a measurement capped at the limit alone, so none means the cap for a model the "
+            "limit over its count ratio, the largest measured among posts at or above a tenth of the limit, "
+            "from the table WINDOW_CAPS in the code, a model without a measurement capped at the limit "
+            "alone, so none means the cap for a model the "
             "table holds and one pass over the whole session for a model the table lacks, which is uncapped; "
             "a turn that cannot fit beside the prompt alone holds the session before any call, and one that "
             "cannot fit beside the prompt and the checkpoint before its pass holds before that pass, the "

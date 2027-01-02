@@ -1,7 +1,8 @@
 """thirdviewbench root continue's window: the pass cut by the wire count, the hold of a turn that cannot fit beside the prompt and the checkpoint before it, the model's cap through Compactor, and the request bound through the stand-in asker.
 
-The cap is the table's row read as the model's input limit over its measured count ratio. The
-scratch tiers, the prompts file and the stand-in are test_root_continue's.
+The cap is the table's row read as the model's input limit over its count ratio, the largest
+measured among posts at or above a tenth of the limit. The scratch tiers, the prompts file and
+the stand-in are test_root_continue's.
 """
 
 from collections.abc import Sequence
@@ -136,12 +137,12 @@ def long_session(
 def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live_over_the_ratio_it_measured(
     tmp_path: Path,
 ) -> None:
-    """Under gemini-4-neon at four times its cap, a thirty-turn session in the live reading's shape posts two stage-1 requests, each within the live limit over the count ratio the usage field measured, under the 836,178 tier tokens the route refused live.
+    """Under gemini-4-neon at four times its cap, a session in the live reading's shape of twice the pairs one request fits posts two stage-1 requests, each within the cap, under the 836,178 tier tokens the route refused live.
 
-    The session is fifteen assistant turns of 76,000 words, a short user turn after each. The limit
-    is the provider's own line of 2027-01-02, `prompt token count of 1026985 exceeds the limit of
-    983040`, the context window 1,048,576 less the max output 65,536; the same day the 21-turn post
-    of 798,165 tier tokens returned 200 with prompt_tokens 1,014,124 in the usage field, and the
+    The session is assistant turns of 76,000 words, a short user turn after each. The limit is the
+    provider's own line of 2027-01-02, `prompt token count of 1026985 exceeds the limit of 983040`,
+    the context window 1,048,576 less the max output 65,536; the same day the 21-turn post of
+    798,165 tier tokens returned 200 with prompt_tokens 1,014,124 in the usage field, and the
     22-turn post of 836,178 tier tokens, under the limit, was refused. The first request takes as
     many pairs as fit beside the prompt under the cap, one more pair would exceed it, and the
     second takes the rest.
@@ -154,7 +155,10 @@ def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live_over_the_rati
     assert cap is not None
     assert row.ratio is not None
     big = " ".join(["w"] * 76_000)
-    long = long_session([big] * 15, model="gemini-4-neon")
+    prompt_words = len(prompt_of("antigravity").split())
+    pair_words = len(big.split()) + len(["Go", "on", "1."])
+    pairs_fit = (cap - prompt_words) // pair_words
+    long = long_session([big] * (2 * pairs_fit), model="gemini-4-neon")
     over = Compactor("example", "gemini-4-neon", cap * 4)
     tier = tier_at(tmp_path / "public", [long])
     prompts, path = prompts_at(tmp_path / "prompts.yaml")
@@ -175,9 +179,6 @@ def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live_over_the_rati
     posted = [
         words_posted(m) for m in stage_one_requests(stand_in, over, "antigravity")
     ]
-    prompt_words = len(prompt_of("antigravity").split())
-    pair_words = len(big.split()) + len(["Go", "on", "1."])
-    pairs_fit = (cap - prompt_words) // pair_words
     assert row.limit == limit
     assert cap * row.ratio.figure <= limit < (cap + 1) * row.ratio.figure
     assert cap < refused_live
@@ -195,9 +196,10 @@ def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live_over_the_rati
     ("model_id", "given", "binding"),
     [
         ("gemini-4-neon", 800_000, "the ratio"),
-        ("gemini-4-neon", 700_000, "the operator"),
+        ("gemini-4-neon", 500_000, "the operator"),
         ("claude-opus-5.5", 800_000, "the ratio"),
-        ("gpt-6.3-astra", 900_000, "the operator"),
+        ("gpt-6.3-astra", 900_000, "the ratio"),
+        ("gpt-6.3-astra", 800_000, "the operator"),
         ("grok-4.7", 400_000, "the operator"),
     ],
 )
@@ -206,10 +208,10 @@ def test_the_effective_window_is_the_operators_or_the_limit_over_the_ratio_which
 ) -> None:
     """At the operator's window given, a twelve-pair session of a tenth of the effective window per assistant turn posts two stage-1 requests within that window, the first filled to within one pair, whichever of the operator's window and the cap binds.
 
-    Gemini and claude at 800,000 are bound by the limit over the ratio, which 800,000 exceeds;
-    gemini at 700,000, gpt at 900,000 under its ratio of 1.0 and grok at 400,000 without a ratio
-    keep the operator's window. Before the ratio, gemini and claude at 800,000 posted up to 800,000
-    tier tokens, which the provider counted over its limit and refused.
+    Gemini and claude at 800,000 and gpt at 900,000 are bound by the limit over the ratio, which
+    each exceeds; gemini at 500,000, gpt at 800,000 and grok at 400,000 without a ratio keep the
+    operator's window. Before the ratio, gemini and claude at 800,000 posted up to 800,000 tier
+    tokens, which the provider counted over its limit and refused.
     """
 
     cap = window_cap(model_id)
@@ -507,6 +509,34 @@ def test_a_model_the_table_lacks_posts_the_operators_window_unchanged(
     assert len(posted) == 1
     assert cap < posted[0] <= cap * 4
     assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [6]
+
+
+@pytest.mark.parametrize(
+    ("model_id", "window", "floor"),
+    [
+        ("claude-opus-5.5", 468_300, 100_000),
+        ("gemini-4-neon", 552_950, 98_304),
+        ("gpt-6.3-astra", 853_831, 92_200),
+        ("grok-4.7", 500_000, 50_000),
+        ("text-embedding-3-small", 8_192, 819),
+    ],
+)
+def test_each_row_reads_the_window_its_measured_pair_gives_and_the_floor_a_tenth_of_its_limit(
+    model_id: str, window: int, floor: int
+) -> None:
+    """The rows of 2027-01-02, claude's 1,126,350 over 527,470, gemini's 212,624 over 119,599 and gpt's 145,261 over 134,521, give the windows 468,300, 552,950 and 853,831; grok and the embedder read their limits.
+
+    Claude's pair is its refusal line's, gemini's and gpt's the largest at or above the floor.
+    Every floor is the limit's tenth, under the window, so a post at the floor is one the window
+    admits. What drifts without this pin: a pair retyped as its four-decimal ratio, which moves
+    a window by a few tokens, or a floor read from a second constant instead of the row.
+    """
+
+    row = WINDOW_CAPS[model_id]
+
+    assert window_cap(model_id) == row.window == window
+    assert row.floor == floor
+    assert row.floor < row.window
 
 
 @pytest.mark.parametrize(("model_id", "row"), sorted(WINDOW_CAPS.items()))

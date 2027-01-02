@@ -308,7 +308,7 @@ Ratio = Annotated[float, Strict(), Field(ge=1.0, allow_inf_nan=False)]
 
 
 class CountRatio(Contract):
-    """How far a provider counts above the tier: the provider's token count of one request over the tier's count of the same request, the largest the fleet measured on the model, with where it was read."""
+    """How far a provider counts above the tier: the provider's token count of one request over the tier's count of the same request, the largest measured on the model among posts at or above a tenth of the row's limit, with where it was read."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -321,7 +321,12 @@ class CountRatio(Contract):
 
 
 class Cap(Contract):
-    """One row of WINDOW_CAPS: the model's input limit, the most tokens one request may carry in the provider's own count, and the count ratio that turns it into tier tokens, none for a model the fleet has not measured."""
+    """One row of WINDOW_CAPS: the model's input limit in the provider's own count, the count ratio that turns it into tier tokens, none without a measurement, and the floor from which a post's ratio may set the row's.
+
+    A row's ratio is the largest measured among posts at or above a tenth of its limit, the
+    floor, where the cap binds; the largest ratio overall and the largest provider count seen
+    are root check's line to print.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -330,7 +335,7 @@ class Cap(Contract):
     )
     ratio: CountRatio | None = Field(
         default=None,
-        description="The largest count ratio measured on the model; None for a model with no measurement, whose window is the limit alone.",
+        description="The largest count ratio measured on the model among posts at or above the floor; None for a model with no measurement, whose window is the limit alone.",
     )
 
     @property
@@ -342,8 +347,19 @@ class Cap(Contract):
 
         return math.floor(self.limit / self.ratio.figure)
 
+    @property
+    def floor(self) -> int:
+        """The tier count from which a post's ratio may set the row's, a tenth of the limit, where the cap binds.
 
-# The cap of each model the fills post to, by the id the endpoint knows: its input limit in the provider's count and, where the fleet measured one, the provider's count over the tier's; window_cap reads it, and its docstring names each limit's source.
+        A row's ratio is the largest measured among posts at or above a tenth of its limit; a post
+        below the floor reaches the limit only at a ratio above 10, which root check's largest
+        provider count shows.
+        """
+
+        return self.limit // 10
+
+
+# The cap of each model the fills post to, by the id the endpoint knows: its input limit in the provider's count and, where measured, the largest count ratio among posts at or above a tenth of it; window_cap's docstring names each limit's source.
 WINDOW_CAPS: Mapping[str, Cap] = {
     "claude-opus-5.5": Cap(
         limit=1_000_000,
@@ -352,23 +368,24 @@ WINDOW_CAPS: Mapping[str, Cap] = {
             source="the refusal line `prompt is too long: 1126350 tokens > 1000000 maximum` on a post the route "
             "cut to 527,470 tier tokens, English and Kannada text with 5 percent code marks, the largest of "
             "nine held sessions (Latin-script text 1.38 to 1.84 on eight, Kannada or Bengali text 2.05 to "
-            "2.14 on two), 2027-01-02",
+            "2.14 on two), 2027-01-02; confirmed the same day over 9,276 checkpoints of three tiers, whose "
+            "largest at or above the floor, 893,655 over 424,551 tier tokens, reads 2.1049 under it",
         ),
     ),
     "gemini-4-neon": Cap(
         limit=983_040,
         ratio=CountRatio(
-            figure=1_014_124 / 798_165,
-            source="the usage field's prompt_tokens 1,014,124 on a post the route cut to 798,165 tier tokens, "
-            "digit-heavy English prose, 2027-01-02",
+            figure=212_624 / 119_599,
+            source="the usage field's prompt_tokens 212,624 on a post of 119,599 tier tokens, the largest at or "
+            "above the floor among 589 posts there, measured 2027-01-02 over 9,276 checkpoints of three tiers",
         ),
     ),
     "gpt-6.3-astra": Cap(
         limit=922_000,
         ratio=CountRatio(
-            figure=1.0,
-            source="by construction: the tier's o200k_base is the provider's tokenizer, and the gateway's "
-            "pre-count of a 28-message body met the tier's within a per-message overhead, 2027-01-02",
+            figure=145_261 / 134_521,
+            source="the usage field's prompt_tokens 145,261 on a post of 134,521 tier tokens, the largest at or "
+            "above the floor among 963 posts there, measured 2027-01-02 over 9,276 checkpoints of three tiers",
         ),
     ),
     "grok-4.7": Cap(limit=500_000),
@@ -515,17 +532,21 @@ def window_cap(model_id: str) -> int | None:
         maxPromptLength 500000 for grok-4.7, so the window is the prompt limit.
     The route counts a request in the tier's tokenizer, o200k_base on every chat tier today, and a
     provider that counts the same text higher refuses a request the limit admits in the tier's
-    count, so a row carries the largest ratio the fleet measured between the two counts on that
-    model, the provider's over the tier's, with its instrument, text class and date, and the window
-    is the limit over it. The ratio is one figure per model, the largest measured, since a text
-    class counts differently (gemini's code-heavy text ran near 1.0 to 1.15 against the row's 1.27
-    on digit-heavy prose; claude's Latin-script text 1.38 to 1.84 against the row's 2.14 on Kannada
-    or Bengali text), so a lower figure is a new measurement on the row, never a guess, and a
-    larger measurement tomorrow changes that row's figure and source alone. A model with no
-    measurement is capped at its limit alone, and the provider's own refusal holds the session as
-    before. A route that posts a token window takes its cap through Compactor or this function, and
-    root check's continuations line reads each row's figure beside the largest ratio the landed posts
-    measured, through cap_key; no other place reads the table.
+    count, so a row carries a count ratio the fleet measured between the two counts on that model,
+    the provider's over the tier's, with its instrument, text class and date, and the window is the
+    limit over it. A row's ratio is the largest measured among posts at or above a tenth of its
+    limit, the row's floor, where the cap binds: a small post's ratio runs high (a 6,090-token post
+    counted 68,574 by its provider, 11.26 times over, while no post near a limit passed 2.14) and a
+    text class counts differently (gemini's code-heavy text ran near 1.0 to 1.15 against the row's
+    1.78; claude's Latin-script text 1.38 to 1.84 against the row's 2.14 on Kannada or Bengali
+    text), so a lower figure is a new measurement on the row, never a guess, and a larger
+    measurement at or above the floor tomorrow changes that row's figure and source alone; the
+    largest ratio overall and the largest provider count seen are root check's continuations line
+    to print beside each row's figure, red on a floored ratio over the row's or a count over the
+    limit on a post the window admits. A model with no measurement is capped at its limit alone,
+    and the provider's own refusal holds the session as before. A route that posts a token window
+    takes its cap through Compactor or this function, and root check's continuations line reads
+    each row through cap_key; no other place reads the table.
     """
 
     key = cap_key(model_id)

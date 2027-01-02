@@ -1,9 +1,11 @@
-"""The measurement column of a continuation row: each checkpoint's two counts, the request's tokens as posted and the prompt count the provider's reply reported, and the check line naming the largest ratio per compactor beside the cap table's figure.
+"""The measurement column of a continuation row: each checkpoint's two counts, the request's tokens as posted and the provider's reported prompt count, and the check line holding the cap table's figure to the largest ratio at or above the row's floor.
 
 What drifts without these pins: a posted count that is not the figure the route cut the pass
 by, a provider count guessed where the reply carried no usage block, the reviewer's count
-stored in the compactor's place, or a check line with no measured ratio to hold the cap
-table's figure against.
+stored in the compactor's place, a check line with no measured ratio to hold the cap table's
+figure against, a sub-floor post compared with the table, a post the current window admits
+counted over the limit without a problem line, or a help that says another rule than the
+table reads.
 """
 
 import json
@@ -15,6 +17,7 @@ from helpers.chat_route import Route, StillClock
 from helpers.continuation import REPORTED_TOKENS, StandIn
 from helpers.root import (
     CONTINUATION,
+    CONTINUATIONS,
     SIMILAR,
     SPEC,
     SUBAGENT,
@@ -23,6 +26,7 @@ from helpers.root import (
     scratch_tiers,
     with_continuations,
 )
+from test_cli_help import commands, help_strings
 from test_root_continue import (
     CLAUDE,
     GPT,
@@ -39,8 +43,17 @@ from test_root_continue import (
     words_posted,
 )
 
-from thirdviewbench.contracts.root import WINDOW_CAPS, cap_key, style_of, window_cap
+from thirdviewbench.cli import build_parser
+from thirdviewbench.contracts.root import (
+    WINDOW_CAPS,
+    Cap,
+    CountRatio,
+    cap_key,
+    style_of,
+    window_cap,
+)
 from thirdviewbench.contracts.store import Checkpoint, ContinuationRow, SessionRow
+from thirdviewbench.data.build.check.continuations import RATIOS
 from thirdviewbench.data.build.continuations import ContinueCalls, continue_tier
 
 # Ten words, one turn of the rolling session.
@@ -51,6 +64,43 @@ SUMMARY = "Summary: the pager reads its width from the terminal.\n"
 
 # The reviewer's reply's usage through the real route: a count the row must never carry, since the column is the compaction post's.
 REVIEWER_USAGE = {"prompt_tokens": 5, "completion_tokens": 2}
+
+# The gemini row the planted posts are read under: its floor, window and limit are read off the row, never retyped.
+GEMINI = WINDOW_CAPS["gemini-4-neon"]
+
+# The gemini and gpt rows before 2027-01-02's floor, under which the measured pairs of that day read over the table: the control that the check goes red where the old table under-stated.
+BEFORE_THE_FLOOR = {
+    "gemini-4-neon": Cap(
+        limit=983_040,
+        ratio=CountRatio(
+            figure=1_014_124 / 798_165, source="the row before 2027-01-02's floor"
+        ),
+    ),
+    "gpt-6.3-astra": Cap(
+        limit=922_000,
+        ratio=CountRatio(figure=1.0, source="the row before 2027-01-02's floor"),
+    ),
+}
+
+
+def ratios_after(out: list[str], rows: int) -> str:
+    """What the continuations line, the fifth of the check's lines as CLEAN in helpers.root orders them, says after its fixed head over `rows` rows of one file."""
+
+    head = (
+        f"continuations: {rows} continuation(s) under 1 source(s) in 1 file(s), "
+        f"against the tier file's spec; {RATIOS}: "
+    )
+    assert out[4].startswith(head), out[4]
+
+    return out[4][len(head) :]
+
+
+def table_of(row: Cap) -> str:
+    """The row's figure as the line prints it."""
+
+    assert row.ratio is not None
+
+    return f"{row.ratio.figure:.4f}"
 
 
 def reply_body(content: str, usage: dict[str, int] | None) -> bytes:
@@ -215,10 +265,10 @@ def test_through_the_real_route_the_provider_count_is_the_stage_one_reply_s_prom
 def test_root_check_names_the_largest_ratio_per_compactor_beside_the_tables_figure(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Over three rows, the continuations line names a compactor the cap table holds by the table's own key, a gateway-prefixed id under the same key, with the largest ratio over the posts that reported a count and the table's figure beside it.
+    """Over three rows, the line names a compactor the table holds by its key, a gateway-prefixed id under the same key: no post at or above the floor among these small posts, the table's figure, the largest overall and the largest provider count.
 
     The posts that reported no count are counted apart, and a compactor the table lacks is named
-    by its position among those, never by its id.
+    by its position among those, never by its id, with the largest ratio over its posts alone.
     """
 
     root = scratch_tiers(tmp_path) / "public"
@@ -239,20 +289,249 @@ def test_root_check_names_the_largest_ratio_per_compactor_beside_the_tables_figu
             ),
         ]
     )(root)
-    table = WINDOW_CAPS["gemini-4-neon"].ratio
-    assert table is not None
 
     code, out, err = run([str(root)], capsys)
 
     assert (code, err) == (0, [])
-    # The continuations line, the fifth of the check's lines as CLEAN in helpers.root orders them.
-    assert out[4] == (
-        "continuations: 3 continuation(s) under 1 source(s) in 1 file(s), against the "
-        "tier file's spec; largest count ratio, the provider's over the tier's: "
-        f"gemini-4-neon {140 / 100:.4f} over 3 post(s), table {table.figure:.4f}; "
+    assert ratios_after(out, 3) == (
+        f"gemini-4-neon no post at or above the floor {GEMINI.floor}, table "
+        f"{table_of(GEMINI)}, largest overall {140 / 100:.4f} at 100 tier tokens, largest "
+        f"provider count 140 of the limit {GEMINI.limit}; "
         f"model 1 of 1 outside the cap table {21 / 20:.4f} over 1 post(s), 1 unreported"
     )
     assert "other-compactor" not in "\n".join(out)
+
+
+def test_root_check_compares_the_posts_at_or_above_the_floor_and_counts_the_rest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Under gemini's row, a 1,000-token post counted twelve times over sits below the floor, counted and never compared: the line shows it as the largest overall, and the check is green.
+
+    The largest at or above the floor, over the post at the floor itself and the row's own pair
+    above it, equals the table's figure.
+    """
+
+    assert GEMINI.ratio is not None
+    root = scratch_tiers(tmp_path) / "public"
+    with_continuations(
+        [
+            row_for(
+                TASK,
+                "example:gemini-4-neon",
+                [
+                    point(1, 10, 1_000, 12_000),
+                    point(2, 20, GEMINI.floor, GEMINI.floor),
+                    point(3, 30, 119_599, 212_624),
+                ],
+            )
+        ]
+    )(root)
+
+    code, out, err = run([str(root)], capsys)
+
+    assert (code, err) == (0, [])
+    assert 212_624 / 119_599 == GEMINI.ratio.figure
+    assert ratios_after(out, 1) == (
+        f"gemini-4-neon {212_624 / 119_599:.4f} over 2 post(s) at or above the floor "
+        f"{GEMINI.floor}, table {table_of(GEMINI)}, largest overall {12_000 / 1_000:.4f} "
+        f"at 1000 tier tokens, largest provider count 212624 of the limit {GEMINI.limit}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("posted", "provider", "tail", "problem"),
+    [
+        (
+            119_599,
+            215_000,
+            (
+                "{ratio} over 1 post(s) at or above the floor {floor}, table {table}, largest "
+                "overall {ratio} at 119599 tier tokens, largest provider count 215000 of the "
+                "limit {limit}"
+            ),
+            "provider count 215000 over 119599 tier tokens is {ratio}, over the table's {table}",
+        ),
+        (
+            50_000,
+            983_041,
+            (
+                "no post at or above the floor {floor}, table {table}, largest overall {ratio} "
+                "at 50000 tier tokens, largest provider count 983041 over the limit {limit} at "
+                "50000 tier tokens"
+            ),
+            (
+                "provider count 983041 over the limit {limit} at 50000 tier tokens, within the "
+                "window {window}"
+            ),
+        ),
+        (
+            773_664,
+            992_495,
+            (
+                "{ratio} over 1 post(s) at or above the floor {floor}, table {table}, largest "
+                "overall {ratio} at 773664 tier tokens, largest provider count 992495 over the "
+                "limit {limit} at 773664 tier tokens, under a previous window"
+            ),
+            None,
+        ),
+    ],
+    ids=[
+        "a-ratio-at-the-floor-over-the-table",
+        "a-count-over-the-limit-within-the-window",
+        "a-count-over-the-limit-beyond-the-window",
+    ],
+)
+def test_root_check_goes_red_on_a_floored_ratio_over_the_table_or_a_count_over_the_limit_within_the_window(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    posted: int,
+    provider: int,
+    tail: str,
+    problem: str | None,
+) -> None:
+    """Under gemini's row, a post at or above the floor with a ratio over the table's is a problem line at its row and checkpoint, with the pair and both figures; so is a post the window admits with a provider count over the limit, whatever its ratio.
+
+    The second case's ratio, 19.66 on a sub-floor post, is never compared. A post beyond the
+    current window over the limit, made under a previous window, prints in the line with those
+    words and is no problem line.
+    """
+
+    assert 50_000 <= GEMINI.window < 773_664
+    root = scratch_tiers(tmp_path) / "public"
+    with_continuations(
+        [row_for(TASK, "example:gemini-4-neon", [point(1, 10, posted, provider)])]
+    )(root)
+    figures = {
+        "ratio": f"{provider / posted:.4f}",
+        "floor": GEMINI.floor,
+        "table": table_of(GEMINI),
+        "limit": GEMINI.limit,
+        "window": GEMINI.window,
+    }
+
+    code, out, err = run([str(root)], capsys)
+
+    assert ratios_after(out, 1) == "gemini-4-neon " + tail.format(**figures)
+    if problem is None:
+        assert (code, err) == (0, [])
+        return
+
+    assert (code, err) == (
+        1,
+        [
+            (
+                f"continuations: {CONTINUATIONS}: row 1: checkpoint 1: gemini-4-neon's "
+                + problem.format(**figures)
+            ),
+            f"1 problem(s) under {root}",
+        ],
+    )
+
+
+def test_the_measured_lines_of_2027_01_02_are_green_under_the_table_and_red_under_the_rows_before_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pass of 2027-01-02 as planted posts, per model the largest ratio at or above the floor, the largest overall below it and the largest provider count: green under the table, red under the rows before the floor.
+
+    The table's gemini and gpt rows are those pairs. Under the old rows, 1.2706 and 1.0, gemini's
+    1.7778 and gpt's 1.0798 read over the table's as two problem lines; claude's 2.1049 under its
+    2.1354 stays green either way.
+    """
+
+    claude, gemini, gpt = (
+        WINDOW_CAPS[key]
+        for key in ("claude-opus-5.5", "gemini-4-neon", "gpt-6.3-astra")
+    )
+    root = scratch_tiers(tmp_path) / "public"
+    with_continuations(
+        [
+            row_for(
+                TASK,
+                "example:claude-opus-5.5",
+                [
+                    point(1, 10, 6_090, 68_574),
+                    point(2, 20, 424_551, 893_655),
+                    point(3, 30, 465_832, 965_506),
+                ],
+            ),
+            row_for(
+                SUBAGENT,
+                "example:gemini-4-neon",
+                [point(1, 10, 36_680, 66_563), point(2, 20, 119_599, 212_624)],
+            ),
+            row_for(
+                SIMILAR,
+                "example:gpt-6.3-astra",
+                [
+                    point(1, 10, 83_453, 93_058),
+                    point(2, 20, 134_521, 145_261),
+                    point(3, 30, 799_994, 814_864),
+                ],
+            ),
+        ]
+    )(root)
+
+    code, out, err = run([str(root)], capsys)
+
+    assert (code, err) == (0, [])
+    assert ratios_after(out, 3) == (
+        f"claude-opus-5.5 {893_655 / 424_551:.4f} over 2 post(s) at or above the floor "
+        f"{claude.floor}, table {table_of(claude)}, largest overall {68_574 / 6_090:.4f} at "
+        f"6090 tier tokens, largest provider count 965506 of the limit {claude.limit}; "
+        f"gemini-4-neon {212_624 / 119_599:.4f} over 1 post(s) at or above the floor "
+        f"{gemini.floor}, table {table_of(gemini)}, largest overall {66_563 / 36_680:.4f} at "
+        f"36680 tier tokens, largest provider count 212624 of the limit {gemini.limit}; "
+        f"gpt-6.3-astra {145_261 / 134_521:.4f} over 2 post(s) at or above the floor "
+        f"{gpt.floor}, table {table_of(gpt)}, largest overall {93_058 / 83_453:.4f} at "
+        f"83453 tier tokens, largest provider count 814864 of the limit {gpt.limit}"
+    )
+
+    for key, row in BEFORE_THE_FLOOR.items():
+        monkeypatch.setitem(WINDOW_CAPS, key, row)
+    code, out, err = run([str(root)], capsys)
+
+    assert code == 1
+    assert "table 1.2706" in out[4] and "table 1.0000" in out[4]
+    assert err == [
+        (
+            f"continuations: {CONTINUATIONS}: row 2: checkpoint 2: gemini-4-neon's provider "
+            f"count 212624 over 119599 tier tokens is {212_624 / 119_599:.4f}, over the "
+            f"table's {table_of(BEFORE_THE_FLOOR['gemini-4-neon'])}"
+        ),
+        (
+            f"continuations: {CONTINUATIONS}: row 3: checkpoint 2: gpt-6.3-astra's provider "
+            f"count 145261 over 134521 tier tokens is {145_261 / 134_521:.4f}, over the "
+            f"table's {table_of(BEFORE_THE_FLOOR['gpt-6.3-astra'])}"
+        ),
+        f"2 problem(s) under {root}",
+    ]
+
+
+def test_the_help_and_the_rows_say_the_floored_rule_in_one_phrase_and_every_row_names_its_pair() -> (
+    None
+):
+    """--compactors' help, root check's listing line and the docstrings of CountRatio, Cap, Cap.floor and window_cap say the rule in one phrase, at or above a tenth of the limit, so the help cannot say another rule than the table reads.
+
+    Every measured row's source names the tier count its figure was read over, so no row claims
+    a figure without a measurement.
+    """
+
+    phrase = "at or above a tenth of"
+    texts = {
+        parser.prog: dict(help_strings(parser)) for parser in commands(build_parser())
+    }
+
+    assert phrase in (texts["thirdviewbench root continue"]["--compactors"] or "")
+    assert phrase in (texts["thirdviewbench root"]["listing check"] or "")
+    assert phrase in (CountRatio.__doc__ or "")
+    assert phrase in " ".join((Cap.__doc__ or "").split())
+    assert phrase in " ".join((Cap.floor.__doc__ or "").split())
+    assert phrase in (window_cap.__doc__ or "")
+    assert all(
+        "tier tokens" in row.ratio.source
+        for row in WINDOW_CAPS.values()
+        if row.ratio is not None
+    )
 
 
 def test_the_cap_table_key_is_the_id_or_its_last_slash_segment_and_the_window_reads_through_it() -> (
