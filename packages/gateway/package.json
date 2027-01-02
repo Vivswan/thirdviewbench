@@ -1,7 +1,7 @@
 {
   "name": "thirdviewbench-gateway",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The three bun workers the Python command drives, sessions, render and harness, one JSON Lines stream in and one out each, with the modules they share.",
   "type": "module",
   "exports": {
