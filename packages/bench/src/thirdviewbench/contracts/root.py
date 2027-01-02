@@ -1,5 +1,6 @@
 """The files of one data tier, store/data/<tier>, and of its profiles tier, profiles/<tier>: a source's source.yaml, a drafted trajectory, a reader's profile files and the base they share, and tier.yaml, the tier's own record."""
 
+import math
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -302,13 +303,76 @@ STYLE_TOKENS: tuple[tuple[Style, frozenset[str]], ...] = (
     ("antigravity", frozenset({"gemini"})),
 )
 
-# The input limit of each model the fills post to, the most tokens one request may carry in the provider's own count, by the id the endpoint knows; window_cap reads it, and its docstring names each figure's source.
-WINDOW_CAPS: Mapping[str, int] = {
-    "claude-opus-5.5": 1_000_000,
-    "gemini-4-neon": 983_040,
-    "gpt-6.3-astra": 922_000,
-    "grok-4.7": 500_000,
-    "text-embedding-3-small": 8_192,
+# The provider's token count over the tier's for one request, 1.0 or more: strict, so a boolean or a string never reads as a ratio.
+Ratio = Annotated[float, Strict(), Field(ge=1.0, allow_inf_nan=False)]
+
+
+class CountRatio(Contract):
+    """How far a provider counts above the tier: the provider's token count of one request over the tier's count of the same request, the largest the fleet measured on the model, with where it was read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    figure: Ratio = Field(
+        description="The provider's count over the tier's, 1.0 or more."
+    )
+    source: NonEmpty = Field(
+        description="Where the figure was read: the instrument, the text class and the date."
+    )
+
+
+class Cap(Contract):
+    """One row of WINDOW_CAPS: the model's input limit, the most tokens one request may carry in the provider's own count, and the count ratio that turns it into tier tokens, none for a model the fleet has not measured."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: Annotated[int, Strict(), Field(gt=0)] = Field(
+        description="The input limit in the provider's own count."
+    )
+    ratio: CountRatio | None = Field(
+        default=None,
+        description="The largest count ratio measured on the model; None for a model with no measurement, whose window is the limit alone.",
+    )
+
+    @property
+    def window(self) -> int:
+        """The most tier tokens one request may carry under the limit: the limit over the ratio's figure, floored, or the limit itself without a measurement."""
+
+        if self.ratio is None:
+            return self.limit
+
+        return math.floor(self.limit / self.ratio.figure)
+
+
+# The cap of each model the fills post to, by the id the endpoint knows: its input limit in the provider's count and, where the fleet measured one, the provider's count over the tier's; window_cap reads it, and its docstring names each limit's source.
+WINDOW_CAPS: Mapping[str, Cap] = {
+    "claude-opus-5.5": Cap(
+        limit=1_000_000,
+        ratio=CountRatio(
+            figure=1_126_350 / 527_470,
+            source="the refusal line `prompt is too long: 1126350 tokens > 1000000 maximum` on a post the route "
+            "cut to 527,470 tier tokens, English and Kannada text with 5 percent code marks, the largest of "
+            "nine held sessions (Latin-script text 1.38 to 1.84 on eight, Kannada or Bengali text 2.05 to "
+            "2.14 on two), 2027-01-02",
+        ),
+    ),
+    "gemini-4-neon": Cap(
+        limit=983_040,
+        ratio=CountRatio(
+            figure=1_014_124 / 798_165,
+            source="the usage field's prompt_tokens 1,014,124 on a post the route cut to 798,165 tier tokens, "
+            "digit-heavy English prose, 2027-01-02",
+        ),
+    ),
+    "gpt-6.3-astra": Cap(
+        limit=922_000,
+        ratio=CountRatio(
+            figure=1.0,
+            source="by construction: the tier's o200k_base is the provider's tokenizer, and the gateway's "
+            "pre-count of a 28-message body met the tier's within a per-message overhead, 2027-01-02",
+        ),
+    ),
+    "grok-4.7": Cap(limit=500_000),
+    "text-embedding-3-small": Cap(limit=8_192),
 }
 
 # What a source's runs are: an agent's sessions, or chats. Derived from the pillar by setting_of, carried by no record.
@@ -414,9 +478,10 @@ def style_of(session_model: str | None) -> Style:
 
 
 def window_cap(model_id: str) -> int | None:
-    """The model's input limit in tokens from WINDOW_CAPS, by the id as the endpoint knows it, else by the id's last slash segment, a gateway's provider prefix before it; None for a model the table lacks, whose operator's window stands uncapped.
+    """The most tier tokens one request to the model may carry: its WINDOW_CAPS row, by the id as the endpoint knows it or its last slash segment, read as the limit over the count ratio, floored; None for a model the table lacks, which stays uncapped.
 
-    Each figure is the most tokens one request may carry, in the provider's own count: the
+    A gateway's provider prefix sits before the slash segment, and a row with no measurement reads
+    as its limit alone. Each limit is the most tokens one request may carry, in the provider's own count: the
     documented input limit where the provider states one; the context window less the max output
     where it states those two; and the measured limit, dated, with the provider's own line, where
     the route's refusal differs from the page; a provider that states none of these has no row, so
@@ -435,18 +500,27 @@ def window_cap(model_id: str) -> int | None:
         "Vector embeddings": text-embedding-3-small max input 8192, which no window reads today.
       xAI, "Grok 4.7": context window 500,000 tokens, and the page's model data names
         maxPromptLength 500000 for grok-4.7, so the window is the prompt limit.
-    The table is in the provider's count and the route counts a request in the tier's tokenizer, so
-    the gap between the two counts is the operator's window choice, not the table's: a request at
-    the cap can still be refused, and the provider's own line holds the session as before. A route
-    that posts a token window takes its cap through Compactor or this function; no other place
-    reads the table.
+    The route counts a request in the tier's tokenizer, o200k_base on every chat tier today, and a
+    provider that counts the same text higher refuses a request the limit admits in the tier's
+    count, so a row carries the largest ratio the fleet measured between the two counts on that
+    model, the provider's over the tier's, with its instrument, text class and date, and the window
+    is the limit over it. The ratio is one figure per model, the largest measured, since a text
+    class counts differently (gemini's code-heavy text ran near 1.0 to 1.15 against the row's 1.27
+    on digit-heavy prose; claude's Latin-script text 1.38 to 1.84 against the row's 2.14 on Kannada
+    or Bengali text), so a lower figure is a new measurement on the row, never a guess, and a
+    larger measurement tomorrow changes that row's figure and source alone. A model with no
+    measurement is capped at its limit alone, and the provider's own refusal holds the session as
+    before. A route that posts a token window takes its cap through Compactor or this function; no
+    other place reads the table.
     """
 
-    cap = WINDOW_CAPS.get(model_id)
-    if cap is not None:
-        return cap
+    row = WINDOW_CAPS.get(model_id)
+    if row is None:
+        row = WINDOW_CAPS.get(model_id.rpartition("/")[2])
+    if row is None:
+        return None
 
-    return WINDOW_CAPS.get(model_id.rpartition("/")[2])
+    return row.window
 
 
 def setting_of(pillar: Pillar) -> Setting:

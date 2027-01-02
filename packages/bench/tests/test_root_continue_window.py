@@ -1,6 +1,7 @@
 """thirdviewbench root continue's window: the pass cut by the wire count, the hold of a turn that cannot fit beside the prompt and the checkpoint before it, the model's cap through Compactor, and the request bound through the stand-in asker.
 
-The scratch tiers, the prompts file and the stand-in are test_root_continue's.
+The cap is the table's row read as the model's input limit over its measured count ratio. The
+scratch tiers, the prompts file and the stand-in are test_root_continue's.
 """
 
 from collections.abc import Sequence
@@ -10,6 +11,7 @@ import pytest
 from helpers.continuation import StandIn, content_of
 from helpers.continue_prompts import prompt_of
 from openai.types.chat import ChatCompletionMessageParam
+from test_contracts_records import refusals
 from test_root_continue import (
     CLAUDE,
     GEMINI,
@@ -26,7 +28,15 @@ from test_root_continue import (
 )
 
 from thirdviewbench.arguments import MODEL_ID
-from thirdviewbench.contracts.root import WINDOW_CAPS, Style, window_cap
+from thirdviewbench.contracts.refusal import RefusalError
+from thirdviewbench.contracts.root import (
+    WINDOW_CAPS,
+    Cap,
+    CountRatio,
+    Style,
+    style_of,
+    window_cap,
+)
 from thirdviewbench.contracts.store import SessionRow, ToolCall
 from thirdviewbench.data.audit.chat import Request
 from thirdviewbench.data.audit.tokens import counter_of
@@ -123,21 +133,26 @@ def long_session(
     )
 
 
-def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live(
+def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live_over_the_ratio_it_measured(
     tmp_path: Path,
 ) -> None:
-    """Under gemini-4-neon at four times its cap, a thirty-turn session in the live reading's shape posts two stage-1 requests, each within the limit the route enforced live, not within the context window.
+    """Under gemini-4-neon at four times its cap, a thirty-turn session in the live reading's shape posts two stage-1 requests, each within the live limit over the count ratio the usage field measured, under the 836,178 tier tokens the route refused live.
 
     The session is fifteen assistant turns of 76,000 words, a short user turn after each. The limit
     is the provider's own line of 2027-01-02, `prompt token count of 1026985 exceeds the limit of
-    983040`, the context window 1,048,576 less the max output 65,536; the first request takes as
-    many pairs as fit beside the prompt, one more pair would exceed the limit, and the second takes
-    the rest.
+    983040`, the context window 1,048,576 less the max output 65,536; the same day the 21-turn post
+    of 798,165 tier tokens returned 200 with prompt_tokens 1,014,124 in the usage field, and the
+    22-turn post of 836,178 tier tokens, under the limit, was refused. The first request takes as
+    many pairs as fit beside the prompt under the cap, one more pair would exceed it, and the
+    second takes the rest.
     """
 
     limit = 983_040
+    refused_live = 836_178
+    row = WINDOW_CAPS["gemini-4-neon"]
     cap = window_cap("gemini-4-neon")
     assert cap is not None
+    assert row.ratio is not None
     big = " ".join(["w"] * 76_000)
     long = long_session([big] * 15, model="gemini-4-neon")
     over = Compactor("example", "gemini-4-neon", cap * 4)
@@ -162,11 +177,76 @@ def test_the_gemini_cap_is_the_input_limit_its_route_enforced_live(
     ]
     prompt_words = len(prompt_of("antigravity").split())
     pair_words = len(big.split()) + len(["Go", "on", "1."])
-    pairs_fit = (limit - prompt_words) // pair_words
+    pairs_fit = (cap - prompt_words) // pair_words
+    assert row.limit == limit
+    assert cap * row.ratio.figure <= limit < (cap + 1) * row.ratio.figure
+    assert cap < refused_live
     assert over.window == cap
     assert len(posted) == 2
-    assert all(words <= limit for words in posted)
-    assert posted[0] > limit - pair_words
+    assert all(words <= cap for words in posted)
+    assert posted[0] > cap - pair_words
+    assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [
+        2 * pairs_fit,
+        len(long.messages),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("model_id", "given", "binding"),
+    [
+        ("gemini-4-neon", 800_000, "the ratio"),
+        ("gemini-4-neon", 700_000, "the operator"),
+        ("claude-opus-5.5", 800_000, "the ratio"),
+        ("gpt-6.3-astra", 900_000, "the operator"),
+        ("grok-4.7", 400_000, "the operator"),
+    ],
+)
+def test_the_effective_window_is_the_operators_or_the_limit_over_the_ratio_whichever_is_smaller(
+    tmp_path: Path, model_id: str, given: int, binding: str
+) -> None:
+    """At the operator's window given, a twelve-pair session of a tenth of the effective window per assistant turn posts two stage-1 requests within that window, the first filled to within one pair, whichever of the operator's window and the cap binds.
+
+    Gemini and claude at 800,000 are bound by the limit over the ratio, which 800,000 exceeds;
+    gemini at 700,000, gpt at 900,000 under its ratio of 1.0 and grok at 400,000 without a ratio
+    keep the operator's window. Before the ratio, gemini and claude at 800,000 posted up to 800,000
+    tier tokens, which the provider counted over its limit and refused.
+    """
+
+    cap = window_cap(model_id)
+    assert cap is not None
+    if binding == "the ratio":
+        assert cap < given
+    else:
+        assert given < cap
+    expected = min(given, cap)
+    style = style_of(model_id)
+    big = " ".join(["w"] * (expected // 10))
+    long = long_session([big] * 12, model=model_id)
+    compactor = Compactor("example", model_id, given)
+    tier = tier_at(tmp_path / "public", [long])
+    prompts, path = prompts_at(tmp_path / "prompts.yaml")
+    stand_in = StandIn(prompts)
+
+    continue_tier(
+        options_of(
+            tier,
+            path,
+            stand_in,
+            tmp_path / "work",
+            [compactor],
+            [GroupedModel(compactor.endpoint, compactor.id)],
+        )
+    )
+    rows = rows_at(tier)
+
+    posted = [words_posted(m) for m in stage_one_requests(stand_in, compactor, style)]
+    prompt_words = len(prompt_of(style).split())
+    pair_words = len(big.split()) + len(["Go", "on", "1."])
+    pairs_fit = (expected - prompt_words) // pair_words
+    assert compactor.window == expected
+    assert len(posted) == 2
+    assert all(words <= expected for words in posted)
+    assert posted[0] > expected - pair_words
     assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [
         2 * pairs_fit,
         len(long.messages),
@@ -429,20 +509,56 @@ def test_a_model_the_table_lacks_posts_the_operators_window_unchanged(
     assert [p.up_to_turn for p in rows[long.session_sha256].checkpoints] == [6]
 
 
-@pytest.mark.parametrize(("model_id", "cap"), sorted(WINDOW_CAPS.items()))
+@pytest.mark.parametrize(("model_id", "row"), sorted(WINDOW_CAPS.items()))
 def test_every_compactor_carries_the_effective_window_under_its_models_cap(
-    model_id: str, cap: int
+    model_id: str, row: Cap
 ) -> None:
-    """For every table model: a window over the cap lowers to it, one at or under it stands, none reads as the cap, a gateway-prefixed id reads the same and str() stays NAME:model; the key has a model id's shape and the cap is positive."""
+    """For every table model: the cap is the limit over the ratio's figure, floored, or the limit itself without a measurement; a window over the cap lowers to it, one at or under it stands, none reads as the cap, and a gateway-prefixed id reads the same.
 
+    The key has a model id's shape, the limit is positive, a ratio is 1.0 or more with a source
+    that says something, and str() stays NAME:model.
+    """
+
+    cap = window_cap(model_id)
+    assert cap is not None
     assert MODEL_ID.fullmatch(model_id) is not None
-    assert isinstance(cap, int) and cap > 0
+    assert row.limit > 0
+    if row.ratio is None:
+        assert cap == row.limit
+    else:
+        assert row.ratio.figure >= 1.0
+        assert row.ratio.source.strip()
+        assert cap * row.ratio.figure <= row.limit < (cap + 1) * row.ratio.figure
     assert Compactor("example", model_id, cap + 1).window == cap
     assert Compactor("example", model_id, cap).window == cap
     assert Compactor("example", model_id, cap - 1).window == cap - 1
     assert Compactor("example", model_id).window == cap
     assert Compactor("example", f"gateway/{model_id}", cap + 1).window == cap
     assert str(Compactor("example", model_id, cap + 1)) == f"example:{model_id}"
+
+
+def test_a_ratio_under_one_a_blank_source_and_a_limit_of_nothing_are_refused_as_the_row_is_made() -> (
+    None
+):
+    """The rows' rules have teeth: a figure under 1.0, which would raise the window above the limit, a blank source, a figure without its measurement, and a limit of zero are each refused by field and kind as the row is made, so the table cannot carry one.
+
+    The floor reads 3 over 1.5 as 2, 4 over 1.5 as 2, and a row without a ratio as its limit.
+    """
+
+    with pytest.raises(RefusalError) as under:
+        CountRatio(figure=0.99, source="a reading of 2027-01-02")
+    with pytest.raises(RefusalError) as blank:
+        CountRatio(figure=1.5, source=" ")
+    with pytest.raises(RefusalError) as nothing:
+        Cap(limit=0)
+
+    assert refusals(under.value) == [(("figure",), "greater_than_equal")]
+    assert refusals(blank.value) == [(("source",), "string_pattern_mismatch")]
+    assert refusals(nothing.value) == [(("limit",), "greater_than")]
+    measured = CountRatio(figure=1.5, source="a reading of 2027-01-02")
+    assert Cap(limit=3, ratio=measured).window == 2
+    assert Cap(limit=4, ratio=measured).window == 2
+    assert Cap(limit=4).window == 4
 
 
 def test_a_model_the_table_lacks_has_no_cap_and_the_placeholders_are_such_models() -> (
